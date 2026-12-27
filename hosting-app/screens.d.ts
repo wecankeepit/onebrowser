@@ -1,0 +1,16 @@
+export declare const DOWNLOADS: Record<string, boolean>;
+export declare const SYSTEM_NAMES: Record<string, string>;
+export declare const HEARD_MS: number;
+export declare const ASK_SCREENS: string[];
+export declare const ONE_ACCOUNT: string;
+export declare const PUBLISHER: string;
+export declare const TAILSCALE: string;
+export declare const localPage: (port?: number) => string;
+export declare function downloadable(): string;
+export declare const sideOf: (screen: string) => "ask" | "connect";
+export declare const asleep: (computer: any) => boolean;
+export declare function browserName(userAgent: string): string;
+export declare function detectSystem(userAgent: string, touchPoints?: number): string;
+export declare function screenOf(data: any, ui: any, now: number): string;
+export declare function chosen(data: any): any;
+export declare function viewer(screens: Record<string, (at: any) => unknown[]>): (data: any, ui: any, now: number) => { screen: string; tree: unknown };

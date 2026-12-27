@@ -1,0 +1,51 @@
+{
+  "_note": "Cut by hand from the Demo Post's events page as captured on 29 October (21:09Z, run 40's read; the football block as run 38 read it): Thursday's last listing, Friday's heading, the football game with its photo (the manager looked: a game, Rams jerseys, a field) on the line under it, and the next listing. The Saturday heading with ⟦img 4⟧ under it and the farmers' market line are added by hand (⟦img 4⟧ is the page's, from another day): a picture under a day's heading belongs to no listing above it. The market's venue is shortened for the fixture guard.",
+  "source": "sobopost",
+  "kind": "page",
+  "url": "https://sobopost.org/events/",
+  "hops": [],
+  "finalUrl": "https://sobopost.org/events/",
+  "title": "Demo Events",
+  "capturedAt": "2026-10-29T21:09:08.746Z",
+  "text": "Music: Verisok Street Company with Mallow Hill, The 8×10, 10 E. Cross St. ⟦12⟧ Learn more. Doors at 7pm. $\n\nFRIDAY, OCT. 30\n\nVarsity Football: LESO Rams vs. Timil, Latrobe Park, Banner Field. Digital Harbor High School home game. ⟦13⟧ Learn more. 3:45pm.\n\n⟦img 3⟧\n\nExtended Shop Hours, Gopomim Studio, 9973 Light St. Explore the studio and browse our gallery shop. ⟦14⟧ Learn more. 6-10pm.\n\nSATURDAY, OCT. 31\n\n⟦img 4⟧\n\nFarmers’ Market, Museum of Industry pavilion, 7215 Key Hwy. Produce, flowers and more. ⟦16⟧ Learn more. 7am-noon.",
+  "links": [
+    {
+      "n": 12,
+      "url": "https://the8x10.com/",
+      "text": "Learn more"
+    },
+    {
+      "n": 13,
+      "url": "https://mimunulorasogakekiluvi.sirudozizobur.test/pages/schedule/schedule.php",
+      "text": "Learn more"
+    },
+    {
+      "n": 14,
+      "url": "https://nogadedopigor.test/gopomim-studio-schedule/extended-shop-hours-3pese-7dugo-tin63-muzad",
+      "text": "Learn more"
+    },
+    {
+      "n": 16,
+      "url": "https://example.test/farmers-market",
+      "text": "Learn more"
+    }
+  ],
+  "images": [
+    {
+      "n": 3,
+      "src": "https://sobopost.org/wp-content/uploads/2026/10/tep-edited-1.jpg?w=1051",
+      "alt": "",
+      "width": 334,
+      "height": 187
+    },
+    {
+      "n": 4,
+      "src": "https://sobopost.org/wp-content/uploads/2026/10/vaf-edited.jpg?w=1051",
+      "alt": "",
+      "width": 334,
+      "height": 254
+    }
+  ],
+  "bytes": 0,
+  "truncated": false
+}

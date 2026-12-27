@@ -1,0 +1,26 @@
+/* Card NK1: beside payments.css, whose colours and cards these are. */
+.keys { max-width: 46rem; }
+.code { display: block; font: 600 1.7rem/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.06em; margin: 8px 0; overflow-wrap: anywhere; }
+.state { font-weight: 600; }
+.state[data-kind="ok"] { color: var(--ok); }
+.state[data-kind="bad"] { color: var(--bad); }
+.state[data-kind="warn"] { color: var(--warn); }
+.keylist { list-style: none; margin: 0; padding: 0; }
+.keylist li { border-top: 1px solid var(--line); }
+.keylist li:first-child { border-top: 0; }
+.keylist label, .keylist .plain { display: grid; grid-template-columns: 1.5rem 1fr; gap: 2px 8px; align-items: center; min-height: 44px; padding: 6px 0; box-sizing: border-box; }
+.keylist input { width: 1.15rem; height: 1.15rem; margin: 0; }
+.keylist code { font: 0.95rem ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+.keylist .about { grid-column: 2; color: var(--muted); font-size: 0.9rem; }
+.keylist .about[data-kind="ok"] { color: var(--ok); }
+.keylist .about[data-kind="bad"] { color: var(--bad); }
+.steps { margin: 8px 0; padding-left: 1.3rem; }
+button.go { background: var(--accent); color: var(--bg); border: 0; border-radius: 8px; font-weight: 600; }
+button.go:disabled { opacity: 0.5; }
+summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent); }
+.keys button:not(.go) { background: transparent; border: 1px solid var(--line); border-radius: 8px; color: var(--fg); }
+.keys button.danger:not(.go) { color: var(--bad); }
+.keys button:disabled { opacity: 0.5; }
+label.check { min-height: 44px; margin-top: 8px; }
+.keylist .replace { padding: 0 0 8px calc(1.5rem + 8px); }
+.keylist .replace a { display: inline-flex; align-items: center; min-height: 32px; }

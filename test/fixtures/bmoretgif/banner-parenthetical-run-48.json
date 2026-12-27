@@ -1,0 +1,15 @@
+{
+  "from": "The Banner's listings, run 48: a title whose venue sits in its closing parenthetical, and its sister listing's",
+  "listings": [
+    {
+      "title": "‘The Rocky Horror Picture Show’ (Screening at M&T Bank Exchange)",
+      "venue": "M&T Bank Exchange",
+      "clean": "‘The Rocky Horror Picture Show’"
+    },
+    {
+      "title": "‘The Rocky Horror Picture Show’ (Iron Crow Theatre production)",
+      "venue": "Iron Crow Theatre",
+      "clean": "‘The Rocky Horror Picture Show’ (Iron Crow Theatre production)"
+    }
+  ]
+}

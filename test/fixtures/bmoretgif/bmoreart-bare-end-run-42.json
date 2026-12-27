@@ -1,0 +1,184 @@
+{
+  "_note": "Cut by hand from run 42's BmoreArt capture (bmoreart.com/events, read 2026-10-30T00:01:16Z): the nine listings extraction dropped as borapid, each a date and one clock on the page with no end. Each item is the answer as the replay reads it: endDate the start's own day, endTime null (the model's raw answer is not kept). Its link from the capture.",
+  "capturedAt": "2026-10-30T00:01:16.700Z",
+  "weekend": {
+    "fri": "2026-10-30",
+    "sat": "2026-10-31",
+    "sun": "2026-11-01"
+  },
+  "links": [
+    {
+      "n": 75,
+      "url": "https://bmoreart.com/events/halloween-pon?instance=1793383200",
+      "text": "Halloween PON"
+    },
+    {
+      "n": 79,
+      "url": "https://bmoreart.com/events/sozuvo-in-concert?instance=1793388600",
+      "text": "Sozuvo in Concert"
+    },
+    {
+      "n": 81,
+      "url": "https://bmoreart.com/events/the-fulfillment-experience?instance=1793388600",
+      "text": "The Fulfillment Experience"
+    },
+    {
+      "n": 96,
+      "url": "https://bmoreart.com/events/breakfast-with-the-animals-presented-by-constellation?instance=1793437200",
+      "text": "Breakfast with the Animals presented by Constellation"
+    },
+    {
+      "n": 102,
+      "url": "https://bmoreart.com/events/black-brilliance-creative-arts-and-literature-fair?instance=1793448000",
+      "text": "Black Brilliance: Creative Arts and Literature Fair"
+    },
+    {
+      "n": 103,
+      "url": "https://bmoreart.com/events/tig-resident-artist-program-artists-talk?instance=1793451600",
+      "text": "TIG Resident Artist Program | Artists’ Talk"
+    },
+    {
+      "n": 115,
+      "url": "https://bmoreart.com/events/the-sun-ra-katefaga-halloween-spectacular?instance=1793469600",
+      "text": "The Sun Ra Katefaga Halloween Spectacular"
+    },
+    {
+      "n": 116,
+      "url": "https://bmoreart.com/events/old-music-made-new-in-one-time-album-preview-concert?instance=1793469600",
+      "text": "Old Music Made New in One-Time Album Preview Concert"
+    },
+    {
+      "n": 123,
+      "url": "https://bmoreart.com/events/halloween-one-night-choir-dofadu-villains-edition?instance=1793476800",
+      "text": "Halloween One Night Choir: Dofadu Villains edition"
+    }
+  ],
+  "listings": [
+    {
+      "title": "Halloween PON",
+      "line": "Friday, October 30, 2026 | 6pm",
+      "startDate": "2026-10-30",
+      "startTime": "18:00",
+      "endDate": "2026-10-30",
+      "endTime": null,
+      "occurs": "once",
+      "sourceText": "Friday, October 30, 2026 | 6pm | Halloween PON",
+      "links": [
+        75
+      ],
+      "images": []
+    },
+    {
+      "title": "Sozuvo in Concert",
+      "line": "Friday, October 30, 2026 | 7:30pm",
+      "startDate": "2026-10-30",
+      "startTime": "19:30",
+      "endDate": "2026-10-30",
+      "endTime": null,
+      "occurs": "once",
+      "sourceText": "Friday, October 30, 2026 | 7:30pm | Sozuvo in Concert",
+      "links": [
+        79
+      ],
+      "images": []
+    },
+    {
+      "title": "The Fulfillment Experience",
+      "line": "Friday, October 30, 2026 | 7:30pm",
+      "startDate": "2026-10-30",
+      "startTime": "19:30",
+      "endDate": "2026-10-30",
+      "endTime": null,
+      "occurs": "once",
+      "sourceText": "Friday, October 30, 2026 | 7:30pm | The Fulfillment Experience",
+      "links": [
+        81
+      ],
+      "images": []
+    },
+    {
+      "title": "Breakfast with the Animals presented by Constellation",
+      "line": "Saturday, October 31, 2026 | 9am",
+      "startDate": "2026-10-31",
+      "startTime": "09:00",
+      "endDate": "2026-10-31",
+      "endTime": null,
+      "occurs": "once",
+      "sourceText": "Saturday, October 31, 2026 | 9am | Breakfast with the Animals presented by Constellation",
+      "links": [
+        96
+      ],
+      "images": []
+    },
+    {
+      "title": "Black Brilliance: Creative Arts and Literature Fair",
+      "line": "Saturday, October 31, 2026 | 12pm",
+      "startDate": "2026-10-31",
+      "startTime": "12:00",
+      "endDate": "2026-10-31",
+      "endTime": null,
+      "occurs": "once",
+      "sourceText": "Saturday, October 31, 2026 | 12pm | Black Brilliance: Creative Arts and Literature Fair",
+      "links": [
+        102
+      ],
+      "images": []
+    },
+    {
+      "title": "TIG Resident Artist Program | Artists’ Talk",
+      "line": "Saturday, October 31, 2026 | 1pm",
+      "startDate": "2026-10-31",
+      "startTime": "13:00",
+      "endDate": "2026-10-31",
+      "endTime": null,
+      "occurs": "once",
+      "sourceText": "Saturday, October 31, 2026 | 1pm | TIG Resident Artist Program | Artists’ Talk",
+      "links": [
+        103
+      ],
+      "images": []
+    },
+    {
+      "title": "The Sun Ra Katefaga Halloween Spectacular",
+      "line": "Saturday, October 31, 2026 | 6pm",
+      "startDate": "2026-10-31",
+      "startTime": "18:00",
+      "endDate": "2026-10-31",
+      "endTime": null,
+      "occurs": "once",
+      "sourceText": "Saturday, October 31, 2026 | 6pm | The Sun Ra Katefaga Halloween Spectacular",
+      "links": [
+        115
+      ],
+      "images": []
+    },
+    {
+      "title": "Old Music Made New in One-Time Album Preview Concert",
+      "line": "Saturday, October 31, 2026 | 6pm",
+      "startDate": "2026-10-31",
+      "startTime": "18:00",
+      "endDate": "2026-10-31",
+      "endTime": null,
+      "occurs": "once",
+      "sourceText": "Saturday, October 31, 2026 | 6pm | Old Music Made New in One-Time Album Preview Concert",
+      "links": [
+        116
+      ],
+      "images": []
+    },
+    {
+      "title": "Halloween One Night Choir: Dofadu Villains edition",
+      "line": "Saturday, October 31, 2026 | 8pm",
+      "startDate": "2026-10-31",
+      "startTime": "20:00",
+      "endDate": "2026-10-31",
+      "endTime": null,
+      "occurs": "once",
+      "sourceText": "Saturday, October 31, 2026 | 8pm | Halloween One Night Choir: Dofadu Villains edition",
+      "links": [
+        123
+      ],
+      "images": []
+    }
+  ]
+}

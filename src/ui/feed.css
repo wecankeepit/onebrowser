@@ -1,0 +1,279 @@
+/*
+ * M23's front page, styled for the device it is read on.
+ *
+ * The owner holds a Pixel Fold and a Samsung tablet, both Android Chrome.
+ * So: one column in portrait, touch targets that survive a thumb, and a layout
+ * that does not depend on hover — there is no hover on the thing this is for.
+ *
+ * Deliberately not `style.css`. The dashboard is read at a desk while deciding
+ * something; this is read in a chair. Sharing a sheet would make every change
+ * to one a change to the other, and they are not converging.
+ */
+
+:root {
+  --gap: 0.75rem;
+  --radius: 0.75rem;
+  --ink: #16181d;
+  --ink-soft: #5b6068;
+  --paper: #f6f6f4;
+  --card: #ffffff;
+  --line: #e2e2dd;
+  --accent: #1a56b8;
+  --shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 4px 12px rgb(0 0 0 / 4%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e9e9e6;
+    --ink-soft: #9aa0a8;
+    --paper: #14151a;
+    --card: #1c1e24;
+    --line: #2b2e36;
+    --accent: #8ab4ff;
+    --shadow: none;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    16px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  /* The tablet has a notch in one orientation and a gesture bar in the other. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+  padding: var(--gap) var(--gap) 0;
+}
+
+.top h1 {
+  font-size: 1.05rem;
+  margin: 0;
+  letter-spacing: 0.01em;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  justify-content: space-between;
+  margin-top: 0.25rem;
+}
+
+.updated {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
+}
+
+button {
+  font: inherit;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  /* 44px of target, which is what a thumb needs and a mouse does not mind. */
+  min-height: 44px;
+  padding: 0 1rem;
+  cursor: pointer;
+}
+
+button:active {
+  background: var(--line);
+}
+
+/*
+ * The per-source row scrolls sideways rather than wrapping: on a phone in
+ * portrait seven publishers would otherwise take three lines of the screen
+ * before a single headline.
+ */
+.sources {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: var(--gap) 0;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sources::-webkit-scrollbar {
+  display: none;
+}
+
+.sources button {
+  white-space: nowrap;
+  flex: 0 0 auto;
+  font-size: 0.9rem;
+  padding: 0 0.9rem;
+}
+
+.sources button[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.note {
+  margin: 1.5rem var(--gap);
+  color: var(--ink-soft);
+  text-align: center;
+  line-height: 1.6;
+}
+
+.cards {
+  display: grid;
+  gap: var(--gap);
+  padding: var(--gap);
+  grid-template-columns: 1fr;
+  max-width: 62rem;
+  margin: 0 auto;
+  /*
+   * **Each card is its own height.** Grid rows stretch by default, so a card
+   * with no picture was pulled to the height of the picture beside it and left
+   * a blank half — which reads as an image that failed to load, and is exactly
+   * what choosing the honest gap over a placeholder tile was meant to avoid.
+   * Seen in a real browser; no assertion would have called it anything.
+   */
+  align-items: start;
+}
+
+/* Two columns only where a column is still wide enough to read a summary in. */
+@media (min-width: 46rem) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/*
+ * The whole card is the link. A headline-sized tap target inside a card is a
+ * thing you miss on a tablet, and missing it does nothing visible.
+ */
+.card {
+  display: block;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+}
+
+.card:active {
+  border-color: var(--accent);
+}
+
+.shot {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--line);
+}
+
+/*
+ * A card with no picture is a card. Every Washington Post item has none and
+ * four of the NYT's eighteen have none — a quarter of the corpus is not an
+ * edge case, and a placeholder tile would be a fake answer where the honest
+ * one is more room for the words.
+ */
+.card.no-picture .body {
+  padding-top: 1rem;
+}
+
+.body {
+  padding: 0.85rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.source {
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.headline {
+  font-size: 1.05rem;
+  font-weight: 620;
+  line-height: 1.3;
+  margin: 0;
+}
+
+.summary {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  /* Long enough to be a summary, short enough that a card stays a card. */
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.when {
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+
+dialog {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink);
+  max-width: 22rem;
+  padding: 1rem;
+}
+
+dialog h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+dialog p {
+  margin: 0 0 0.75rem;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+dialog input {
+  font: inherit;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+dialog menu {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card {
+    transition: border-color 120ms ease;
+  }
+}

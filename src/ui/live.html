@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="light dark" />
+    <title>onebrowser live view</title>
+    <link rel="stylesheet" href="/ui/style.css" />
+    <link rel="stylesheet" href="/ui/live.css" />
+  </head>
+  <body class="live">
+    <header class="live-bar">
+      <a class="link" href="/ui/">back</a>
+      <span class="live-profile" id="live-profile">—</span>
+      <span class="live-state" id="live-state" data-state="connecting">connecting</span>
+      <span class="live-frame-age" id="live-frame-age"></span>
+      <button type="button" id="live-reconnect" hidden>Reconnect</button>
+    </header>
+
+    <p class="banner" id="live-banner" hidden></p>
+
+    <!--
+      A device that has not signed in to the dashboard on *this* address.
+
+      The owner opened /ui/live/pgcmls from their phone on the tailnet name
+      and got the word "error", because the token lives in localStorage per
+      origin and this origin had never seen one. "Error" told them nothing they
+      could act on; this is the thing they can act on.
+
+      The via cookie is not widened to cover this: it is scoped to reading, and
+      driving a browser is not reading.
+    -->
+    <form class="token-prompt" id="live-token-form" hidden>
+      <p id="live-token-why">
+        This device has not signed in to the dashboard on this address. The live
+        view drives a browser, so it needs the owner token.
+      </p>
+      <input
+        id="live-token-input"
+        type="password"
+        placeholder="owner token"
+        autocomplete="current-password"
+        required
+      />
+      <button type="submit">Sign in and connect</button>
+    </form>
+
+    <!--
+      The space the page gets, and the thing the viewport report measures.
+
+      Not the canvas. Its `width`/`height` attributes fix its ratio at 1.6, and
+      the CSS fits that ratio into this box — so the canvas reports a landscape
+      shape on a device of any shape, the daemon composes a landscape page, the
+      next frame sets the canvas buffer from it, and the measurement comes back
+      1.6 again. This element has the device's real shape from first layout and
+      keeps it whatever is drawn inside, which is what breaks that loop.
+    -->
+    <div class="canvas-wrap" id="canvas-wrap">
+      <canvas id="screen" width="1280" height="800"></canvas>
+    </div>
+
+    <!-- Shown only when the profile has nothing open. A live view of a browser
+         sitting on about:blank should offer somewhere to go, not a warning. -->
+    <form class="live-open" id="live-open" hidden>
+      <input
+        id="open-url"
+        type="text"
+        inputmode="url"
+        autocomplete="off"
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        placeholder="open a page in this profile"
+        aria-label="address"
+      />
+      <button type="submit" id="open-go">Open</button>
+    </form>
+
+    <div class="live-controls">
+      <label>
+        <span>tab</span>
+        <select id="tab-select"></select>
+      </label>
+      <button type="button" id="keyboard">Keyboard</button>
+      <button type="button" id="done" class="primary">Done</button>
+      <!--
+        The honest ending, reachable from where the owner is standing, M25.
+
+        The dashboard has carried "Nobody can clear this" since M21, because
+        "Resolved" records `human` — somebody dealt with it — which is false for
+        a wall nobody cleared and nobody will. The live view had only Done, and
+        the live view is where a person is when they are *looking at the wall*.
+        On 16 September the owner pressed Resolved on a Cloudflare challenge
+        they had not cleared, which is the button problem arriving in the wild:
+        under a red banner, a person reaches for the blue one that is there.
+      -->
+      <button type="button" id="give-up" hidden>Nobody can clear this</button>
+    </div>
+
+    <!--
+      The sentence nothing was saying, M21.
+
+      On 15 September the owner signed in to LinkedIn by walking over to the
+      daemon's Chrome window and typing into it, and the focus guard took the
+      keyboard back ten times in three minutes. The guard now stands aside while
+      a live view is open — but neither this page nor the idle window ever said
+      which of the two ways of signing in the daemon is built for.
+
+      Both are true and it matters which: typing *here* is driven over CDP and
+      the daemon knows it is happening; typing *at the window itself* is a
+      person and a daemon reaching for the same keyboard. Hand off is the way
+      out of that — it stops the daemon's Chrome and gives them a plain one.
+    -->
+    <!--
+      Behind the Keyboard button rather than under every session, M25.
+
+      It was permanently at the bottom of the screen, and it is addressed to
+      somebody signing in. On a 14.6-inch tablet most of the screen was still not the page — and this is two lines of prose
+      about hand-offs occupying part of it while they read an article.
+
+      Every word of it earned its place when this was a hand-off tool: a thing
+      you visit for ninety seconds to clear a wall, where explaining yourself is
+      worth the space. As a reading surface the same furniture is the problem.
+      So it appears when the owner reaches for the keyboard, which is the
+      moment it is about, and is absent otherwise.
+    -->
+    <p class="live-hint" id="live-hint" hidden>
+      Signing in? On a computer, click the page and type; on a phone or tablet,
+      press <strong>Keyboard</strong> first. Either way the daemon stays out of
+      your way. If you would rather use the browser window itself, press
+      <strong>Hand off</strong> on the dashboard first — typing straight into
+      the daemon's Chrome means two of you reaching for the same keyboard.
+    </p>
+
+    <!-- Off-screen and focused when the owner taps Keyboard, which is what
+         makes a phone raise its soft keyboard at all — and, on a computer, by a
+         click on the page or the first key pressed while driving. -->
+    <input
+      id="keyboard-input"
+      class="offscreen"
+      type="text"
+      autocomplete="off"
+      autocapitalize="off"
+      autocorrect="off"
+      spellcheck="false"
+      aria-label="keyboard input"
+    />
+
+    <script src="/ui/live.js" type="module"></script>
+  </body>
+</html>

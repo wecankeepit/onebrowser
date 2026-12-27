@@ -1,0 +1,11 @@
+{
+  "functions": {
+    "source": "home-functions",
+    "predeploy": ["node \"$PROJECT_DIR/scripts/home-project.mjs\""]
+  },
+  "firestore": {
+    "rules": "firestore.home.rules",
+    "indexes": "firestore.home.indexes.json",
+    "predeploy": ["node \"$PROJECT_DIR/scripts/home-project.mjs\""]
+  }
+}

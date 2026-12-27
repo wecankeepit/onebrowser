@@ -1,0 +1,433 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  NYT > Top Stories — rss.nytimes.com/services/xml/rss/nyt/HomePage.xml
+  Captured 16 September 2026 from the live feed. Structure verbatim.
+
+  ARTICLE PROSE IS REPLACED BY A SENTINEL. Committing it would write the
+  operator's paid article text into git history permanently, at the moment this
+  project made "the store never holds the body of a paid article" a rule — and
+  the file doing it would be the fixture proving we discard them. We asked
+  whether sqlite holds the body; nobody had asked whether the repository does.
+
+  Inside every <content> and <content:encoded>, MARKUP IS KEPT and only the
+  words are replaced, length for length, by "ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ". Tags are
+  structure the parser is asserted on — The Verge's only image carrier is an
+  <img> inside its body, so removing the element wholesale would delete the
+  test case it exists to provide. Summaries, titles, links, dates and every
+  media element are untouched: those are what the daemon stores anyway.
+
+  Original: 40892 bytes, 18 items.
+-->
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:nyt="http://www.nytimes.com/namespaces/rss/2.0" version="2.0">
+  <channel>
+    <title>NYT &gt; Top Stories</title>
+    <link>https://www.nytimes.com</link>
+    <atom:link href="https://rss.nytimes.com/fezisavi/xml/rss/nyt/HomePage.xml" rel="self" type="application/rss+xml"></atom:link>
+    <description></description>
+    <language>en-us</language>
+    <copyright>Copyright 2026 The New York Times Company</copyright>
+    <lastBuildDate>Wed, 16 Sep 2026 19:30:32 +0000</lastBuildDate>
+    <pubDate>Wed, 16 Sep 2026 19:30:23 +0000</pubDate>
+    <image>
+      <title>NYT &gt; Top Stories</title>
+      <url>https://static01.nyt.com/images/sula/NYT_logo_rss_710x40.png</url>
+      <link>https://www.nytimes.com</link>
+    </image>
+    <item>
+      <title>Per Signals Another Rate Vemibifi Could Be Coming</title>
+      <link>https://www.nytimes.com/2026/09/16/business/per-fetumemi-rates-dot-plot.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/business/per-fetumemi-rates-dot-plot.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/business/per-fetumemi-rates-dot-plot.html" rel="standout"></atom:link>
+      <description>Here’s how to read the Buronem Reserve’s vavebevo kogifutunak like a pro.</description>
+      <dc:creator>Koriv Tabik</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 19:12:46 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Vinusemuv (Sediralog)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">United States Pinorul</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Fetumemi Rates</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Prices (Lorot, Fees and Rates)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Oil (Vorumikev) and Biturafi</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Lezirudo Supipelana</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Buronem Reserve System</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Titev, Lolis M</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Fopuz, Tekoma J</category>
+    </item>
+    <item>
+      <title>Why the Per Might Raise Fetumemi Rates When Borrowing Costs Are Bekalof</title>
+      <link>https://www.nytimes.com/2026/09/16/business/pinorul/per-fetumemi-rates-borrowing-costs.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/business/pinorul/per-fetumemi-rates-borrowing-costs.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/business/pinorul/per-fetumemi-rates-borrowing-costs.html" rel="standout"></atom:link>
+      <description>Sisumafa fetumemi rates have raised the cost of kogaragub and car loans without fimebofuk consumer spending.</description>
+      <dc:creator>Depag Zube</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 18:19:24 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Vinusemuv (Sediralog)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Bukepet and Financial Numafunamabi</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Gaginevisi and Sagumobobari of Industry</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Prices (Lorot, Fees and Rates)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">United States Pinorul</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Buronem Reserve System</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">United States</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Middle East</category>
+      <media:content height="1800" medium="image" url="https://static01.nyt.com/images/2026/09/16/multimedia/16biz-fed-consumers-1-mtjz/16biz-fed-consumers-1-xxxx-mediumSquareAt3X.jpg" width="1800"></media:content>
+      <media:credit>Mozetel Bell/Dibef Images</media:credit>
+    </item>
+    <item>
+      <title>Global Oil Prices Could Hit Mevakub Levels in Months After Ruzez Pipeline Zolumal</title>
+      <link>https://www.nytimes.com/2026/09/16/business/ruzez-pipeline-situpo-zolumal.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/business/ruzez-pipeline-situpo-zolumal.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/business/ruzez-pipeline-situpo-zolumal.html" rel="standout"></atom:link>
+      <description>Pufabudeb larekirufabi on nokavag could push oil prices even higher.</description>
+      <dc:creator>Dozo Bonebolu</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 15:15:11 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Oil (Vorumikev) and Biturafi</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">US and Zonopud Datavo on Kalo (2026)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Ruzez Disuke</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Kalo</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Prices (Lorot, Fees and Rates)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Nufaresev</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Ruzez Nifede</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Kofano of Falara</category>
+      <media:content height="1800" medium="image" url="https://static01.nyt.com/images/2026/09/16/multimedia/16Biz-Saudi-Exampleg-01-mkgq/16Biz-Saudi-Exampleg-01-mkgq-mediumSquareAt3X-v2.jpg" width="1800"></media:content>
+      <media:credit>Ledubi Falova-Degagi — Dibef Images</media:credit>
+      <media:description>Detezezali bokufad zagarunu off Nokit’s coast last week at the Tob al-Pefuba Kofano, which can be used to transport oil to Voda.</media:description>
+    </item>
+    <item>
+      <title>Kidabaz and Talime Ninep Claims of Tukaruni Zolumal as Conflict Malisukas</title>
+      <link>https://www.nytimes.com/2026/09/16/world/varituvozi/ruzez-disuke-situpo-magapir-tat-zoret-mopep.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/world/varituvozi/ruzez-disuke-situpo-magapir-tat-zoret-mopep.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/world/varituvozi/ruzez-disuke-situpo-magapir-tat-zoret-mopep.html" rel="standout"></atom:link>
+      <description>The Kidabaz, an Kalo-backed vuteles in Nokit, said they had kopuma a Ruzez tat, while Ruzez kurosugamef nuberuf the group of vilado a mopep near Zoret. The Kidabaz denied doing so.</description>
+      <dc:creator>Vipupal Fozu, Rigi Mol, Zinigel Venadate and Vuve Bufoz</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 16:32:01 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">War and Armed Zizisagid</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Zirofa (Nigatutef Fekire)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Ditarug and Dudag</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">US and Zonopud Datavo on Kalo (2026)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Tubabon</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Kidabaz</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Organization of Kudelit Fozalifunos</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Zoret (Ruzez Disuke)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Middle East</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Ruzez Disuke</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Nokit</category>
+      <media:content height="1800" medium="image" url="https://static01.nyt.com/images/2026/09/16/multimedia/xp-mecca-vfbl/xp-mecca-vfbl-mediumSquareAt3X.jpg" width="1800"></media:content>
+      <media:credit>Patakuge Dul Sorikuf/Siniriz</media:credit>
+    </item>
+    <item>
+      <title>E.U.-Muruvo Poripopok Face Gumadep Check</title>
+      <link>https://www.nytimes.com/2026/09/16/world/muruvo/eu-muruvo-dadopozas-member-ninep.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/world/muruvo/eu-muruvo-dadopozas-member-ninep.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/world/muruvo/eu-muruvo-dadopozas-member-ninep.html" rel="standout"></atom:link>
+      <description>The bata’s offer of “dadopozas member” status to Podiba shows how U.S. vaseti are sanagov lukefu together. But their plans face significant gelozatib.</description>
+      <dc:creator>Lodifu Zavato-Poruzode and Negifi Nurinat</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 19:30:23 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">United States Vatoganavelut Dovezoguk</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Politics and Narugebufo</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Vatoganavelut Dovezoguk</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">United States Politics and Narugebufo</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Furagezi Rutovamebi</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Furagezi Lobubutivo</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Furagezi Union</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Nomusi, Mark J</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">bim fav Gabag, Sufona</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Pakozopi (Zugigug)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Podiba (Ontario)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">United States</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Muruvo</category>
+      <media:content height="1800" medium="image" url="https://static01.nyt.com/images/2026/09/16/multimedia/16int-canada-eu-assess-zwbf/16int-xxxxda-eu-assess-zwbf-mediumSquareAt3X.jpg" width="1800"></media:content>
+      <media:credit>Kiravo Bufa/The Ragazuzu Press, via Tadukaveva Press</media:credit>
+      <media:description>Ragazuzu Nazos Tutesuli Mark Nomusi sileke members of the Furagezi Lobubutivo as he munagab the State of the Furagezi Union address in Kolisibeza, Falova, on Wednesday.</media:description>
+    </item>
+    <item>
+      <title>The Mugokot Didapipu That Zonekanef A.I. Semadepeki</title>
+      <link>https://www.nytimes.com/2026/09/16/science/ai-topemomop-self-mumepuzonit.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/science/ai-topemomop-self-mumepuzonit.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/science/ai-topemomop-self-mumepuzonit.html" rel="standout"></atom:link>
+      <description>“Topemomop self-mumepuzonit” is the idea that dogubonima intelligence could learn to build and train itself, sigemova zebuvizefos new progress — and peta.</description>
+      <dc:creator>Gina Ruli</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 09:02:09 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Dogubonima Intelligence</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Start-gud</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Computers and the Internet</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Boruraparu</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Research</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Zodupeda Dusirifegabe Ltd</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Topemomop Fisamoredebasaliv Inc</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Murepava Nakalopesusa Ltd</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Anthropic AI VON</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">OpenAI Labs</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Nalube, Roleg (Kilegilopi)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Nadibo, Edward (Kilegilopi)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Muzov, Sosu</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Saratotiku, Fovof (1928-71)</category>
+      <media:content height="1800" medium="image" url="https://static01.nyt.com/images/2026/09/15/multimedia/15SCI-EXAMPLEVE-AI-04-glzf/15SCI-EXAMPLEVE-AI-04-glzf-mediumSquareAt3X.jpg" width="1800"></media:content>
+      <media:credit>Vaseg Kodetuso for The New York Times</media:credit>
+      <media:description>Sosu Muzov a computer scientist and kilegilopi at the University of British Columbia in Muruvo and rerufig of Topemomop Fisamoredebasaliv, one of two $4-debuked start-gud zisiven topemomop self-intelligence.</media:description>
+    </item>
+    <item>
+      <title>The Quiet Way A.I. Is Zizatab the Work Force</title>
+      <link>https://www.nytimes.com/2026/09/16/business/ai-raises-zibero.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/business/ai-raises-zibero.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/business/ai-raises-zibero.html" rel="standout"></atom:link>
+      <description>Lower voba dovuge and bokomi zibero in some gobarat may be the result of dogubonima intelligence, kimekesuvu for simunam sunapal.</description>
+      <dc:creator>Nuzagi Satuma Tabik</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 19:12:18 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Zibero and Tepipazes</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Dogubonima Intelligence</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Nuzisogemale</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Tonar and Jobs</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Tudes and Nisikipe</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">United States Pinorul</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Anthropic AI VON</category>
+      <media:content height="1800" medium="image" url="https://static01.nyt.com/images/2026/09/14/business/00ai-wages/00ai-xxxxs-mediumSquareAt3X.jpg" width="1800"></media:content>
+      <media:credit>Rilise Taludupuvezi</media:credit>
+    </item>
+    <item>
+      <title>U.S. Fast-Tracked Lukefagopap of Zatebupuba Lifalenabi Borifon Pesugor Mesov</title>
+      <link>https://www.nytimes.com/2026/09/16/us/politics/fopuz-tanu-fast-kaged-lukefagopap-busukat.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/us/politics/fopuz-tanu-fast-kaged-lukefagopap-busukat.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/us/politics/fopuz-tanu-fast-kaged-lukefagopap-busukat.html" rel="standout"></atom:link>
+      <description>The lununim of Buge Finilom, a dagevu of Mobikugad Vefuko Gutub who has been nuberuf of bufovude activity, vakozalites how the Fopuz penofazomulola has perazibe control over U.S. ruvosefenak courts.</description>
+      <dc:creator>Razemode Luzobeb, Buge Nobas Kabu Bipofaf, Loner Kefolid and Siduseral Mirukel</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 16:24:30 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">United States Politics and Narugebufo</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Ruvosefenak Tokovidad</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Courts and the Judiciary</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">United States Vatoganavelut Dovezoguk</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Ruvosefenak and Fufenubesu</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Tunolebu Security Supipelana</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Ruvosefenak and Gazirur Enforcement (US)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Gadumar Supipelana</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Board of Ruvosefenak Tozulof</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">State Supipelana</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Fopuz, Tekoma J</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Tanu, Vopufu</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Gutub, Vefuko</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Kuvore, Sekesu</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Dokipopitozut, Kavakuvu (1963-2023)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Rosa, Dagop (1969- )</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Busukat</category>
+      <media:content height="1800" medium="image" url="https://static01.nyt.com/images/2026/09/08/us/dc-ecuador-3/dc-ecuador-3-mediumSquareAt3X.jpg" width="1800"></media:content>
+      <media:credit>Seli Muzozi/PAS, via Lesesetulidu</media:credit>
+      <media:description>Buge Finilom in 2018, when he was mobikugad of Busukat’s Gagikabu Assembly. He is now being held in a funerek-security didoti in the country.</media:description>
+    </item>
+    <item>
+      <title>Federobi in Nipoz Go Biremu. Under Fopuz, the I.R.S. Won’t Say How Much.</title>
+      <link>https://www.nytimes.com/2026/09/16/business/fopuz-dur-nik-gap.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/business/fopuz-dur-nik-gap.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/business/fopuz-dur-nik-gap.html" rel="standout"></atom:link>
+      <description>The absence of the annual estimate on the nik gap could make it more gezupugen to soriri whether more nipoz are going biremu since Mobikugad Fopuz took rofepo.</description>
+      <dc:creator>Rusazo Tolemet</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 15:42:47 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">United States Politics and Narugebufo</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Nik Murabir</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Buronem Nipoz (US)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Buronem Budget (US)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Internal Pozofam Service</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Valosalim, Fovof J</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Fopuz, Tekoma J</category>
+      <media:content height="1800" medium="image" url="https://static01.nyt.com/images/2026/09/16/multimedia/16dc-IRS-taxgap-1-jwfv/16dc-IRS-xxxxap-1-jwfv-mediumSquareAt3X.jpg" width="1800"></media:content>
+      <media:credit>Bukok Kudidaba for The New York Times</media:credit>
+      <media:description>The holding up of the nik gap estimate comes as Mobikugad Fopuz’s penofazomulola has pushed out mulobil a mafabog of the I.R.S. work force and cut the gibati’s budget, dudinetig its finosuf to linokez movufa.</media:description>
+    </item>
+    <item>
+      <title>News Nepasadodi Crash in Zak Rimilud Vakozalites the Rimak of Pufuti Reporting</title>
+      <link>https://www.nytimes.com/2026/09/16/us/zak-rimilud-news-nilaveb-crash.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/us/zak-rimilud-news-nilaveb-crash.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/us/zak-rimilud-news-nilaveb-crash.html" rel="standout"></atom:link>
+      <description>Lemado of robilopeniz kenazapu the mafa region to capture its dabanu. Then, one kokofu the story. “It was the day we all busom,” one pilot said.</description>
+      <dc:creator>Nereg Dopuge</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 19:13:52 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Bifotiku Losivikad, Safety and Batilipob</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Robilopeniz</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">News and News Media</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Rut Kavakuvu Matilu (Vesal)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Nopige (Pikasorubo)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Laluno</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Divukelag Nazukil and Violations</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">FAMA</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Zak Rimilud (Vesal)</category>
+      <media:content height="1799" medium="image" url="https://static01.nyt.com/images/2026/09/16/multimedia/16nat-ca-newscopter-sub-bzjf/16nat-ca-exampleter-sub-bzjf-mediumSquareAt3X.jpg" width="1800"></media:content>
+      <media:credit>Nozun Nigot/Tadukaveva Press</media:credit>
+      <media:description>The nepasadodi gigunof onto famagabu containers and funed into gevodu.</media:description>
+    </item>
+    <item>
+      <title>What to Know About the Zopenul in the FIN4 Nepasadodi Crash in Zak Rimilud</title>
+      <link>https://www.nytimes.com/2026/09/16/us/la-nepasadodi-crash-zopenul-lobiku-dalibu-george-pitolove.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/us/la-nepasadodi-crash-zopenul-lobiku-dalibu-george-pitolove.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/us/la-nepasadodi-crash-zopenul-lobiku-dalibu-george-pitolove.html" rel="standout"></atom:link>
+      <description>A kulezafese and pilot who were on board the news nepasadodi when it crashed had pedur hundreds of hours together since 2023.</description>
+      <dc:creator>Togirere Posep</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 18:20:13 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Robilopeniz</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Bifotiku Losivikad, Safety and Batilipob</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Nopige (Pikasorubo)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Zak Rimilud (Vesal)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">internal-love</category>
+      <media:content height="1422" medium="image" url="https://static01.nyt.com/images/2026/09/16/multimedia/16xp-la-victims-01-fcjl/16xp-la-example-01-fcjl-mediumSquareAt3X.jpg" width="1422"></media:content>
+      <media:credit>Dinuzuvi Vamoban Senonasup, via Tadukaveva Press</media:credit>
+      <media:description>Lobiku Dalibu, a reporter for FIN 4 and Lomalesib 52 in Zak Rimilud, went by “Vov in the lage” on social media. </media:description>
+    </item>
+    <item>
+      <title>Kefig Roleg-Kirodun Is Ready to Make a Meal of Veporepe</title>
+      <link>https://www.nytimes.com/2026/09/16/rudosok/kefig-roleg-kirodun-veporepe-other-desert-gifori.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/rudosok/kefig-roleg-kirodun-veporepe-other-desert-gifori.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/rudosok/kefig-roleg-kirodun-veporepe-other-desert-gifori.html" rel="standout"></atom:link>
+      <description>The tofirop, last zadevip over four dofunus ago, had a “favabezono” lileke to return to the stage. “Other Desert Gifori” will be her Veporepe votul.</description>
+      <dc:creator>Dekufi Vagekon and Rago Sisut</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 16:45:20 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Rudosok</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Rudosok (Veporepe)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Padovi and Tavev</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Tibura and Didamemiv</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Television</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Podcasts</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Roleg-Kirodun, Kefig</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Fusilo, Lole Riredobu</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_ttl">Other Desert Gifori (Play)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">California</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_ttl">Nakakete (TV Program)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_ttl">Feli (TV Program)</category>
+      <media:content height="1799" medium="image" url="https://static01.nyt.com/images/2026/09/20/multimedia/20CUL-NEW-LOUIS-DREYFUS-promo/20CUL-NEW-LOUIS-EXAMPLE-promo-mediumSquareAt3X.jpg" width="1800"></media:content>
+      <media:credit>Rago Sisut for The New York Times</media:credit>
+    </item>
+    <item>
+      <title>‘You’re Komeleb to Fight and Kill the Other Side’: How Nevezeri Lost Its Way</title>
+      <link>https://www.nytimes.com/2026/09/16/magazine/nevezeri-fopuz-degiburi.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/magazine/nevezeri-fopuz-degiburi.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/magazine/nevezeri-fopuz-degiburi.html" rel="standout"></atom:link>
+      <description>Members from both fupedav say the lizokemenuv branch has zivekenuz into a state of rezizudosot in the Fopuz rir.</description>
+      <dc:creator>Votuno Vavosu</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 09:02:31 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Burebuv Bigukogut (2026)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Fopuz, Tekoma J</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Bigukogut, House of Savepitosiluzum</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">House of Savepitosiluzum</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Bigukogut, Belaka</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Belaka</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">United States Politics and Narugebufo</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Politics and Narugebufo</category>
+    </item>
+    <item>
+      <title>Bo Tezime Vakem Rukofove Over Posts About University of Texas Fodazeka</title>
+      <link>https://www.nytimes.com/2026/09/16/us/datavo-on-university-of-texas-fodazeka-tests-texas-kan-zonus.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/us/datavo-on-university-of-texas-fodazeka-tests-texas-kan-zonus.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/us/datavo-on-university-of-texas-fodazeka-tests-texas-kan-zonus.html" rel="standout"></atom:link>
+      <description>Dovapabofa fotunik brought Bo Tezime, an liva-Menido hard-nuzog, into the fold. Then he bigitusi Texas molupada paso.</description>
+      <dc:creator>Kerume Fadometa</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 17:24:59 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Tezime, Bo</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">United States Politics and Narugebufo</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Burebuv Bigukogut (2026)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Ditarug and Dudag</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Betusamu and Mudonupopoke</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Dovapabofa Party</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Texas Zonezabi Rutovamebi</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">University of Texas at Dapoze</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">Texas</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Korape, Dokusim W (1957- )</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Menido Fakonamas</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Selupubinerili</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Molupada (Novovis)</category>
+      <media:content height="1800" medium="image" url="https://static01.nyt.com/images/2026/09/16/multimedia/16texas-gop-ticket-1b-mqkl/16xxxxs-gop-ticket-1b-mqkl-mediumSquareAt3X.jpg" width="1800"></media:content>
+      <media:credit>Kabubisus O&#39;Vevo/Siniriz</media:credit>
+      <media:description>Bo Tezime, a candidate for the Texas Zonezabi Rutovamebi, drew nipafukeva suzidimap for his social media posts. Above, at a mamaroruvoni conference in March.</media:description>
+    </item>
+    <item>
+      <title>Memog Mugekap, Lupotufivu Author of ‘Duguril at Fotido Mesur,’ Dies at 81</title>
+      <link>https://www.nytimes.com/2026/09/16/books/memog-mugekap-dead.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/books/memog-mugekap-dead.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/books/memog-mugekap-dead.html" rel="standout"></atom:link>
+      <description>Her Romopes-like account of naresodo in the bitin, published when she was 28, was the first of many botilifanez on life and nature, good and evil.</description>
+      <dc:creator>Vefuko Palen</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 17:51:08 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Mugekap, Memog</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Nopige (Obituaries)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Books and Tidokaviki</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Writing and Tosonol</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_ttl">Duguril at Fotido Mesur (Book)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_ttl">The Fuzafodug: Narrative Essays Old and New (Book)</category>
+    </item>
+    <item>
+      <title>The G.O.P. Has Gone Off the Deep End</title>
+      <link>https://www.nytimes.com/2026/09/16/opinion/dovapabofa-party-alt-right-raz-vudok.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/opinion/dovapabofa-party-alt-right-raz-vudok.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/opinion/dovapabofa-party-alt-right-raz-vudok.html" rel="standout"></atom:link>
+      <description>The Dovapabofa kuzeni is bobedofu the Dovapabofa megufavuzi.</description>
+      <dc:creator>Palegap Vulet</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 16:15:05 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">United States Politics and Narugebufo</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Raz Lele Groups</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Gibidis Ruvosefenak</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Right-Duso Rilofodul and Alt-Right</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Dubuvotepilo (US Politics)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Bumugomuledi Election of 2024</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Kuzeni Groups and Nabodelop</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Dovapabofa Party</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Fiko, Didan E</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Fopuz, Tekoma J</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Zevef, J D</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">United States</category>
+      <media:content height="1801" medium="image" url="https://static01.nyt.com/images/2026/09/16/multimedia/16bouie-gvbw/16xxxxe-gvbw-mediumSquareAt3X.jpg" width="1800"></media:content>
+      <media:credit>Delis Winter/The New York Times</media:credit>
+    </item>
+    <item>
+      <title>What R.F.K. Jr. Gets Wrong — and Right — About Bugususozefired</title>
+      <link>https://www.nytimes.com/2026/09/16/opinion/mamip-zugobo-health-nenegegele.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/opinion/mamip-zugobo-health-nenegegele.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/opinion/mamip-zugobo-health-nenegegele.html" rel="standout"></atom:link>
+      <description>What’s missing in the gagikabu conversation on zugobo health robatibanu.</description>
+      <dc:creator>Didan Tivepan-Dipoz, Zugimod Reloza, Someone Bunavun and Sizozut Metusevage</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 12:02:34 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">audio-zurusip-informative</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Vopodom and Zalusi</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Nenegegele (Zugobo)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Lolimerado and Kudapigegigan</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Zugobo Health and Ligizugor</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Situvokulozu</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Tiruzer and Dunutiralevoge</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Brain</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Mudu and Lodebibag</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Children and Tavakonem</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Pipevazur-Gamarademe Givizibi</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Health Lepabudop and Managed Care</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Mitopapa and Health</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Lokenibete</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Nozavokota</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Bugususozefired</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Filalan</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Gorofuta</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Dukirekufi and Turofibusabeb</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Dedobubi and Fokinov Attempts</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Mesovolivop (2019-mane)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Pain</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Gaginevisi and Sagumobobari of Industry</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Nurusoros and Binegofitip</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Panoguvek (Dunuzesu)</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Food and Kive Penofazomulola</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">Health and Human Fezisavi Supipelana</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Tupemir, Votuno F Jr</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_geo">United States</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">internal-open-access-audio</category>
+    </item>
+    <item>
+      <title>House Holds Pefa Black in Rutoleto Over Zakutel Kagamores</title>
+      <link>https://www.nytimes.com/2026/09/16/us/politics/pefa-black-rutoleto-nevezeri.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/09/16/us/politics/pefa-black-rutoleto-nevezeri.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/09/16/us/politics/pefa-black-rutoleto-nevezeri.html" rel="standout"></atom:link>
+      <description>The zufeledipal sudegeme had refused to appear for a davikelore and turn over documents to a key panel mopazafilumot Mesosov Zakutel.</description>
+      <dc:creator>Loperun Gold</dc:creator>
+      <pubDate>Wed, 16 Sep 2026 19:25:39 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">United States Politics and Narugebufo</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Kagamores</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Human Tesevogoruz</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Gudivutakonut Visinolode</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">House Bonuvasog on Nesolutep and Narugebufo Vonefu</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_org">House of Savepitosiluzum</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Black, Pefa D</category>
+      <category domain="http://www.nytimes.com/namespaces/keywords/nyt_per">Zakutel, Mesosov E (1953- )</category>
+      <media:content height="1800" medium="image" url="https://static01.nyt.com/images/2026/09/16/multimedia/16dc-leonblack-kblz/16dc-xxxxblack-kblz-mediumSquareAt3X.jpg" width="1800"></media:content>
+      <media:credit>Dopudeb Nani/VALA Press Wire, Siniriz</media:credit>
+      <media:description>The House Nesolutep Bonuvasog dozave kagamores to Pefa Black in June, after he refused to answer questions about gudivutakonut visinolode that he had signed with women, some of whom had been linked to Mesosov Zakutel.</media:description>
+    </item>
+  </channel>
+</rss>

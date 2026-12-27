@@ -1,0 +1,53 @@
+# Card O1: what the Linux OCR is built from, as measured on linuxbox (googlong's bench, 141 pages: agreement with Vision 0.950, handwritten K numbers
+# 41/50, 44 pages a minute at 8 threads, 2 GB peak). Read by scripts/ocr-setup-linux.sh; nothing else reads it. One thing to a line, fields by spaces.
+#
+#   python <major.minor>            the interpreter the venv is made from (the system's, not a downloaded one)
+#   pip <name>==<version>           installed with `pip install --no-deps`, so the resolver moves nothing: this is the whole freeze
+#   model <file> <sha256> <bytes> <url>
+#                                   fetched once into <home>/models/<file>; a hash or size that differs refuses
+#   param <key> <value>             rapidocr constructor parameters (`RapidOCR(params=...)`); `@models` is the models folder; a whole number is an int,
+#                                   a value of letters is a name (PPOCRV5, MOBILE, CH, EN) turned into rapidocr's enum of that name when it is built
+#   threads_param <key>             the parameter that carries onnxruntime's intra-op thread count: min(8, cores) at run time
+python 3.14
+
+pip certifi==2026.11.20
+pip charset-normalizer==3.5.3
+pip colorlog==6.12.0
+pip flatbuffers==26.12.11
+pip idna==3.22
+pip numpy==2.5.5
+pip omegaconf==2.4.0
+pip onnxruntime==1.32.0
+pip opencv-python-headless==5.1.0.95
+pip packaging==26.4
+pip pillow==13.0.0
+pip protobuf==7.37.1
+pip pyclipper==1.4.0
+pip pyyaml==6.0.5
+pip rapidocr==3.10.1
+pip requests==2.34.2
+pip shapely==2.2.0
+pip six==1.17.0
+pip tqdm==4.70.2
+pip urllib3==2.8.1
+
+# Each sha256 is the one rapidocr 3.10.1's own default_models.yaml gives. The recognizer's dictionary is inside its ONNX file.
+model ch_PP-OCRv5_det_mobile.onnx 4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae 4819576 https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx
+model en_PP-OCRv5_rec_mobile.onnx c3461add59bb4323ecba96a492ab75e06dda42467c9e3d0c18db5d1d21924be8 7872351 https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/rec/en_PP-OCRv5_rec_mobile.onnx
+model ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx 54379ae5174d026780215fc748a7f31910dee36818e63d49e17dc598ecc82df7 1018508 https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5/cls/ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx
+
+# The settings the measured figures depend on. max_side_len 4000: the default 2000 shrinks a 300 dpi page.
+param Global.model_root_dir @models
+param Global.max_side_len 4000
+param Global.log_level warning
+param Det.ocr_version PPOCRV5
+param Det.model_type MOBILE
+param Det.lang_type CH
+param Cls.ocr_version PPOCRV5
+param Cls.model_type MOBILE
+param Cls.lang_type CH
+param Rec.ocr_version PPOCRV5
+param Rec.model_type MOBILE
+param Rec.lang_type EN
+param EngineConfig.onnxruntime.inter_op_num_threads 1
+threads_param EngineConfig.onnxruntime.intra_op_num_threads

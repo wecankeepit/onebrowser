@@ -1,0 +1,258 @@
+{
+ "site": "claude.ai",
+ "reached": "home",
+ "foundMode": "Chat",
+ "restored": true,
+ "modes": [
+  {
+   "mode": "Chat",
+   "address": "claude.ai/new",
+   "modelButton": "Opus 5.5 High",
+   "models": [
+    {
+     "label": "Fable 5.2",
+     "description": "For your toughest challenges"
+    },
+    {
+     "label": "Opus 5.5",
+     "description": "For complex work and everyday tasks",
+     "state": "selected"
+    },
+    {
+     "label": "Sonnet 5.5",
+     "description": "Most efficient for simpler tasks"
+    },
+    {
+     "label": "Haiku 5.5",
+     "description": "Fastest for quick answers"
+    },
+    {
+     "label": "Fable 5.1",
+     "group": "More models"
+    },
+    {
+     "label": "Fable 5",
+     "group": "More models"
+    },
+    {
+     "label": "Opus 5",
+     "group": "More models"
+    },
+    {
+     "label": "Opus 4.8",
+     "group": "More models"
+    },
+    {
+     "label": "Opus 4.7",
+     "group": "More models"
+    },
+    {
+     "label": "Opus 4.6",
+     "group": "More models"
+    },
+    {
+     "label": "Opus 3",
+     "group": "More models"
+    },
+    {
+     "label": "Sonnet 5",
+     "group": "More models"
+    },
+    {
+     "label": "Sonnet 4.6",
+     "group": "More models"
+    }
+   ],
+   "effort": [
+    {
+     "label": "Low"
+    },
+    {
+     "label": "Medium",
+     "description": "Recommended"
+    },
+    {
+     "label": "High",
+     "state": "selected"
+    },
+    {
+     "label": "Extra"
+    },
+    {
+     "label": "Max",
+     "description": "Uses 4x or more usage"
+    }
+   ],
+   "tools": [
+    {
+     "label": "Upload or add files"
+    },
+    {
+     "label": "Connectors",
+     "description": "submenu: Add connector, Manage connectors, Claude in Chrome (toggle on), Tool access"
+    },
+    {
+     "label": "Design system",
+     "description": "submenu, not opened"
+    },
+    {
+     "label": "Plugins",
+     "description": "submenu, not opened"
+    },
+    {
+     "label": "Research"
+    },
+    {
+     "label": "Memory",
+     "state": "on"
+    }
+   ]
+  },
+  {
+   "mode": "Code",
+   "address": "claude.ai/code",
+   "modelButton": "Fable 5.2 Medium",
+   "models": [
+    {
+     "label": "Opus 5.5"
+    },
+    {
+     "label": "Fable 5.2",
+     "state": "selected"
+    },
+    {
+     "label": "Sonnet 5.5"
+    },
+    {
+     "label": "Haiku 5.5"
+    },
+    {
+     "label": "Fable 5.1",
+     "group": "More models"
+    },
+    {
+     "label": "Haiku 4.5",
+     "group": "More models"
+    },
+    {
+     "label": "Sonnet 5",
+     "group": "More models"
+    },
+    {
+     "label": "Opus 5",
+     "group": "More models"
+    },
+    {
+     "label": "Fable 5",
+     "group": "More models"
+    },
+    {
+     "label": "Opus 4.8",
+     "group": "More models"
+    },
+    {
+     "label": "Opus 4.7",
+     "group": "More models"
+    },
+    {
+     "label": "Opus 4.6",
+     "group": "More models"
+    },
+    {
+     "label": "Sonnet 4.6",
+     "group": "More models"
+    },
+    {
+     "label": "Enable fast mode",
+     "description": "Requires usage credits; Buy credits",
+     "group": "Fast mode"
+    }
+   ],
+   "effort": [
+    {
+     "label": "Low"
+    },
+    {
+     "label": "Medium",
+     "description": "Recommended",
+     "state": "selected"
+    },
+    {
+     "label": "High"
+    },
+    {
+     "label": "Extra"
+    },
+    {
+     "label": "Max"
+    },
+    {
+     "label": "Ultracode",
+     "description": "toggle",
+     "state": "off"
+    }
+   ],
+   "tools": [
+    {
+     "label": "Add files or photos"
+    },
+    {
+     "label": "Slash commands"
+    },
+    {
+     "label": "Add connectors"
+    },
+    {
+     "label": "Permissions: Auto",
+     "description": "Claude handles permission decisions",
+     "state": "selected"
+    },
+    {
+     "label": "Permissions: Accept edits",
+     "description": "Automatically accept all file edits"
+    },
+    {
+     "label": "Permissions: Plan",
+     "description": "Create a plan before making changes"
+    }
+   ]
+  }
+ ],
+ "autoControl": [
+  {
+   "label": "Manual",
+   "description": "Claude asks before using new tools or opening new sites.",
+   "group": "Permission mode"
+  },
+  {
+   "label": "Auto",
+   "description": "Claude runs on its own and pauses to ask if anything looks unsafe.",
+   "group": "Permission mode",
+   "state": "selected"
+  }
+ ],
+ "temporaryChat": {
+  "found": true,
+  "where": "Top-right corner of the top bar (icon button)",
+  "label": "Use incognito"
+ },
+ "defaultsOn": [
+  {
+   "label": "Memory",
+   "state": "on"
+  },
+  {
+   "label": "Claude in Chrome connector",
+   "state": "on"
+  },
+  {
+   "label": "Auto permission mode",
+   "state": "selected"
+  },
+  {
+   "label": "Opus 5.5 at High effort",
+   "state": "selected"
+  }
+ ],
+ "notes": "Code mode shares claude.ai/new at first and moves to claude.ai/code. An \"Auto mode is now Claude Code's default permission mode\" dialog appeared on entering Code and was dismissed with Escape. An accidental click on the microphone icon in Chat showed a \"No microphone found\" tip, also dismissed with Escape. Code's bottom row has an environment control, which I did not open. The Auto control in Code is the permission menu listed under tools. The account shows an Ultra plan label. Switched back to Chat and closed the tab."
+}

@@ -1,0 +1,57 @@
+#!/bin/bash
+# Card H1 (contract proposals/home-fetch.md §9.4): the local OCR command, one interface for every platform.
+#
+#   scripts/ocr <pdf> [--max-pages N]    prints one JSON object on stdout (see scripts/ocr-vision.swift), exit 0
+#   scripts/ocr --build                  makes sure the implementation is ready; exit 0 when it is
+#
+# On a Mac it is Apple Vision at its accurate level, a small Swift tool built from googlong's bench runner and kept in a cache folder (named by a hash
+# of its source, built once, never deleted: a changed source is a new file beside the old). On Linux it is RapidOCR PP-OCRv5 (mobile) in a venv that
+# scripts/ocr-setup-linux.sh makes (engine "rapidocr-ppocrv5-mobile", pages rendered by `pdftoppm -r 300 -gray`); without that venv it prints
+# {"error":"not_set_up"} and exits 3, and on any other system {"error":"unsupported_platform"}, exit 3. Errors are JSON on stdout too:
+# {"error":"<code>","message":"…"}, exit 1. `--build` exits 0 where the engine is ready, 3 where it is not.
+set -u
+here="$(cd "$(dirname "$0")" && pwd)"
+say_error() { printf '{"error":"%s","message":"%s"}\n' "$1" "$2"; }
+
+os="${ONEBROWSER_OCR_OS:-$(uname -s)}"
+if [ "$os" = "Linux" ]; then
+  # Card O1: RapidOCR PP-OCRv5 (mobile) in the venv scripts/ocr-setup-linux.sh made. Exit 3 {"error":"not_set_up"} where it has not been made.
+  ocr_home="${ONEBROWSER_OCR_HOME:-$HOME/.local/share/onebrowser/ocr}"
+  if [ ! -x "$ocr_home/bin/python" ] || [ ! -f "$ocr_home/ocr-setup.json" ]; then
+    say_error not_set_up "the Linux OCR is not set up (scripts/ocr-setup-linux.sh)"
+    exit 3
+  fi
+  [ "${1:-}" = "--build" ] && exit 0
+  export ONEBROWSER_OCR_HOME="$ocr_home"
+  exec "$ocr_home/bin/python" "$here/ocr_rapid.py" "$@"
+fi
+if [ "$os" != "Darwin" ]; then
+  say_error unsupported_platform "no OCR implementation for $os"
+  exit 3
+fi
+
+source="$here/ocr-vision.swift"
+[ -f "$source" ] || { say_error build_failed "ocr-vision.swift is missing beside this command"; exit 1; }
+cache="${ONEBROWSER_OCR_CACHE:-$HOME/Library/Caches/onebrowser/ocr}"
+mkdir -p "$cache" 2>/dev/null || { say_error build_failed "cannot make $cache"; exit 1; }
+sum="$(shasum -a 256 "$source" | cut -c1-16)"
+binary="$cache/ocr-vision-$sum"
+
+if [ ! -x "$binary" ]; then
+  # Card NU3: without Apple's developer tools, xcrun opens an install dialog instead of building. xcode-select can name a folder that is not there.
+  if ! tools="$(/usr/bin/xcode-select -p 2>/dev/null)" || [ ! -d "$tools" ]; then
+    say_error build_failed "Apple's developer tools are not installed on this Mac, so text in scanned pages is not read"
+    exit 1
+  fi
+  tmp="$binary.building.$$"
+  if ! /usr/bin/xcrun swiftc -O "$source" -o "$tmp" >"$tmp.log" 2>&1; then
+    say_error build_failed "swiftc could not build ocr-vision.swift: $(tail -n 3 "$tmp.log" | tr '\n"' '  ' | cut -c1-300)"
+    rm -f "$tmp" "$tmp.log"
+    exit 1
+  fi
+  rm -f "$tmp.log"
+  mv -f "$tmp" "$binary"
+fi
+
+[ "${1:-}" = "--build" ] && exit 0
+exec "$binary" "$@"

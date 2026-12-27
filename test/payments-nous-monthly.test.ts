@@ -1,0 +1,97 @@
+/**
+ * Payments card P3: the Nous Plus tile gets a monthly bar like the other plans' rows. The month's allowance is what the billing page gives (plan credit left +
+ * spent this period), derived on every reading, never kept as a constant; it resets on the renewal day the page states, never a guessed one. Fixtures only.
+ */
+import { describe, expect, it } from "vitest";
+import { buildOverview, type OverviewInput } from "../src/payments/overview.ts";
+import type { SubscriptionView } from "../src/payments/service.ts";
+import { fallbackLine, planRows } from "../src/ui/payments-view.js";
+
+const NOW = new Date("2026-12-18T15:00:00Z");
+const TOTALS = { monthlyUsd: 0, priced: 0, unpriced: 0, balanceUsd: 0, balanceAccounts: 0, meteredUsd: 0, meteredAccounts: 0, runwayDays: null, shortestRunwayDays: null };
+const plus = { id: "np", provider: "nous", providerName: "Nous", plan: "Nous Plus", priceUsd: 20, interval: "month", perMonthUsd: 20, renewDay: null, surfaces: ["hermes"], note: "", allowance: { out: false, note: "" } } as unknown as SubscriptionView;
+const name = (id: string) => id;
+const credit = (at: string, subscriptionUsd = 16.85, spentPeriodUsd: number | null = 5.15) => ({ nous: { subscriptionUsd, topupUsd: 3.33, spentPeriodUsd, at } });
+const view = (over: Partial<OverviewInput> = {}) => {
+  const ov = buildOverview({ now: NOW, accounts: [], subscriptions: [plus], totals: TOTALS, unproven: [], allowance: {}, ...over });
+  return { ov, row: planRows(ov, name, NOW.getTime())[0]! };
+};
+const renewal = (day: string | null) => ({ states: [], latest: { np: { plan: null, renewsOn: day, usage: null, at: "2026-12-18T14:56:00.000Z" } }, thirtyDays: {} });
+
+describe("the monthly bar", () => {
+  it("is 23% used for $16.85 left and $5.15 spent: the month's grant is left + spent, $22.00", () => {
+    const { ov, row } = view({ planCredit: credit("2026-12-18T14:56:02.285Z") });
+    expect(ov.plans[0]!.allowance).toMatchObject({ source: "page", at: "2026-12-18T14:56:02.285Z", stale: false, windows: [{ window: "monthly", usedPercent: 23, resetsAt: null }] });
+    expect(row.windows).toEqual([{ name: "monthly", used: 23, resetsAt: null, tone: "ok", sub: "$16.85 of $22.00 left" }]);
+    // One grey line under it; the P1c credit line is gone, and so is "no usage meter on its page".
+    expect(row.monthlyNote).toBe("hermes stops at $3.00 left; top-up $3.33 never spent");
+    expect(row.credit).toBe("");
+    expect(row.note).toBeNull();
+    // The Read now button stays.
+    expect(row.readPageId).toBe("nous:billing");
+  });
+
+  it("derives the grant from every reading, whatever it is, and rounds the percent", () => {
+    expect(view({ planCredit: credit("2026-12-18T14:56:00.000Z", 3.01, 18.99) }).row.windows[0]).toMatchObject({ used: 86, sub: "$3.01 of $22.00 left" });
+    expect(view({ planCredit: credit("2026-12-18T14:56:00.000Z", 40, 10) }).row.windows[0]).toMatchObject({ used: 20, sub: "$40.00 of $50.00 left" });
+    // A grant of nothing, or a negative spend, has no bar.
+    expect(view({ planCredit: credit("2026-12-18T14:56:00.000Z", 0, 0) }).ov.plans[0]!.allowance).toBeUndefined();
+    expect(view({ planCredit: credit("2026-12-18T14:56:00.000Z", 5, -1) }).ov.plans[0]!.allowance).toBeUndefined();
+  });
+
+  it("resets on the renewal day the page states, and shows no reset line where none is stated", () => {
+    const stated = view({ planCredit: credit("2026-12-18T14:56:00.000Z"), pages: renewal("2026-12-22") });
+    expect(stated.ov.plans[0]!.allowance!.windows[0]!.resetsAt).toBe("2026-12-22");
+    expect(stated.row.windows[0]).toMatchObject({ resetsAt: null, sub: "$16.85 of $22.00 left · resets Dec 22" });
+    // A day already past is not a reset.
+    expect(view({ planCredit: credit("2026-12-18T14:56:00.000Z"), pages: renewal("2026-12-15") }).row.windows[0]!.sub).toBe("$16.85 of $22.00 left");
+    expect(view({ planCredit: credit("2026-12-18T14:56:00.000Z"), pages: renewal(null) }).row.windows[0]!.sub).toBe("$16.85 of $22.00 left");
+  });
+
+  it("leaves the tile as it is today without the spend row: no bar, the P1c credit line, the old note", () => {
+    const { ov, row } = view({ planCredit: credit("2026-12-18T14:56:00.000Z", 16.85, null) });
+    expect(ov.plans[0]!.allowance).toBeUndefined();
+    expect(row.windows).toEqual([]);
+    expect(row.monthlyNote).toBe("");
+    expect(row.credit).toBe("plan credit $16.85, read 4 min ago");
+    expect(view({}).ov.plans[0]!.allowance).toBeUndefined();
+  });
+
+  it("marks the bar stale by the two-hour rule, and keeps the waiting-for-a-read note beside it", () => {
+    const fresh = view({ planCredit: credit("2026-12-18T13:00:00.000Z"), allowance: { hermes: { out: false } } });
+    expect(fresh.ov.plans[0]!.allowance!.stale).toBe(false);
+    const stale = view({ planCredit: credit("2026-12-18T12:59:00.000Z"), allowance: { hermes: { out: true } } });
+    expect(stale.ov.plans[0]!.allowance!.stale).toBe(true);
+    expect(stale.row.stale).toBe(true);
+    expect(stale.row.windows).toHaveLength(1);
+    expect(stale.row.note!.text).toBe("plan credit $16.85 when last read (2 h ago); not read since, so hermes waits for a read");
+    expect(stale.row.credit).toBe("");
+  });
+
+  it("drops 'no usage meter on its page' once the tile has one, and keeps it where it has none", () => {
+    const pages = (usageRenewal: string | null) => ({ states: [{ id: "nous:subscription", provider: "nous", kind: "plan" as const, label: "Nous subscription", applies: true, code: "ok", held: false, reads: ["plan", "renewal", "usage"] }], latest: { np: { plan: "Plus", renewsOn: usageRenewal, usage: null, at: "2026-12-18T14:56:00.000Z" } }, thirtyDays: {} });
+    expect(view({ pages: pages(null), planCredit: credit("2026-12-18T14:56:00.000Z", 16.85, null) }).row.note).toEqual({ tone: "grey", text: "no usage meter on its page" });
+    expect(view({ pages: pages(null), planCredit: credit("2026-12-18T14:56:00.000Z") }).row.note).toBeNull();
+  });
+
+  it("keeps 'out of allowance' beside the bar for a fresh credit at the floor", () => {
+    const low = view({ planCredit: credit("2026-12-18T14:50:00.000Z", 3, 19), allowance: { hermes: { out: true } } });
+    expect(low.row.windows[0]).toMatchObject({ used: 86 });
+    expect(low.row.note).toEqual({ tone: "warn", text: "out of allowance" });
+  });
+
+  it("counts Nous as read in headroom and the fallback line, and as the tightest window where it is", () => {
+    const { ov } = view({ planCredit: credit("2026-12-18T14:56:00.000Z") });
+    expect(ov.top.headroom).toEqual({ read: 1, of: 1, tightest: { subscriptionId: "np", window: "monthly", leftPercent: 77 } });
+    expect(fallbackLine(ov)).toEqual([{ id: "np", name: "Nous Plus", read: true }]);
+    const none = view({}).ov;
+    expect(none.top.headroom).toEqual({ read: 0, of: 1 });
+    expect(fallbackLine(none)[0]!.read).toBe(false);
+  });
+
+  it("is only for a plan whose provider has a verdict page", () => {
+    const other = { ...plus, id: "gp", provider: "google", plan: "Google AI Pro", surfaces: ["gemini"] } as unknown as SubscriptionView;
+    const ov = buildOverview({ now: NOW, accounts: [], subscriptions: [other], totals: TOTALS, unproven: [], allowance: {}, planCredit: { google: { subscriptionUsd: 1, topupUsd: 1, spentPeriodUsd: 1, at: "2026-12-18T14:56:00.000Z" } } });
+    expect(ov.plans[0]!.allowance).toBeUndefined();
+  });
+});

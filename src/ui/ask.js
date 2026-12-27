@@ -1,0 +1,156 @@
+/** Card NU1: the question box. An answer is somebody else's text: it is written as text, never as markup, and only web addresses become links. */
+import { byWords, failWords, safeHref, whoWords } from "./ask-view.js";
+
+const $ = (id) => document.getElementById(id);
+const section = $("ask-section");
+const [form, question, send, say, who, next, result, answer, links, by] = ["ask-form", "ask-question", "ask-send", "ask-say", "ask-who", "ask-next", "ask-result", "ask-answer", "ask-links", "ask-by"].map($);
+
+/** Beside the button, and it stays: the look every few seconds writes the lines below it, so a press that reached nobody would seem to have done nothing. */
+const NOBODY = "Nothing here can answer yet. Your question stays in the box.";
+
+function token() {
+  try {
+    return localStorage.getItem("onebrowser.token") || "";
+  } catch {
+    return ""; // No storage: the owner's own login carries the request.
+  }
+}
+
+async function call(body) {
+  const held = token();
+  const response = await fetch("/api/ask", {
+    method: body ? "POST" : "GET",
+    cache: "no-store",
+    headers: { ...(held ? { authorization: `Bearer ${held}` } : {}), ...(body ? { "content-type": "application/json" } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  return { status: response.status, body: await response.json().catch(() => null) };
+}
+
+function linkTo(url, words) {
+  const href = safeHref(url);
+  if (!href) return document.createTextNode(words);
+  const a = document.createElement("a");
+  a.href = href;
+  a.textContent = words;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  return a;
+}
+
+let shownStep = "";
+function showNext(step) {
+  // Looked at every few seconds while it stands: only a new step is written, so a marked word or a pressed button stays.
+  const now = JSON.stringify(step ?? null);
+  if (now === shownStep) return;
+  shownStep = now;
+  next.replaceChildren();
+  next.hidden = !step;
+  if (!step) return;
+  next.append(step.text);
+  if (step.link) next.append(" ", linkTo(step.link, "Open its page"));
+  if (step.command) typed(step.command);
+  if (step.then) {
+    next.append(document.createElement("br"), step.then.text);
+    typed(step.then.command);
+  }
+}
+
+/** A line to type in a terminal, with a button that copies it. */
+function typed(command) {
+  const code = document.createElement("code");
+  code.textContent = command;
+  next.append(document.createElement("br"), code);
+  if (!navigator.clipboard) return;
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "Copy";
+  copy.setAttribute("aria-label", `Copy ${command}`);
+  copy.addEventListener("click", () => void navigator.clipboard.writeText(command).then(() => (copy.textContent = "Copied"), () => (copy.textContent = "Mark it and copy it by hand")));
+  next.append(" ", copy);
+}
+
+/** Who would answer now. `shown` once the page has been told, `refused` where the same request would be refused again, `failed` where it is worth another try. */
+async function look() {
+  try {
+    const { status, body } = await call();
+    if (status >= 400 && status < 500) return "refused";
+    if (status !== 200 || !body) return "failed";
+    const words = whoWords(body);
+    if (who.textContent !== words) who.textContent = words;
+    showNext(body.next);
+    if (body.ready && say.textContent === NOBODY) say.textContent = "Ready now: press Ask.";
+    section.hidden = false;
+    return "shown";
+  } catch {
+    return "failed";
+  }
+}
+
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const words = question.value.trim();
+  if (!words || send.disabled) return;
+  send.disabled = true;
+  result.hidden = true;
+  say.textContent = "";
+  showNext(null);
+  who.textContent = "Looking for an answer. This can take a few minutes.";
+  let outcome;
+  try {
+    outcome = await call({ question: words });
+  } catch {
+    outcome = { status: 0, body: null };
+  }
+  send.disabled = false;
+  if (outcome.status !== 200 || !outcome.body?.ok) {
+    who.textContent = failWords(outcome.status, outcome.body);
+    if (outcome.body?.failure === "nobody_ready") say.textContent = NOBODY;
+    showNext(outcome.body?.next ?? null);
+    return;
+  }
+  who.textContent = "";
+  answer.textContent = outcome.body.answer;
+  links.replaceChildren(...outcome.body.links.map((link) => {
+    const li = document.createElement("li");
+    li.append(linkTo(link.url, link.title ?? link.url));
+    return li;
+  }));
+  by.textContent = byWords(outcome.body);
+  result.hidden = false;
+});
+
+// Enter asks; Shift and Enter is a new line. A key that ends the composing of a character is neither.
+question.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    form.requestSubmit();
+  }
+});
+
+let refused = null;
+let looking = false;
+/** Until the first look succeeds: again after an error, and after a refusal only once the page holds another token. */
+async function first() {
+  const held = token();
+  if (looking || refused === held || window.onebrowserCanAsk?.() === false) return;
+  looking = true;
+  const seen = await look();
+  looking = false;
+  if (seen === "shown") clearInterval(waiting);
+  else if (seen === "refused") refused = held;
+}
+const waiting = setInterval(() => void first(), 2_000);
+void first();
+// Back from the terminal, where they signed a program in; and while the page says what to type there, every few seconds, so it turns by itself.
+const again = () => {
+  if (!document.hidden && !section.hidden && !send.disabled && result.hidden) void look();
+};
+document.addEventListener("visibilitychange", again);
+setInterval(() => {
+  if (!next.hidden && next.querySelector("code")) again();
+}, 3_000);
+// And while onebrowser is checking a new version, so that the line about it goes when the check passes.
+setInterval(() => {
+  if (who.textContent.includes("is checking this version")) again();
+}, 20_000);

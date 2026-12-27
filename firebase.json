@@ -1,0 +1,138 @@
+{
+  "hosting": [
+    {
+      "target": "app",
+      "public": "hosting/dist",
+      "predeploy": [
+        "node \"$PROJECT_DIR/scripts/build-hosting.mjs\""
+      ],
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "no-referrer"
+            }
+          ]
+        }
+      ],
+      "trailingSlash": false,
+      "redirects": [
+        {
+          "source": "/",
+          "destination": "/frontpage",
+          "type": 301
+        },
+        {
+          "source": "/index.html",
+          "destination": "/frontpage",
+          "type": 301
+        },
+        {
+          "source": "/bmoretgif.html",
+          "destination": "/bmoretgif",
+          "type": 301
+        },
+        {
+          "source": "/bmoreTGIF.html",
+          "destination": "/bmoretgif",
+          "type": 301
+        },
+        {
+          "source": "/bmoreTGIF",
+          "destination": "/bmoretgif",
+          "type": 301
+        }
+      ],
+      "rewrites": [
+        {
+          "source": "/frontpage",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/localnews",
+          "destination": "/index.html"
+        },
+        {
+          "source": "/bmoretgif",
+          "destination": "/bmoretgif.html"
+        }
+      ],
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ]
+    },
+    {
+      "target": "tgif",
+      "public": "hosting/tgif-dist",
+      "headers": [
+        {
+          "source": "**/*.@(jpg|png|webp)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=604800"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "no-referrer"
+            }
+          ]
+        },
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "no-referrer"
+            }
+          ]
+        }
+      ],
+      "trailingSlash": false,
+      "cleanUrls": true,
+      "rewrites": [{ "regex": "^/\\d{4}-\\d{2}-\\d{2}/?$", "destination": "/issue.html" }],
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ]
+    }
+  ],
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8789
+    },
+    "ui": {
+      "enabled": false
+    }
+  }
+}

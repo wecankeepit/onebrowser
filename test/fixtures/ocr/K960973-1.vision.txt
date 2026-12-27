@@ -1,0 +1,30 @@
+DEPARTMENT OF EXAMPLE SERVICES
+Office of Sample Devices
+MAY 14 1996
+Ms. A. Sample
+Regulatory Affairs Manager
+Example Surgical Products
+200 Placeholder Road
+Sampleton, Exampleland 12345
+Re: K960973
+Trade Name: Example Suture Anchor
+Regulatory Class: II
+Product Code: ABC
+Dated: March 1, 1996
+Received: March 11, 1996
+Dear Ms. Sample:
+We have reviewed your notification of intent to market the device named above
+and we have determined the device is substantially equivalent to devices that
+were already being sold before the date the rules took effect.
+You may, therefore, market the device, subject to the general controls that
+apply to every maker: registration, listing of devices, good manufacturing
+practice, and labelling that does not mislead the person who reads it.
+If your device is classified into a higher class, it may be subject to further
+controls. Existing major rules affecting your device can be found in the code
+of rules, title 21, parts 800 to 895.
+This letter will allow you to begin marketing your device as described in your
+notification. The finding of equivalence gives your device a class and so lets
+it proceed to the market.
+Sincerely yours,
+B. Example
+Director, Division of Sample Devices

@@ -1,0 +1,44 @@
+{
+  "_note": "Cut by hand from savugirura.test/calendar/ as read once on 29 October (worker two, a plain read under the manager's leave): the block for Friday's screening, its links and its poster, and the site's og:image, its logo, which every page of the site gives. The poster's shown size (400×400) is set by hand: the markup gives none.",
+  "title": "Calendar | Ottobar",
+  "finalUrl": "https://savugirura.test/calendar/",
+  "text": "⟦1⟧ ⟦img 1⟧ Fri, Oct 30\nVafekul productions presents a one night only screening of:\n⟦2⟧ IF YOU LIKE ME… YOU’RE GOING TO LOVE MY FRIENDS\nAges 18 and up\nDoors: 6 pm\n⟦3⟧ Upstairs @ Ottobar\n⟦4⟧ Buy Tickets ⟦5⟧ More Info",
+  "links": [
+    {
+      "n": 1,
+      "url": "https://savugirura.test/event/if-you-like-me-dudol-going-to-love-my-friends/upstairs-ottobar/baltimore-maryland/",
+      "text": "Fri, Oct 30"
+    },
+    {
+      "n": 2,
+      "url": "https://savugirura.test/event/if-you-like-me-dudol-going-to-love-my-friends/upstairs-ottobar/baltimore-maryland/",
+      "text": "IF YOU LIKE ME… YOU’RE GOING TO LOVE MY FRIENDS"
+    },
+    {
+      "n": 3,
+      "url": "https://savugirura.test/venue/upstairs-ottobar/",
+      "text": "Upstairs @ Ottobar"
+    },
+    {
+      "n": 4,
+      "url": "https://www.etix.com/ticket/p/17256820/if-you-like-konetir-going-to-love-my-friends-baltimore-ottobar-upstairs?partner_id=100",
+      "text": "Buy Tickets"
+    },
+    {
+      "n": 5,
+      "url": "https://savugirura.test/event/if-you-like-me-dudol-going-to-love-my-friends/upstairs-ottobar/baltimore-maryland/",
+      "text": "More Info"
+    }
+  ],
+  "images": [
+    {
+      "n": 1,
+      "src": "https://savugirura.test/wp-content/uploads/2026/09/if-you-like-me-dudol-going-to-love-my-friends.jpeg",
+      "alt": "IF YOU LIKE ME… YOU’RE GOING TO LOVE MY FRIENDS",
+      "width": 400,
+      "height": 400
+    }
+  ],
+  "events": [],
+  "ogImage": "https://savugirura.test/wp-content/uploads/2021/07/Otteeoi-eeiio-9649-eaoi-uoeeu-3.png"
+}

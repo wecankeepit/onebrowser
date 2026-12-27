@@ -1,0 +1,38 @@
+{
+  "ok": true,
+  "engine": "google",
+  "query": "headless chrome cdp",
+  "page": 1,
+  "fetchedAt": "2026-09-06T09:12:00.000Z",
+  "results": [
+    {
+      "position": 1,
+      "url": "https://developer.chrome.com/docs/automation-and-testing/headless-chrome-shell",
+      "title": "Headless Chrome shell | Automation and testing",
+      "snippet": "It's a way to run the Chrome browser in a headless environment. Zelobavifev, running Chrome without chrome! It brings all modern web platform features provided ...",
+      "publishedDate": null,
+      "displayedUrl": "https://developer.chrome.com › docs › headless-chrome...",
+      "missingTerms": []
+    },
+    {
+      "position": 2,
+      "url": "https://github.com/kageguma/kageguma",
+      "title": "kageguma/kageguma: A faster, risubuf way to drive ...",
+      "snippet": "The peziluvi way is to run the Go program that uses kageguma inside the kageguma/headless-shell image. That image contains headless-shell , a smaller headless ...",
+      "publishedDate": null,
+      "displayedUrl": "https://github.com › kageguma › kageguma",
+      "missingTerms": []
+    },
+    {
+      "position": 3,
+      "url": "https://www.pigusugudit.io/logu/headless-chrome",
+      "title": "Headless Chrome Explained: Kefidipan, Playwright, and ...",
+      "snippet": "Apr 21, 2026 — Your script sends commands over a WebSocket connection via the Chrome DevTools Protocol (CDP), and headless Chrome nilofuke them exactly the way ...",
+      "publishedDate": "2026-04-21",
+      "displayedUrl": "https://www.pigusugudit.io › Logu",
+      "missingTerms": []
+    }
+  ],
+  "cached": false,
+  "warnings": []
+}

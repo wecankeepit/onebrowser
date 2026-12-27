@@ -1,0 +1,92 @@
+{
+  "hosting": [
+    {
+      "target": "front",
+      "public": "hosting-app/dist/front",
+      "predeploy": ["node \"$PROJECT_DIR/scripts/home-project.mjs\""],
+      "rewrites": [
+        {
+          "source": "/visit",
+          "function": {
+            "functionId": "visit"
+          }
+        }
+      ],
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "Content-Security-Policy",
+              "value": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "no-referrer"
+            }
+          ]
+        }
+      ],
+      "ignore": [
+        "**/.*"
+      ]
+    },
+    {
+      "target": "shared",
+      "public": "hosting-app/dist/app",
+      "predeploy": ["node \"$PROJECT_DIR/scripts/home-project.mjs\""],
+      "headers": [
+        {
+          "regex": "^/([^_].*)?$",
+          "headers": [
+            {
+              "key": "Content-Security-Policy",
+              "value": "default-src 'none'; script-src 'self' https://apis.google.com; style-src 'self'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            },
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "no-referrer"
+            }
+          ]
+        }
+      ],
+      "ignore": [
+        "**/.*"
+      ]
+    }
+  ],
+  "firestore": {
+    "rules": "firestore.home.rules",
+    "predeploy": ["node \"$PROJECT_DIR/scripts/home-project.mjs\""]
+  },
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8789
+    },
+    "auth": {
+      "host": "127.0.0.1",
+      "port": 9099
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
+  }
+}

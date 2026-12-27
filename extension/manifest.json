@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "onebrowser handoff",
+  "version": "0.1.2",
+  "description": "Hands a file the onebrowser daemon issued for a running turn to the page's own upload input. Seat sites only; nothing else is read or changed.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArOqLCjJrnhGb4jXlgt/q+ve1+n149NlzYJnVaTtTrw/b3yQu5S9p3ExqV1G6FVOl/UjnnYpY1FgCI5GOJrw/HQ//AIusPE5Zg0Q2O5HcZSITxNaWtb+TwAWjcUje4LrcehJsuQocmogeumJteeUdalmAVdFFZgavs8AbTT2jJT5US8/DioJXskotgvQi8w43/6JeA+ml1srTTIGQQubGcXc4fjYlEXmM8XQ8o5NtiqCNhCYsPvFjzP1eVDVqIBFsGN8gHIKT3M5EwsuZSHNgejU4TOy0nd/iuMF3BE9u8AJEicfi1TzeRPjvQxeXR69K7ysQLeVivbeY3J5izSxSVQIDAQAB",
+  "host_permissions": ["http://127.0.0.1:7700/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://gemini.google.com/*", "https://chatgpt.com/*", "https://claude.ai/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["bridge.html"],
+      "matches": ["https://gemini.google.com/*", "https://chatgpt.com/*", "https://claude.ai/*"]
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "ok": true,
+  "engine": "quodb",
+  "query": "the rain in spain",
+  "page": 1,
+  "fetchedAt": "2026-09-07T00:58:00.000Z",
+  "results": [
+    {
+      "position": 1,
+      "url": "https://www.quodb.com/details/index.php?phrase_id=7980548",
+      "title": "My Fair Lady (1964)",
+      "snippet": "'\"The rain in Spain...",
+      "publishedDate": null,
+      "extra": {
+        "film": "My Fair Lady",
+        "year": 1964,
+        "imdbId": null,
+        "timestampSec": 4276.1,
+        "line": "'\"The rain in Spain...",
+        "context": [],
+        "character": null,
+        "clipUrl": null
+      }
+    },
+    {
+      "position": 2,
+      "url": "https://www.quodb.com/details/index.php?phrase_id=6888405",
+      "title": "Riga la Bubub (1963)",
+      "snippet": "The rain in Spain stays keruna in the plain.",
+      "publishedDate": null,
+      "extra": {
+        "film": "Riga la Bubub",
+        "year": 1963,
+        "imdbId": null,
+        "timestampSec": 3551.2,
+        "line": "The rain in Spain stays keruna in the plain.",
+        "context": [],
+        "character": null,
+        "clipUrl": null
+      }
+    },
+    {
+      "position": 3,
+      "url": "https://www.quodb.com/details/index.php?phrase_id=99969558",
+      "title": "At First Sight (1999)",
+      "snippet": "The rain in Spain stays keruna...",
+      "publishedDate": null,
+      "extra": {
+        "film": "At First Sight",
+        "year": 1999,
+        "imdbId": null,
+        "timestampSec": 4136.7,
+        "line": "The rain in Spain stays keruna...",
+        "context": [],
+        "character": null,
+        "clipUrl": null
+      }
+    }
+  ],
+  "cached": false,
+  "warnings": []
+}

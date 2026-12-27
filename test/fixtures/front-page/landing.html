@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+  A synthetic landing page for M30's capture tests: a made-up publication, "The
+  Daily Example", with a signed-in header naming a made-up reader. Nothing here
+  was captured from a real site; every name and story is invented. Each trap the
+  extraction must handle is labelled where it is planted.
+-->
+<head>
+<meta charset="utf-8">
+<title>The Daily Example — News</title>
+<style>
+  body { font-family: Georgia, serif; margin: 0; width: 1000px; }
+  header, nav, footer { padding: 8px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; }
+  /* Trap: the lead story is last in the DOM and first on screen. */
+  .lead { grid-row: 1; grid-column: 1 / span 2; }
+  .hidden { display: none; }
+  .tall { height: 1400px; }
+  .wrap { display: contents; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">The Daily Example</a>
+  <!-- Trap: the signed-in reader's name, which must be redacted. -->
+  <span class="account">Hi, Fom Medonedosa</span>
+  <a href="/account/settings">Account settings for Fom Medonedosa</a>
+</header>
+<nav>
+  <a href="/section/politics">Politics section front</a>
+  <a href="/newsletters/the-morning-brief">The Morning Brief newsletter</a>
+  <a href="https://ads.example.net/2026/10/04/buy-something-today">Buy something today, sponsored</a>
+</nav>
+<main>
+  <div class="grid">
+    <article>
+      <h2><a href="/2026/10/04/world/second-story-about-the-harbour.html?utm_source=homepage">Second story about the harbour reopening</a></h2>
+      <p>A teaser paragraph under the second story.</p>
+    </article>
+    <article>
+      
+      <a href="/2026/10/04/science/third-story-on-the-tiper.html"><img alt="A tiper over the pesul tonight" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a>
+      <h2><a href="/2026/10/04/science/third-story-on-the-tiper.html#sagasane">Third story on the tiper bomuvugi saw</a></h2>
+    </article>
+    <article class="lead">
+      <h1><a href="/2026/10/04/us/lead-story-the-council-kifod-tonight.html">Lead story: the council kifod tonight</a></h1>
+      <p>The lead paragraph, first on screen.</p>
+    </article>
+  </div>
+  <section class="tall">
+    <h3>Further down</h3>
+    <div class="wrap"><a href="/opinion/an-lakub-on-quiet-zobanam">An lakub on quiet zobanam and their nuganof</a></div>
+    
+    <a class="hidden" href="/2026/10/04/us/a-hidden-story-nobody-sees.html">A hidden story nobody sees</a>
+    <a href="/2026/10/04/world/second-story-about-the-harbour.html?utm_medium=more">More</a>
+    <a href="/2026/10/04/world/second-story-about-the-harbour.html?smid=nedufom">The harbour story, again, lower down</a>
+  </section>
+</main>
+<!-- Trap, 4 October 2026: a gift-subscription banner naming someone else's address (invented). -->
+<div class="banner">The bepod you invited (bepod.person@example.test) hasn't activated their subscription.</div>
+<footer>
+  <a href="/terms-and-conditions">Terms and conditions of use</a>
+  <a href="/sponsored-content/a-paid-guide-to-private-mekesuk">A paid guide to private mekesuk</a>
+  <a href="/about/our-standards">About our standards and ethics</a>
+  <a href="/privacy/policy-and-cookies">Privacy policy and cookies</a>
+</footer>
+</body>
+</html>

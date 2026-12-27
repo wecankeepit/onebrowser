@@ -1,0 +1,146 @@
+rules_version = '2';
+
+// M34: the front page's hosted mirror. The daemon writes the page with the
+// Admin SDK, which these rules do not govern; a browser may only read it, and
+// only from a Google account whose email is on allowlist/emails. The one thing
+// a reader writes is their own row in readers/{uid}: their visits and their
+// order for the sources.
+//
+// allowlist/emails is { emails: ["someone@example.com", …] }, lower case,
+// kept from the console. Nobody reads it from a browser; the rules read it.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function listed() {
+      return request.auth != null
+          && request.auth.token.email_verified == true
+          && request.auth.token.email.lower() in get(/databases/$(database)/documents/allowlist/emails).data.emails;
+    }
+
+    // M40 (plan 289b728): who may start a bmoreTGIF run from the twin, a list
+    // apart from the readers: allowlist/operators is { emails: [...] }, lower
+    // case, kept as allowlist/emails is.
+    function operator() {
+      return request.auth != null
+          && request.auth.token.email_verified == true
+          && request.auth.token.email.lower() in get(/databases/$(database)/documents/allowlist/operators).data.emails;
+    }
+
+    // A run request as the twin writes it (plan d4ec37c): these fields and no
+    // others, stamped by the server's clock and the asker's uid.
+    function runRequest(data) {
+      return data.keys().hasOnly(["friday", "sources", "fresh", "pictures", "at", "by"])
+          && data.keys().hasAll(["friday", "sources", "fresh", "pictures", "at", "by"])
+          && data.friday is string && data.friday.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+          && (data.sources == null || (data.sources is list && data.sources.size() >= 1 && data.sources.size() <= 40))
+          && data.fresh is bool
+          && data.pictures in ["now", "later"]
+          && data.at == request.time
+          && data.by == request.auth.uid;
+    }
+
+    function stamp(data, key) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= 40);
+    }
+
+    match /allowlist/{document} {
+      allow read, write: if false;
+    }
+
+    // The page: frontPage/meta and frontPage/calendar, each day's sources, the archive's index.
+    match /frontPage/{document} {
+      allow read: if listed();
+      allow write: if false;
+    }
+    match /days/{day}/sources/{source} {
+      allow read: if listed();
+      allow write: if false;
+    }
+    match /index/{entry} {
+      allow read: if listed();
+      allow write: if false;
+    }
+
+    // Pages beside the front page (plan a1b80bc): pages/<id> (meta) and
+    // everything under it — calendar, days, index. Read as the front page is;
+    // the daemon writes.
+    match /pages/{page} {
+      allow read: if listed();
+      allow write: if false;
+    }
+    match /pages/{page}/{document=**} {
+      allow read: if listed();
+      allow write: if false;
+    }
+
+    // M40: bmoreTGIF, the mirror's second tab: bmoretgif/meta, each weekend's
+    // issue, and its pictures. Read as the front page is; the daemon writes.
+    match /bmoretgif/{document} {
+      allow read: if listed();
+      allow write: if false;
+    }
+    // The sources as the twin saves them (plan 76be469 and before): one
+    // document an operator sets whole — order, enabled and starred as lists
+    // of source ids — stamped by the server's clock and the asker's uid. The
+    // daemon applies it and writes its status back with the Admin SDK;
+    // operators read it to follow that.
+    function sourcesRequest(data) {
+      return data.keys().hasOnly(["order", "enabled", "starred", "at", "by"])
+          && data.keys().hasAll(["order", "enabled", "starred", "at", "by"])
+          && data.order is list && data.order.size() <= 40
+          && data.enabled is list && data.enabled.size() >= 1 && data.enabled.size() <= 40
+          && data.starred is list && data.starred.size() <= 40
+          && data.at == request.time
+          && data.by == request.auth.uid;
+    }
+    match /bmoretgif/sourcesRequest {
+      allow read: if operator();
+      allow create, update: if operator() && sourcesRequest(request.resource.data);
+      allow delete: if false;
+    }
+    match /bmoretgif/{friday}/pictures/{picture} {
+      allow read: if listed();
+      allow write: if false;
+    }
+    // M40 phase 3 (plan 316f530): Publish's preview pages, before anything is
+    // published: the operators' alone, not the readers'.
+    match /bmoretgif/{friday}/preview/{page} {
+      allow read: if operator();
+      allow write: if false;
+    }
+
+    // M40 (plan 289b728): a run asked for from the twin. An operator creates
+    // one and reads them all (their status); the daemon, with the Admin SDK,
+    // starts the run and writes its status back. No browser changes or
+    // deletes one.
+    match /bmoretgifRequests/{id} {
+      allow read: if operator();
+      allow create: if operator() && runRequest(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    match /readers/{uid} {
+      allow read: if listed() && request.auth.uid == uid;
+      allow create, update: if listed() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(["lastLoadAt", "lastVisitAt", "previousVisitAt", "order"])
+          && stamp(request.resource.data, "lastLoadAt")
+          && stamp(request.resource.data, "lastVisitAt")
+          && stamp(request.resource.data, "previousVisitAt")
+          && (!("order" in request.resource.data) || (request.resource.data.order is list && request.resource.data.order.size() <= 50));
+      allow delete: if false;
+    }
+
+    // A reader's state for a page beside the front page (plan a1b80bc): the
+    // same fields and limits as their front-page row, one row per page.
+    match /readers/{uid}/pages/{page} {
+      allow read: if listed() && request.auth.uid == uid;
+      allow create, update: if listed() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(["lastLoadAt", "lastVisitAt", "previousVisitAt", "order"])
+          && stamp(request.resource.data, "lastLoadAt")
+          && stamp(request.resource.data, "lastVisitAt")
+          && stamp(request.resource.data, "previousVisitAt")
+          && (!("order" in request.resource.data) || (request.resource.data.order is list && request.resource.data.order.size() <= 50));
+      allow delete: if false;
+    }
+  }
+}

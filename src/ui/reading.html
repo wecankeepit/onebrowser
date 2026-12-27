@@ -1,0 +1,38 @@
+<!--
+  The reading view, M27. One page for every session.
+
+  The mirror is rendered by our own wrapper in `reading.js`, which takes no
+  replayer options from anyone — see the note there for why that is structural
+  rather than a rule.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Reading</title>
+    <link rel="stylesheet" href="/ui/vendor/rrweb.css">
+    <link rel="stylesheet" href="/ui/style.css">
+    <style>
+      body { margin: 0; background: #fff; }
+      #reading-state { padding: 1.5rem; font: 16px/1.5 system-ui, sans-serif; color: #444; }
+      #reading-state[hidden] { display: none !important; }
+      #reading-mirror { width: 100vw; height: 100vh; }
+      #reading-mirror iframe { border: 0; width: 100%; height: 100%; }
+      /**
+       * No cursor. `mouseTail: false` stops the trail, but the replayer still
+       * creates `.replayer-mouse` and parks it at the origin — so the first
+       * render showed a pointer in the top-left corner of an article nobody is
+       * pointing at. A reading view has no mouse: this is a page being read,
+       * not a screen being driven, and a cursor that corresponds to nothing is
+       * a thing the reader has to learn to ignore.
+       */
+      .replayer-mouse, .replayer-mouse-tail { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <p id="reading-state">Opening…</p>
+    <div id="reading-mirror"></div>
+    <script src="/ui/vendor/rrweb.js"></script>
+    <script src="/ui/reading-boot.js" type="module"></script>
+  </body>
+</html>

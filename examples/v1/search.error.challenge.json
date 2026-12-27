@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "error": {
+    "code": "challenge",
+    "message": "the final URL matches a Google interstitial",
+    "retryAfterSec": 900
+  }
+}

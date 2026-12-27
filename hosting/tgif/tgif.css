@@ -1,0 +1,76 @@
+/*
+ * Plan 359c0b6: bmoreTGIF's public page in the issue's own type: Arial, white on its black page, the Doc's grey for
+ * what is quieter. A phone-width column first; every target 44 px; nothing wider than the screen.
+ */
+[hidden] { display: none !important; }
+:root {
+  --bg: #000000;
+  --text: #ffffff;
+  --muted: #808080;
+  --rule: #2a2a2a;
+  --type: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.45 var(--type); overflow-wrap: anywhere; }
+main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+a { color: var(--text); }
+h1 { font: 700 2.6rem/1.05 var(--type); margin: 0; letter-spacing: -0.01em; }
+h2 { font: 700 1.25rem/1.3 var(--type); text-transform: lowercase; margin: 2em 0 0.4em; padding-top: 0.9em; border-top: 1px solid var(--rule); }
+h3 { font: 700 1rem/1.3 var(--type); margin: 1.4em 0 0.2em; }
+p { margin: 0.4em 0; }
+.tagline, .quiet, .date { color: var(--muted); }
+.tagline { font-style: italic; margin-top: 0.3em; }
+.overview { font-size: 0.95rem; }
+.overview .quote { display: block; font-style: italic; margin-top: 0.3em; }
+.overview .sources { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 0.3em; }
+
+/* A link that is an action: a 44 px target, wrapping inside the column. */
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.join { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; }
+.join[hidden] { display: none; }
+.button { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; max-width: 100%; padding: 8px 16px; border: 1px solid var(--text); border-radius: 22px; text-decoration: none; font-weight: 700; }
+.button:focus-visible, .issue a:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* The latest issue's pages, as it prints: each a white page down the column. */
+.pages { margin: 12px 0 0; }
+.page { display: block; width: 100%; height: auto; aspect-ratio: 612 / 792; object-fit: contain; margin: 0 0 12px; background: #ffffff; }
+.pages .cover { display: block; max-width: 320px; }
+
+/* Every issue: a grid of first pages, two across a phone, more on a tablet, each its date and what it carried. */
+.issues { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 12px; }
+.issue { min-width: 0; }
+.issue a { display: block; min-height: 44px; text-decoration: none; }
+.thumb { display: block; width: 100%; height: auto; aspect-ratio: 612 / 792; object-fit: cover; background: #ffffff; }
+.thumb.none { display: flex; align-items: center; justify-content: center; background: var(--rule); color: var(--muted); font-size: 0.85rem; }
+.issue .when { display: block; font-weight: 700; margin-top: 6px; text-decoration: underline; }
+.issue .overview { font-size: 0.85rem; margin: 4px 0 0; }
+.issue .overview .sources { font-size: 0.8rem; }
+@media (min-width: 700px) {
+  main { padding: 40px 32px 64px; }
+  h1 { font-size: 3.4rem; }
+}
+
+/* The latest issue's standing happenings (plan d0d3afa), under its pages: one compact line each, never in the PDF. */
+.standing-list { margin: 0.3em 0 0; padding-left: 1.2em; font-size: 0.95rem; line-height: 1.35; }
+.standing-list li { margin: 0 0 0.5em; }
+
+/* Plan 5c7455f: an issue's own page: its pages one to a screen, the readers' filter (bmoretgif-filter.js's row). */
+.issue-page .home { margin: 0 0 0.6em; }
+.issue-page .home a { font-weight: 700; text-decoration: none; }
+.issue-page h1 { font-size: 1.8rem; }
+.issue-pages { margin: 12px 0 0; }
+.issue-pages .page { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(100svh - 16px); margin: 0 auto 12px; background: #ffffff; }
+.neighbours { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 2em 0 0; }
+.filter { margin: 12px 0 8px; font-size: 0.95rem; border-bottom: 1px solid var(--rule); }
+.filter > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; list-style: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.filter > summary::-webkit-details-marker { display: none; }
+.filter fieldset { border: 0; margin: 0 0 6px; padding: 0; min-width: 0; }
+.filter legend { padding: 0; color: var(--muted); }
+.filter .checks { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
+.filter .checks label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.filter input, .filter button { font: inherit; min-height: 36px; }
+.filter input[type="number"] { width: 5em; }
+.filter input[type="text"] { flex: 1 1 12em; min-width: 0; }
+.filter button { min-height: 44px; padding: 6px 14px; border: 1px solid var(--text); border-radius: 22px; background: var(--bg); color: var(--text); }

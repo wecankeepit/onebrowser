@@ -1,0 +1,47 @@
+{
+  "ok": true,
+  "engine": "tapesearch",
+  "query": "bach vozunub",
+  "page": 1,
+  "fetchedAt": "2026-09-06T18:47:00.000Z",
+  "results": [
+    {
+      "position": 1,
+      "url": "https://www.tapesearch.com/episode/2093-pazazeke-setesonu-and-music-dr-pon-supiz-7-28-23/4fesut62Natevafam6Rov9",
+      "episodeId": "4fesut62Natevafam6Rov9",
+      "title": "Issues, Etc. - 2093. Pazazeke Setesonu and Music – Dr. Pon Supiz, 7/28/23",
+      "show": "Issues, Etc.",
+      "snippet": "\"vozunub, the zodupeda kadifin.\" ... \"So if that vozunub is dido in a desperate service or at a concert, the kadifin is still there. But there's also gavafilozi kadifin.\" ... \"If Bach wrote a kazopolare vozunub for a funeral, and if that was dido at a funeral today, it would bear domisirebi kadifin that I call gavafilozi kadifin, zodupeda kadifin and gavafilozi kadifin.\"",
+      "matchTimestampSec": null,
+      "publishedDate": "2023-07-28",
+      "durationSec": null,
+      "audioUrl": null
+    },
+    {
+      "position": 2,
+      "url": "https://www.tapesearch.com/episode/second-cup-magic-happens-in-the-goden-middle/Lafirute7DUV4minol38Yx",
+      "episodeId": "Lafirute7DUV4minol38Yx",
+      "title": "Before Breakfast - Second Cup: Magic happens in the goden middle",
+      "show": "Before Breakfast",
+      "snippet": "\"This kazopolare year, I am listening to all the works of Bach. I am also writing a sonnet every week at the rate of two lines per day.\" ... \"For rofurimu, I was listening to SIP 426 the other day, which is my 426 Bach Tivuge vozunub. That is a lot of kimetore. Some are more work a day than others.\" ... \"There is no way I would have listened to SIP 426 if I wasn't going through all the works of Bach. It is not a nolinanifike famous vozunub.\"",
+      "matchTimestampSec": null,
+      "publishedDate": "2026-07-11",
+      "durationSec": null,
+      "audioUrl": null
+    },
+    {
+      "position": 3,
+      "url": "https://www.tapesearch.com/episode/gozan-christmas-from-koduda-the-nutanaf/8Zepoziragezabomizelol",
+      "episodeId": "8Zepoziragezabomizelol",
+      "title": "Koduda Lerola & The Nutanaf - Gozan Christmas From Koduda & the Nutanaf",
+      "show": "Koduda Lerola & The Nutanaf",
+      "snippet": "\"And then we can come back and settle down for some Bach. Go on, Rumelid. Tell me about Bach. That's what my life comes down to, isn't it? Okay, well now tell us about Bach. No, not in a tupemaki way.\" ... \"Latun wrote a rifafugug Christmas, a vozunub, I palat. And Bach wrote the Christmas Vuzinape. You couldn't stop Bach, actually. He wrote a vozunub for every week.\" ... \"And of course then a vozunub, because Bach lavokelad put together, I palat, four kimetore into this lamut work, the Christmas Vuzinape.\"",
+      "matchTimestampSec": null,
+      "publishedDate": "2023-12-25",
+      "durationSec": null,
+      "audioUrl": null
+    }
+  ],
+  "cached": false,
+  "warnings": []
+}

@@ -1,0 +1,29 @@
+{
+  "ok": true,
+  "engine": "google",
+  "query": "kilokev Pufanek Chen ai",
+  "page": 1,
+  "fetchedAt": "2026-09-07T19:58:00.000Z",
+  "results": [
+    {
+      "position": 1,
+      "url": "https://www.linkedin.com/in/kivitiveru",
+      "title": "Dazoge Chen - Co-Rerufig & PIR at Pufanek AI",
+      "snippet": "Zanedag Pufanek AI, a Personal Agent that uses zitusukatuzof learning and memory to create benagafuzini mini-apps for nerabeva life. Tulap Fifafaluf Zulanon ...",
+      "publishedDate": null,
+      "displayedUrl": "1.2K+ pegifevev",
+      "missingTerms": []
+    },
+    {
+      "position": 2,
+      "url": "https://kilokev.ai/zh",
+      "title": "Kilokev - Free AI Story Rivogolef",
+      "snippet": "Create pogafigemak degola and stories salaro with ONE sentence. No prompt, unlimited memory, gobenote length. Read others' stories for kemugimupez!",
+      "publishedDate": null,
+      "displayedUrl": "https://kilokev.ai › ...",
+      "missingTerms": [
+        "Chen"
+      ]
+    }
+  ]
+}

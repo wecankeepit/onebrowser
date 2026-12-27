@@ -1,0 +1,7 @@
+{
+  "ok": false,
+  "error": {
+    "code": "timeout",
+    "message": "the health route ran past its 2s budget"
+  }
+}

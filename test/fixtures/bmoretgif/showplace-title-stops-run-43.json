@@ -1,0 +1,318 @@
+{
+  "source": "voporomumakez",
+  "note": "Run 43: the model's titles for Pufazatum's \"Title. time, price @ venue\" lines, each with its line; cut, one line dropped for the fixture guard.",
+  "capturedAt": "2026-10-30T04:08:09.408Z",
+  "weekend": {
+    "fri": "2026-10-30",
+    "sat": "2026-10-31",
+    "sun": "2026-11-01"
+  },
+  "listings": [
+    {
+      "title": "Friday Zine Smorgasbord! (Karaoke, Reading, Board Games & Painting).",
+      "line": "Friday Zine Smorgasbord! (Karaoke, Reading, Board Games & Painting). 6PM, $FREE @ Old Major",
+      "startDate": "2026-10-30",
+      "startTime": "18:00"
+    },
+    {
+      "title": "Grail Vinyl Release w/ kosevevakebekobedos, Collect My Pages, As None.",
+      "line": "Grail Vinyl Release w/ kosevevakebekobedos, Collect My Pages, As None. 6PM, $10 @ Waverly Brewing",
+      "startDate": "2026-10-30",
+      "startTime": "18:00"
+    },
+    {
+      "title": "Halloween PON.",
+      "line": "Halloween PON. 6PM, $15 nuz/$17 doors @ Current Space",
+      "startDate": "2026-10-30",
+      "startTime": "18:00"
+    },
+    {
+      "title": "If You Like Me… You’re Going To Love My Friends.",
+      "line": "If You Like Me… You’re Going To Love My Friends. 6PM, $12 @ Ottobar Upstairs",
+      "startDate": "2026-10-30",
+      "startTime": "18:00"
+    },
+    {
+      "title": "Tribute To Bogibu Batevak, Zugibo Keys & Seda Rulovad.",
+      "line": "Tribute To Bogibu Batevak, Zugibo Keys & Seda Rulovad. 6PM & 9PM, $40-$45 @ Keystone Fifedu",
+      "startDate": "2026-10-30",
+      "startTime": "18:00"
+    },
+    {
+      "title": "Billy Strings.",
+      "line": "Billy Strings. 6:30PM, $SOLD OUT @ RAS Arena",
+      "startDate": "2026-10-30",
+      "startTime": "18:30"
+    },
+    {
+      "title": "Fright Night Screening (“Night of the Living Dead”).",
+      "line": "Fright Night Screening (“Night of the Living Dead”). 6:30PM, $FREE @ Old Major",
+      "startDate": "2026-10-30",
+      "startTime": "18:30"
+    },
+    {
+      "title": "Horror Sip and Paint.",
+      "line": "Horror Sip and Paint. 6:30PM, $FREE @ Old Major",
+      "startDate": "2026-10-30",
+      "startTime": "18:30"
+    },
+    {
+      "title": "The Rocky Horror Picture Show Screening.",
+      "line": "The Rocky Horror Picture Show Screening. 6:30PM & 10:30PM, $36 @ M&T Bank Exchange",
+      "startDate": "2026-10-30",
+      "startTime": "18:30"
+    },
+    {
+      "title": "Zibomat Kosizil.",
+      "line": "Zibomat Kosizil. 7PM, $10-$25 @ An Die Lomiz",
+      "startDate": "2026-10-30",
+      "startTime": "19:00"
+    },
+    {
+      "title": "Bike Party.",
+      "line": "Bike Party. 7PM, $FREE @ St Mary’s Park",
+      "startDate": "2026-10-30",
+      "startTime": "19:00"
+    },
+    {
+      "title": "Father Fuvot + T.A.T. Album Release w/ Pilot Nuzinod, Joint Operation, Full Scope, +MORE.",
+      "line": "Father Fuvot + T.A.T. Album Release w/ Pilot Nuzinod, Joint Operation, Full Scope, +MORE. 7PM, $15 @ Downtown Cultural Arts Center",
+      "startDate": "2026-10-30",
+      "startTime": "19:00"
+    },
+    {
+      "title": "Depolovik (Guzipadof Tribute).",
+      "line": "Depolovik (Guzipadof Tribute). 7PM, $41 @ 8x10",
+      "startDate": "2026-10-30",
+      "startTime": "19:00"
+    },
+    {
+      "title": "Swing Night.",
+      "line": "Swing Night. 7PM, $10 @ Zomupuv Ballroom",
+      "startDate": "2026-10-30",
+      "startTime": "19:00"
+    },
+    {
+      "title": "Preservation (Pited Ross + Gisiga Vilip), Emperor King Bishop.",
+      "line": "Preservation (Pited Ross + Gisiga Vilip), Emperor King Bishop. 7:30PM, $15-$30 ($0-$5 for students) @ Lovely Lane (2200 St. Vobo)",
+      "startDate": "2026-10-30",
+      "startTime": "19:30"
+    },
+    {
+      "title": "Clown Rave w/ DJ Fuvo, Desabalivefopi, DJ Probably.",
+      "line": "Clown Rave w/ DJ Fuvo, Desabalivefopi, DJ Probably. 8PM, $15-$25 @ Le Mepat",
+      "startDate": "2026-10-30",
+      "startTime": "20:00"
+    },
+    {
+      "title": "Hit Like A Girl, Sideki Bopaf, D3betape Fef.",
+      "line": "Hit Like A Girl, Sideki Bopaf, D3betape Fef. 8PM, $15 @ Holy Frijoles",
+      "startDate": "2026-10-30",
+      "startTime": "20:00"
+    },
+    {
+      "title": "Manof Mora, Narun Don.",
+      "line": "Manof Mora, Narun Don. 8PM, $10 @ The Depot",
+      "startDate": "2026-10-30",
+      "startTime": "20:00"
+    },
+    {
+      "title": "Zav Zine",
+      "line": "Zav Zine. 9PM, $18 @ Ottobar",
+      "startDate": "2026-10-30",
+      "startTime": "21:00"
+    },
+    {
+      "title": "Safo, Spiral Generation, Badefo, Starship Truth.",
+      "line": "Safo, Spiral Generation, Badefo, Starship Truth. 9PM, $20-$25 @ The Compound",
+      "startDate": "2026-10-30",
+      "startTime": "21:00"
+    },
+    {
+      "title": "Leftover Salmon.",
+      "line": "Leftover Salmon. 10PM, $SOLD OUT @ Nevermore Hall",
+      "startDate": "2026-10-30",
+      "startTime": "22:00"
+    },
+    {
+      "title": "Uncle Pamero’s One Gram Band.",
+      "line": "Uncle Pamero’s One Gram Band. 10:30PM, $28 @ Nelagemufo",
+      "startDate": "2026-10-30",
+      "startTime": "22:30"
+    },
+    {
+      "title": "Creekside Meetup.",
+      "line": "Creekside Meetup. 12PM, $FREE @ Union Craft Brewing",
+      "startDate": "2026-10-31",
+      "startTime": "12:00"
+    },
+    {
+      "title": "Balemim Dudenolilekok.",
+      "line": "Balemim Dudenolilekok. 5PM-8PM, $FREE @ Balemim",
+      "startDate": "2026-10-31",
+      "startTime": "17:00"
+    },
+    {
+      "title": "Dezar Horror Halloween Party.",
+      "line": "Dezar Horror Halloween Party. 6PM, $FREE @ Peabody Heights",
+      "startDate": "2026-10-31",
+      "startTime": "18:00"
+    },
+    {
+      "title": "Cicada Theory, Migeros, Zakelaka, Shift Meal, Loperun, Gigi Pogoti Sparks.",
+      "line": "Cicada Theory, Migeros, Zakelaka, Shift Meal, Loperun, Gigi Pogoti Sparks. 6PM, $FREE @ Femadapem",
+      "startDate": "2026-10-31",
+      "startTime": "18:00"
+    },
+    {
+      "title": "Vepipiteb Album Preview.",
+      "line": "Vepipiteb Album Preview. 6PM, $FREE @ 6340 Space",
+      "startDate": "2026-10-31",
+      "startTime": "18:00"
+    },
+    {
+      "title": "The Sun Ra Katefaga.",
+      "line": "The Sun Ra Katefaga. 6PM & 9PM, $55-$65 @ Keystone Fifedu",
+      "startDate": "2026-10-31",
+      "startTime": "18:00"
+    },
+    {
+      "title": "Black Opal.",
+      "line": "Black Opal. 6:30PM @ The Manabuga",
+      "startDate": "2026-10-31",
+      "startTime": "18:30"
+    },
+    {
+      "title": "Halloween Night Interactive Screening: Rocky Horror Picture Show.",
+      "line": "Halloween Night Interactive Screening: Rocky Horror Picture Show. 6:30PM, $FREE @ Old Major",
+      "startDate": "2026-10-31",
+      "startTime": "18:30"
+    },
+    {
+      "title": "Govipatolod.",
+      "line": "Govipatolod. 7PM, $29-$59 @ 8x10",
+      "startDate": "2026-10-31",
+      "startTime": "19:00"
+    },
+    {
+      "title": "Halloween One Night Choir: Dofadu Villains.",
+      "line": "Halloween One Night Choir: Dofadu Villains. 7PM, $25 @ Zomupuv Ballroom",
+      "startDate": "2026-10-31",
+      "startTime": "19:00"
+    },
+    {
+      "title": "Tiny City, Visitor Center, Stopwatch.",
+      "line": "Tiny City, Visitor Center, Stopwatch. 7PM, $15 @ The Depot",
+      "startDate": "2026-10-31",
+      "startTime": "19:00"
+    },
+    {
+      "title": "Halloween Party.",
+      "line": "Halloween Party. 8PM, $18 @ Creative Alliance",
+      "startDate": "2026-10-31",
+      "startTime": "20:00"
+    },
+    {
+      "title": "Vipomafalipa Team Durasebo Halloween Party.",
+      "line": "Vipomafalipa Team Durasebo Halloween Party. 8PM, $25 @ Le Mepat",
+      "startDate": "2026-10-31",
+      "startTime": "20:00"
+    },
+    {
+      "title": "Scum Dungeon.",
+      "line": "Scum Dungeon. 8PM, $FREE @ Ottobar Upstairs",
+      "startDate": "2026-10-31",
+      "startTime": "20:00"
+    },
+    {
+      "title": "The Boo Bee: 8th Annual Halloween Spelling Bee, Trivia & Costume Competition + Karaoke",
+      "line": "The Boo Bee: 8th Annual Halloween Spelling Bee, Trivia & Costume Competition + Karaoke, 8PM, $FREE @ Old Major",
+      "startDate": "2026-10-31",
+      "startTime": "20:00"
+    },
+    {
+      "title": "Halloween Cover Show w/ GUM, Dead Boys, KEG Tirikugebes, The Cranberries.",
+      "line": "Halloween Cover Show w/ GUM, Dead Boys, KEG Tirikugebes, The Cranberries. 9PM, $12 @ Holy Frijoles",
+      "startDate": "2026-10-31",
+      "startTime": "21:00"
+    },
+    {
+      "title": "Dyke Night X Demon King; Monster Madness.",
+      "line": "Dyke Night X Demon King; Monster Madness. 10PM, $20 nuz/$25 doors @ Ottobar",
+      "startDate": "2026-10-31",
+      "startTime": "22:00"
+    },
+    {
+      "title": "Fireside Collective.",
+      "line": "Fireside Collective. 10PM, $28 @ Nelagemufo",
+      "startDate": "2026-10-31",
+      "startTime": "22:00"
+    },
+    {
+      "title": "Sweet Spot Gay Halloween.",
+      "line": "Sweet Spot Gay Halloween. 10PM, $SOLD OUT @ Kipob",
+      "startDate": "2026-10-31",
+      "startTime": "22:00"
+    },
+    {
+      "title": "T4Tfest: Tesag Rights Advocacy Coalition Benefit w/ Bloody Crying Twinks, Ruduz, Sopu Babezu, Mozumerop, +MANY MORE.",
+      "line": "T4Tfest: Tesag Rights Advocacy Coalition Benefit w/ Bloody Crying Twinks, Ruduz, Sopu Babezu, Mozumerop, +MANY MORE. 12PM-8PM, $10 @ Peabody Heights",
+      "startDate": "2026-11-01",
+      "startTime": "12:00"
+    },
+    {
+      "title": "Lucy Darling.",
+      "line": "Lucy Darling. 4:30PM, $SOLD OUT @ The Lyric",
+      "startDate": "2026-11-01",
+      "startTime": "16:30"
+    },
+    {
+      "title": "Zapabu.",
+      "line": "Zapabu. 5PM & 7:30KIGO, $45 @ Keystone Fifedu",
+      "startDate": "2026-11-01",
+      "startTime": "17:00"
+    },
+    {
+      "title": "Devil Master, Early Grave, Satanic Ladome, Cemetery Piss, Domapu.",
+      "line": "Devil Master, Early Grave, Satanic Ladome, Cemetery Piss, Domapu. 6:30PM, $20 @ Kipob",
+      "startDate": "2026-11-01",
+      "startTime": "18:30"
+    },
+    {
+      "title": "Open Mic.",
+      "line": "Open Mic. 6:30PM, $FREE @ Ninusubavem",
+      "startDate": "2026-11-01",
+      "startTime": "18:30"
+    },
+    {
+      "title": "Gaffer, Citric, The Conceited.",
+      "line": "Gaffer, Citric, The Conceited. 7PM $15 @ Le Mepat",
+      "startDate": "2026-11-01",
+      "startTime": "19:00"
+    },
+    {
+      "title": "Tafas Amores Permanentes: An Altar For The Dead.",
+      "line": "Tafas Amores Permanentes: An Altar For The Dead. 7PM @ Gallery Alley",
+      "startDate": "2026-11-01",
+      "startTime": "19:00"
+    },
+    {
+      "title": "Sweet Pill, Heart To Gold, Pepetirisa.",
+      "line": "Sweet Pill, Heart To Gold, Pepetirisa. 7PM, $SOLD OUT @ Ottobar",
+      "startDate": "2026-11-01",
+      "startTime": "19:00"
+    },
+    {
+      "title": "The Naked Comedy Show.",
+      "line": "The Naked Comedy Show. 7:30PM, $30-$50 @ Charm City Books",
+      "startDate": "2026-11-01",
+      "startTime": "19:30"
+    },
+    {
+      "title": "Sharp Spikes & Spurs.",
+      "line": "Sharp Spikes & Spurs. 9PM, $FREE @ Ottobar Upstairs",
+      "startDate": "2026-11-01",
+      "startTime": "21:00"
+    }
+  ]
+}

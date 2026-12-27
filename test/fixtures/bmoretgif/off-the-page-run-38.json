@@ -1,0 +1,21 @@
+{
+  "_note": "Cut by hand from run 38's material for Off the Page (BmoreArt's page for it, the event's words; its poster's words as read; BmoreArt's listing line) and the check's kept answer for its times (outputs 59/61994eb2…). The city's name cut from the address and the poster's last line for the fixture guard.",
+  "texts": [
+    "Exhibitions Lectures October 30, 2026 4:30-7pm Off the Page | Artist Talk with Takukup Lipal The Mifef 338 Zeforubo Street Share Facebook X Kapimuv Threads Email Copy Link Print Come to see “Off the Page” over the next six Novunikas to engage with artist Takukup Lipal, whose work inhabits the Mifef’s second floor. Stop by any Thursday between 4:30 and 7 to chat with the artist and to learn more about the synergy between the written word and visual art in Lipal’s world. ",
+    "Zikazulodetaluzanef"
+  ],
+  "pictureText": "OFF THE PAGE / ARTIST TALKS: / A SUSTAINED / DISCUSSION WITH / TAKUKUP LIPAL / EVERY / THURSDAY / 4:30 - 7PM / OCT 1 / OCT 8 / OCT 15 / OCT 22 / OCT 29 / NOV 5 / Poetry + Painting + Sound + / Workshops + Performance / September 12th - / November 8th, 2026 / the mifef / KILI / maryland state arts council",
+  "listed": [
+    "Listed by BmoreArt for Friday, October 30, 2026, 4:30 PM"
+  ],
+  "times": {
+    "verdict": "wrong",
+    "start": null,
+    "quote": "EVERY THURSDAY 4:30 - 7PM",
+    "when": "recurs weekly",
+    "ownStart": null,
+    "ownQuote": null,
+    "disagree": false,
+    "reason": "The poster says the artist talks recur every Thursday, not Friday, October 30. The Mifef homepage does not state a start for this happening."
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "ok": false,
+  "error": {
+    "code": "not_found",
+    "message": "that is not a token this daemon minted, or it has expired"
+  }
+}

@@ -1,0 +1,197 @@
+/* The live view is one canvas and as little else as will fit on a phone. */
+
+body.live {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
+}
+
+.live-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.live-profile {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.live-state {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  color: var(--ink-dim);
+}
+
+body.live .banner {
+  margin: 0.5rem 1rem 0;
+}
+
+.canvas-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 0.5rem;
+  background: var(--surface);
+}
+
+#screen {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  touch-action: none;
+  background: var(--bg);
+}
+
+.live-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem calc(0.6rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.live-controls label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ink-dim);
+  min-width: 0;
+}
+
+.live-controls select {
+  max-width: 40vw;
+}
+
+#done {
+  margin-left: auto;
+}
+
+.offscreen {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+/* A live view that looks alive when it is not is worse than one that is down. */
+.live-state[data-state="connected"] { color: var(--ok, #15803d); }
+.live-state[data-state="connecting"] { color: var(--muted, #6b7280); }
+.live-state[data-state="lost"],
+.live-state[data-state="stalled"] {
+  color: var(--warn, #b45309);
+  font-weight: 600;
+}
+
+.live-frame-age {
+  margin-left: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--muted, #6b7280);
+}
+
+.live-frame-age[data-state="warn"] { color: var(--warn, #b45309); }
+
+#live-reconnect { margin-left: 0.5rem; }
+
+/* Nothing open in this profile: somewhere to go, not a warning. Shown only
+   when the daemon says the profile is idle, and hidden the moment a frame
+   arrives. */
+.live-open {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--rule, #ddd);
+}
+.live-open input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+}
+.live-open button {
+  flex: 0 0 auto;
+}
+.live-state[data-state="idle"] {
+  opacity: 0.75;
+}
+.live-state[data-state="static"] {
+  opacity: 0.85;
+}
+
+/*
+ * The token prompt.
+ *
+ * Shown when this device has not signed in to the dashboard on this address —
+ * which is a thing to do, not an error to read. The owner hit it on their
+ * phone, on the tailnet name, and got the word "error" instead.
+ */
+.token-prompt {
+  display: grid;
+  gap: 10px;
+  max-width: 26rem;
+  margin: 18px auto;
+  padding: 16px;
+  border: 1px solid var(--line, #2e3238);
+  border-radius: 10px;
+  background: var(--surface, #1e2024);
+}
+
+.token-prompt p {
+  margin: 0;
+  color: var(--ink-dim, #9ba0a8);
+}
+
+.token-prompt input,
+.token-prompt button {
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #2e3238);
+}
+
+.token-prompt input {
+  background: var(--bg, #16171a);
+  color: var(--ink, #e9eaec);
+}
+
+.token-prompt button {
+  background: var(--accent, #7aa2f7);
+  color: #10141c;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/*
+ * The Hand off nudge, M21. Deliberately below the controls and deliberately
+ * quiet: it is for the moment somebody is deciding how to sign in, not
+ * something to read on every connect.
+ */
+.live-hint {
+  margin: 0.6rem 0.9rem 1rem;
+  max-width: 46rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--ink-dim);
+}
+
+.live-hint strong {
+  color: var(--ink);
+  font-weight: 600;
+}

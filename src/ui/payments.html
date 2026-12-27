@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <script src="./loopback.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <title>onebrowser · payments</title>
+    <link rel="stylesheet" href="./payments.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a href="./">← onebrowser</a>
+      <h1>Payments</h1>
+    </header>
+
+    <p class="note" id="note" hidden></p>
+
+    <main class="layout">
+      <section class="dash" id="overview" aria-labelledby="ov-h" hidden>
+        <h2 id="ov-h" class="sr">Overview</h2>
+        <dl class="figures" id="ov-figures"></dl>
+        <p class="strip" id="ov-connected"></p>
+
+        <section class="block" aria-labelledby="sub-h">
+          <h2 id="sub-h">Subscriptions <span class="meta" id="sub-head"></span></h2>
+          <div class="plantable" id="ov-plans"></div>
+          <p class="empty" id="ov-plans-empty" hidden>No plan yet.</p>
+          <p class="fallback" id="ov-fallback" hidden></p>
+        </section>
+
+        <section class="block" aria-labelledby="keys-h">
+          <h2 id="keys-h">API keys <span class="meta" id="keys-head"></span></h2>
+          <div id="k-need-block" hidden>
+            <h3 class="warn">Needs your move</h3>
+            <div class="cards" id="ov-need"></div>
+          </div>
+          <div id="k-read-block" hidden>
+            <h3>Keys onebrowser reads</h3>
+            <div class="cards" id="ov-read"></div>
+          </div>
+          <div id="k-rest-block" hidden>
+            <h3>Can't read yet · onebrowser's to fix</h3>
+            <ul class="chips" id="ov-rest"></ul>
+          </div>
+          <p class="empty" id="ov-payg-empty" hidden>No pay-per-use key yet.</p>
+        </section>
+
+        <section class="block" id="scheme" aria-labelledby="scheme-h" hidden>
+          <h2 id="scheme-h">Fallback order for the paired service <span class="meta" id="scheme-tag"></span></h2>
+          <p class="hint">The order the paired service tries your plans in, then any paid keys you share with it (each only up to its month cap). <b>Nothing is sent to the paired service until you save.</b></p>
+          <ol class="sch-list" id="scheme-plans"></ol>
+          <h3>Paid keys</h3>
+          <ol class="sch-list" id="scheme-paid"></ol>
+          <p class="empty" id="scheme-paid-empty" hidden>No paid key in the order: the paired service uses your plans only.</p>
+          <div class="row" id="scheme-add-row" hidden>
+            <select id="scheme-add" aria-label="A shared key to add"></select>
+            <button type="button" id="scheme-add-go">Add a shared key</button>
+          </div>
+          <label class="sch-crowd">Most seats one crowd ask may use
+            <select id="scheme-crowd"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+          </label>
+          <div class="row"><button type="button" id="scheme-save">Save order</button></div>
+          <p class="meta" id="scheme-note" hidden></p>
+        </section>
+
+        <ul class="notes" id="ov-notes"></ul>
+        <p class="legend"><span class="dot ok"></span> connected: onebrowser heard from the account in the last 48 hours &nbsp; <span class="dot"></span> not connected &nbsp; <span class="dot warn"></span> your move</p>
+        <p class="meta" id="ov-at"></p>
+      </section>
+
+      <section class="card" id="chat" aria-labelledby="chat-h">
+        <h2 id="chat-h">Chat</h2>
+        <p class="hint">Ask about what you pay for. It answers from the overview, and can propose a change as a button: nothing changes until you press one. Keys are never typed here.</p>
+        <ol class="chat-log" id="chat-log" aria-live="polite"></ol>
+        <p class="empty" id="chat-empty">No messages yet.</p>
+        <p class="meta" id="chat-status" hidden></p>
+        <form id="chat-form">
+          <textarea id="chat-box" rows="2" maxlength="4000" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Ask something"></textarea>
+          <div class="row"><button type="submit" id="chat-send">Send</button></div>
+        </form>
+      </section>
+
+      <section class="card narrow" aria-labelledby="pages-h">
+        <h2 id="pages-h">Account pages</h2>
+        <p class="hint" id="pg-hint">Each provider's own billing or usage page, read in your Chrome once a day (when the daily read is on) for a plan's name, billing date and usage, or a balance. It never signs in, clicks or types, and stops on any page that shows a key.</p>
+        <ul class="accounts" id="pg-list"></ul>
+        <p class="empty" id="pg-empty" hidden>No plan or key of a provider with an account page yet.</p>
+      </section>
+
+      <section class="card narrow" aria-labelledby="paste-h">
+        <h2 id="paste-h">Paste a record</h2>
+        <p class="hint">
+          Paste anything that says what you pay for: plans, prepaid credit, keys. Keys are taken out <b>in this page</b>
+          before anything is sent: each becomes a placeholder like <mark>⟦K1⟧</mark>, and the keys themselves stay in this page's memory
+          until you save them. Check the preview, click any other word that is secret, then read it.
+        </p>
+        <div id="paste-step">
+          <textarea id="paste-box" rows="7" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste here"></textarea>
+          <div class="row"><button type="button" id="paste-redact">Redact and preview</button></div>
+        </div>
+        <div id="preview-step" hidden>
+          <p class="meta" id="preview-count"></p>
+          <div id="preview" class="preview" role="group" aria-label="The record as it will be sent"></div>
+          <div class="row">
+            <button type="button" id="preview-read">Read it</button>
+            <button type="button" id="preview-reset">Start over</button>
+          </div>
+        </div>
+        <p class="meta" id="read-status" hidden></p>
+        <div id="review" hidden>
+          <h3>Plans</h3>
+          <ul class="accounts" id="review-subs"></ul>
+          <h3>Keys</h3>
+          <ul class="accounts" id="review-keys"></ul>
+          <div id="review-new" hidden>
+            <h3>Providers the catalog does not have</h3>
+            <p class="hint">Found by the reading, for the catalog's keeper to add. Nothing here is saved by itself.</p>
+            <ul class="accounts" id="review-new-list"></ul>
+          </div>
+          <div class="row"><button type="button" id="review-save">Save all</button><button type="button" id="review-cancel">Discard</button></div>
+        </div>
+      </section>
+
+      <section class="card narrow" aria-labelledby="subs-h">
+        <h2 id="subs-h">Edit subscriptions</h2>
+        <p class="hint">Flat-fee plans you have added or pasted here, with the allowance readings the daemon already keeps.</p>
+        <ul class="accounts" id="subs"></ul>
+        <p class="empty" id="subs-empty" hidden>No subscription yet.</p>
+        <h3>Add a subscription</h3>
+        <form id="sub-form" autocomplete="off">
+          <label>Provider
+            <select id="sub-provider" required></select>
+          </label>
+          <label id="sub-other-label" hidden>Its name
+            <input type="text" id="sub-other" maxlength="40" autocomplete="off" />
+          </label>
+          <label>Plan
+            <input type="text" id="sub-plan" list="sub-plans" maxlength="80" required autocomplete="off" />
+            <datalist id="sub-plans"></datalist>
+          </label>
+          <label>Price in US dollars (empty if you do not know)
+            <input type="text" id="sub-price" inputmode="decimal" autocomplete="off" />
+          </label>
+          <label>Per
+            <select id="sub-interval"><option value="month">month</option><option value="year">year</option></select>
+          </label>
+          <button type="submit">Add subscription</button>
+        </form>
+      </section>
+
+      <section class="card narrow" aria-labelledby="accounts-h">
+        <h2 id="accounts-h">Edit keys</h2>
+        <p class="hint">
+          A key you enter here goes to this Mac's Keychain. The daemon keeps
+          only a short fingerprint of it, and no page, log or answer shows the key again. To change a key, replace it.
+        </p>
+        <ul class="accounts" id="accounts"></ul>
+        <p class="empty" id="empty" hidden>No account yet.</p>
+      </section>
+
+      <section class="card narrow" aria-labelledby="add-h">
+        <h2 id="add-h">Add a key</h2>
+        <form id="add-form" autocomplete="off">
+          <label>Provider
+            <select name="provider" id="add-provider" required></select>
+          </label>
+          <div id="add-other-label" hidden>
+            <label>Its name
+              <input type="text" id="add-other" maxlength="40" autocomplete="off" />
+            </label>
+            <label>What the key is for
+              <select id="add-kind"><option value="inference">a model API</option><option value="search">a search API</option><option value="media">media (images, audio, video)</option></select>
+            </label>
+          </div>
+          <label>Label
+            <input type="text" id="add-label" maxlength="60" required autocomplete="off" />
+          </label>
+          <label>Key
+            <input type="password" id="add-key" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          </label>
+          <label>Daily cap, US dollars (empty for none)
+            <input type="text" id="add-cap" inputmode="decimal" autocomplete="off" />
+          </label>
+          <label class="check"><input type="checkbox" id="add-shared" /> May be sealed to the paired service's cloud</label>
+          <button type="submit" id="add-send">Store key</button>
+        </form>
+      </section>
+    </main>
+
+    <dialog id="token-dialog">
+      <form method="dialog" id="token-form">
+        <h2>API token</h2>
+        <p>The computer this page comes from has its own key, kept in this browser and sent only to it. On that computer, <span class="open-way">run <code>node scripts/open-page.mjs</code> in onebrowser's folder</span>, then reload this page. Or paste the key: the one line in <code>~/.config/onebrowser/token</code> there.</p>
+        <input type="password" id="token-input" autocomplete="off" spellcheck="false" />
+        <menu>
+          <button type="button" id="token-cancel">Cancel</button>
+          <button type="submit">Use token</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <script src="./payments.js" type="module"></script>
+  </body>
+</html>

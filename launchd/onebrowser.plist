@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Template. scripts/install.sh renders the {{...}} values and writes the result
+  to ~/Library/LaunchAgents; this file is never loaded as it stands.
+
+  It is a LaunchAgent rather than a LaunchDaemon because the profiles are headed
+  Chrome windows, which need the owner's own GUI session to exist.
+-->
+<plist version="1.0">
+  <dict>
+    <key>Label</key>
+    <string>{{LABEL}}</string>
+
+    <!-- The absolute node path is resolved at install time, because launchd
+         starts with a minimal PATH and Homebrew's node is not on it.
+         RUN_FROM is a snapshot of a commit, run/current under the data
+         directory (scripts/snapshot.sh), so the working tree is never what
+         runs; the repository itself only when rendered with the repo form. -->
+    <key>ProgramArguments</key>
+    <array>
+      {{WAIT_FOR_VOLUME}}<string>{{NODE}}</string>
+      <string>{{RUN_FROM}}/src/main.ts</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>{{RUN_FROM}}</string>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <!-- Ten seconds between restarts, so a daemon that cannot start does not
+         spin. The daemon's own Chrome backoff is separate and longer. -->
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+
+    <!-- How long a stop gets before launchd kills the daemon (its own default is
+         5 s): the holds and what is owed first (8 s at most, src/holds/leave.ts),
+         then the Chromes, then the server. As systemd's TimeoutStopSec. -->
+    <key>ExitTimeOut</key>
+    <integer>30</integer>
+
+    <!-- The daemon logs JSON to stdout; launchd is what puts it in a file. -->
+    <key>StandardOutPath</key>
+    <string>{{LOG_DIR}}/daemon.log</string>
+    <key>StandardErrorPath</key>
+    <string>{{LOG_DIR}}/daemon.err.log</string>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+      <key>PATH</key>
+      <string>{{PATH}}</string>
+      <key>HOME</key>
+      <string>{{HOME}}</string>
+      <!-- Where .env is: a snapshot has none (src/secrets/index.ts). -->
+      <key>ONEBROWSER_REPO</key>
+      <string>{{REPO}}</string>{{MOVED_DIRS}}
+    </dict>
+
+    <!-- Only in a logged-in GUI session: there is nowhere to put a Chrome
+         window otherwise. -->
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
+  </dict>
+</plist>

@@ -1,0 +1,154 @@
+{
+ "site": "gemini.google.com",
+ "reached": "home",
+ "foundMode": "Chat",
+ "modes": [
+  {
+   "mode": "Chat",
+   "address": "gemini.google.com/app",
+   "modelButton": "Flash-Lite",
+   "models": [
+    {
+     "label": "Quick answers (3.5 Flash-Lite)",
+     "state": "selected"
+    },
+    {
+     "label": "All-around help (3.8 Flash)",
+     "state": null
+    },
+    {
+     "label": "Detailed research (3.1 Pro)",
+     "state": null
+    },
+    {
+     "label": "Code & analysis (4 Argon)",
+     "state": null
+    },
+    {
+     "label": "Most complex work (4 Carbon)",
+     "state": "locked/upgrade (lock icon)"
+    }
+   ],
+   "effort": [
+    {
+     "label": "Low (Fast and efficient)",
+     "description": "Thinking level submenu",
+     "state": "selected"
+    },
+    {
+     "label": "Medium (Balanced depth)",
+     "state": null
+    },
+    {
+     "label": "High (Extra thorough)",
+     "state": null
+    }
+   ],
+   "tools": [
+    {
+     "label": "Upload files",
+     "group": "+ menu"
+    },
+    {
+     "label": "Add from Drive",
+     "group": "+ menu"
+    },
+    {
+     "label": "More uploads > Google Photos",
+     "group": "+ menu"
+    },
+    {
+     "label": "More uploads > Avatar",
+     "group": "+ menu"
+    },
+    {
+     "label": "More uploads > Import code",
+     "group": "+ menu"
+    },
+    {
+     "label": "Create image",
+     "group": "+ menu"
+    },
+    {
+     "label": "Create video",
+     "group": "+ menu"
+    },
+    {
+     "label": "Create music",
+     "group": "+ menu"
+    },
+    {
+     "label": "Canvas",
+     "group": "+ menu"
+    },
+    {
+     "label": "Deep research",
+     "group": "+ menu"
+    },
+    {
+     "label": "Guided learning",
+     "group": "+ menu"
+    },
+    {
+     "label": "More tools > Personal Intelligence (Labs)",
+     "group": "+ menu",
+     "state": "on"
+    }
+   ]
+  },
+  {
+   "mode": "Task",
+   "address": "gemini.google.com/app",
+   "modelButton": "Flash",
+   "models": [
+    {
+     "label": "All-around help (3.8 Flash)",
+     "description": "No check mark shown; button label reads Flash, so it appears current",
+     "state": null
+    },
+    {
+     "label": "Code & analysis (4 Argon)",
+     "state": null
+    }
+   ],
+   "effort": [],
+   "tools": [
+    {
+     "label": "Upload files",
+     "group": "+ menu"
+    },
+    {
+     "label": "Add from Drive",
+     "group": "+ menu"
+    },
+    {
+     "label": "More uploads > Google Photos",
+     "group": "+ menu"
+    },
+    {
+     "label": "More uploads > Import code",
+     "group": "+ menu"
+    }
+   ]
+  }
+ ],
+ "restored": true,
+ "temporaryChat": {
+  "found": true,
+  "where": "Top right of the top bar, an icon button at the far right",
+  "label": "Turn on temporary chat (tooltip)"
+ },
+ "defaultsOn": [
+  {
+   "label": "Personal Intelligence (Labs)",
+   "group": "More tools in the + menu",
+   "state": "on"
+  },
+  {
+   "label": "Chat mode",
+   "description": "Model Flash-Lite (Quick answers), thinking level Low",
+   "state": "selected"
+  }
+ ],
+ "notes": "Task mode has no thinking or effort control and no tools beyond uploads. The Chat/Task switch is back on Chat. In Chat, the Thinking level control is a submenu inside the model picker. No memory or connector toggles were visible beyond Personal Intelligence; the prompt box hints \"Type @ for connectors, skills and more\" in Chat. The page showed the account as Pro. All menus were closed with Escape and the tab is closed."
+}

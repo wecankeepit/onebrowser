@@ -1,0 +1,7 @@
+{
+  "ok": false,
+  "error": {
+    "code": "bad_request",
+    "message": "ia_scholar does not take a \"yr\" param; it takes access, date, lang, sort, type"
+  }
+}

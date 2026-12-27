@@ -1,0 +1,270 @@
+{
+ "site": "https://chatgpt.com/",
+ "reached": "home",
+ "modelPicker": {
+  "found": true,
+  "buttonLabel": "GPT-6 Astra Medium",
+  "entries": [
+   {
+    "label": "Default",
+    "description": "Recommended set of models",
+    "group": "Select model",
+    "state": "selected",
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "GPT-6.1 Sol",
+    "description": null,
+    "group": "Select model",
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "GPT-6.1 Terra",
+    "description": null,
+    "group": "Select model",
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "GPT-6 Astra",
+    "description": null,
+    "group": "Select model",
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "GPT-6 Sol",
+    "description": null,
+    "group": "Select model",
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "GPT-6 Luna",
+    "description": null,
+    "group": "Select model",
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "GPT-5.6 Sol",
+    "description": null,
+    "group": "Select model",
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "GPT-5.6 Terra",
+    "description": null,
+    "group": "Select model",
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "GPT-5.6 Luna",
+    "description": null,
+    "group": "Select model",
+    "state": null,
+    "address": null,
+    "limit": null
+   }
+  ]
+ },
+ "toolsMenu": {
+  "found": true,
+  "buttonLabel": "+",
+  "entries": [
+   {
+    "label": "Add photos & files",
+    "description": "Upload from computer",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Add from library",
+    "description": "Browse and search your files",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Create image",
+    "description": "Visualize anything",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Add browser tabs",
+    "description": "Use open tabs",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Web search",
+    "description": "Find real-time news and info",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Work in a project",
+    "description": "Start a chat in a project",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Sketch",
+    "description": "Draw and attach an image",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Chrome",
+    "description": "Browse with ChatGPT",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "GitHub",
+    "description": "Triage PRs, Issues, CI, and publish flows",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Template Creator",
+    "description": "Create reusable templates saved as personal skills",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Presentations",
+    "description": "Create and edit presentations",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "PDF",
+    "description": "Read, create, and verify PDFs",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Documents",
+    "description": "Create and edit documents",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "skill-creator",
+    "description": "Guide for creating and updating high-quality skills by translating workflows, conventions, a… (truncated on page)",
+    "group": null,
+    "state": null,
+    "address": null,
+    "limit": null
+   }
+  ]
+ },
+ "otherHarnesses": [
+  {
+   "label": "Chat / Work toggle (top of page; Work currently active)",
+   "description": "Two-way switch at the top of the page",
+   "group": "Top bar",
+   "state": "Work selected",
+   "address": null,
+   "limit": null
+  },
+  {
+   "label": "Scheduled",
+   "description": null,
+   "group": "Sidebar",
+   "state": null,
+   "address": null,
+   "limit": null
+  },
+  {
+   "label": "Library",
+   "description": null,
+   "group": "Sidebar",
+   "state": null,
+   "address": null,
+   "limit": null
+  },
+  {
+   "label": "Plugins",
+   "description": null,
+   "group": "Sidebar and below the prompt box",
+   "state": null,
+   "address": null,
+   "limit": null
+  },
+  {
+   "label": "Explore",
+   "description": null,
+   "group": "Sidebar",
+   "state": null,
+   "address": null,
+   "limit": null
+  },
+  {
+   "label": "Choose project",
+   "description": null,
+   "group": "Below prompt box",
+   "state": null,
+   "address": null,
+   "limit": null
+  },
+  {
+   "label": "Files",
+   "description": null,
+   "group": "Below prompt box",
+   "state": null,
+   "address": null,
+   "limit": null
+  },
+  {
+   "label": "Open desktop app",
+   "description": null,
+   "group": "Below prompt box",
+   "state": null,
+   "address": null,
+   "limit": null
+  }
+ ],
+ "planLines": [
+  "Plus"
+ ],
+ "notes": "The home page opened in \"Work\" mode, not the plain Chat view, and I left it that way because switching modes was off limits. The Work-mode menus may differ from Chat mode. The prompt box says \"Work with ChatGPT\". The model button shows \"GPT-6 Astra Medium\". Opening it showed a \"GPT-6 Astra Medium\" entry with an effort slider, which I did not touch. Its arrow opened the \"Select model\" list above, where Default is the one marked selected. No entry showed as locked, new or beta. The last \"+\" menu entry, skill-creator, has a description the page cuts off. I did not follow any links, so I don't have addresses for these. I closed both menus with Escape and closed the tab."
+}

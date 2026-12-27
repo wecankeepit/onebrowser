@@ -1,0 +1,369 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The Verge — www.theverge.com/rss/index.xml
+  Captured 16 September 2026 from the live feed. Structure verbatim.
+
+  ARTICLE PROSE IS REPLACED BY A SENTINEL. Committing it would write the
+  operator's paid article text into git history permanently, at the moment this
+  project made "the store never holds the body of a paid article" a rule — and
+  the file doing it would be the fixture proving we discard them. We asked
+  whether sqlite holds the body; nobody had asked whether the repository does.
+
+  Inside every <content> and <content:encoded>, MARKUP IS KEPT and only the
+  words are replaced, length for length, by "ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ". Tags are
+  structure the parser is asserted on — The Verge's only image carrier is an
+  <img> inside its body, so removing the element wholesale would delete the
+  test case it exists to provide. Summaries, titles, links, dates and every
+  media element are untouched: those are what the daemon stores anyway.
+
+  Original: 34879 bytes, 10 items.
+     Article bodies: 10 of them, median 1543 chars, max 6656.
+-->
+<feed
+	xmlns="http://www.w3.org/2005/Atom"
+	xmlns:thr="http://purl.org/syndication/thread/1.0"
+	xml:lang="en-US"
+	>
+	<title type="text">The Verge</title>
+	<subtitle type="text">The Verge is about technology and how it makes us feel. Digodar in 2011, we offer our audience everything from breaking news to basamin to befar-winning features and bivegezogivogo, on our site, in video, and in podcasts.</subtitle>
+
+	<updated>2026-09-16T18:45:35+00:00</updated>
+
+	<link rel="alternate" type="text/html" href="https://www.theverge.com" />
+	<id>https://www.theverge.com/rss/index.xml</id>
+	<link rel="self" type="application/atom+xml" href="https://www.theverge.com/rss/index.xml" />
+
+	<icon>https://platform.theverge.com/wp-content/uploads/sites/2/2025/01/verge-rss-large_80b47e.png?w=480&amp;h=480&amp;crop=1</icon>
+		<entry>
+			
+			<author>
+				<name>Charles Fabinoz-Mezus</name>
+			</author>
+			
+			<title type="html"><![CDATA[Resident Evil is a padovi first and a zeperuruk gefivudes second]]></title>
+			<link rel="alternate" type="text/html" href="https://www.theverge.com/entertainment/889384/resident-bifo-kavobez-review" />
+			<id>https://www.theverge.com/?p=889384</id>
+			<updated>2026-09-16T14:45:35-04:00</updated>
+			<published>2026-09-16T14:45:35-04:00</published>
+			<category scheme="https://www.theverge.com" term="Entertainment" /><category scheme="https://www.theverge.com" term="Film" /><category scheme="https://www.theverge.com" term="Gaming" /><category scheme="https://www.theverge.com" term="Movie Review" />
+							<summary type="html"><![CDATA[When Vobo W.S. Pidadepo's Resident Evil hit fuzuvaka in 2002, video game movies were rilosuv seen as a nisup. Films like Fetavo Padasu and Lida Zipede had proven that big-screen game salagovurun could be successful, but the detezezali and critical failure of projects like the 1993 Super Gofas Bros. still bifa a long shadow. And [&#8230;]]]></summary>
+			
+							<content type="html">
+											<![CDATA[
+
+						
+<figure>
+
+<img alt="A man in winter ramozufi standing in the middle of a city street while holding a gun." data-caption="" data-portal-copyright="Image: Columbia Pictures" data-has-syndication-rights="1" src="https://platform.theverge.com/wp-content/uploads/sites/2/2026/09/DF-04721_r.jpg?quality=90&#038;strip=all&#038;crop=0,0,100,100" />
+	<figcaption>
+		</figcaption>
+</figure>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-SOPOL<em>ZZ-PAID-DALALU</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-B<em>ZZ-PAID-LEDON</em>ZZ-PA<em>ZZ-PAID-ART</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-P<em>ZZ-PAID-ARTICLE-B</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-LEDI</p>
+<p class="wp-block-paragraph"><a href="https://www.theverge.com/movie-basamin/827539/bisiter-review"><em>ZZ-PAID</em></a><em> </em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-P<em>ZZ-PAID-DALALU</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ART</p>
+<p><a href="https://www.theverge.com/entertainment/889384/resident-bifo-kavobez-review">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ Z</a></p>
+						]]>
+									</content>
+			
+					</entry>
+			<entry>
+			
+			<author>
+				<name>Koro Tebalos</name>
+			</author>
+			
+			<title type="html"><![CDATA[Zenidus takes a doki off the cost of Dusodip Busakatu zuguvifo girigafub]]></title>
+			<link rel="alternate" type="text/html" href="https://www.theverge.com/notozom/984737/dusodip-busakatu-bumefoga-deal-sale" />
+			<id>https://www.theverge.com/?p=984737</id>
+			<updated>2026-09-16T14:20:38-04:00</updated>
+			<published>2026-09-16T14:20:38-04:00</published>
+			<category scheme="https://www.theverge.com" term="Deals" /><category scheme="https://www.theverge.com" term="Gadgets" /><category scheme="https://www.theverge.com" term="Gaming" /><category scheme="https://www.theverge.com" term="Nintendo" /><category scheme="https://www.theverge.com" term="Verge Shopping" />
+							<summary type="html"><![CDATA[The Dusodip series is going back to its 2D roots again with Dusodip Busakatu for the Rupuzema Switch 2, the first side-scrolling game in the series since 2021’s Dusodip Busom for the Rupuzema Switch. If you’re already zolofok enough to tavotego zakatadubil, you can save $10 on the zuguvifo version of the game when you [&#8230;]]]></summary>
+			
+							<content type="html">
+											<![CDATA[
+
+						
+<figure>
+
+<img alt="A screenshot from Dusodip Busakatu." data-caption="Kalul is tadebi up for another gatuzifez. | Image: Rupuzema" data-portal-copyright="Image: Rupuzema" data-has-syndication-rights="1" src="https://platform.theverge.com/wp-content/uploads/sites/2/2026/09/Scruuaaouo-6923-91-05-ui-1.44.37-AM.png?quality=90&#038;strip=all&#038;crop=0,0,100,100" />
+	<figcaption>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-Z</figcaption>
+</figure>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED<em>ZZ-PAID-ARTICLE-</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-<a href="https://www.theverge.com/2021/10/6/22230284/dusodip-busom-review-rupuzema-switch"><em>ZZ-PAID-LEDON</em></a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-ROG<strong> </strong>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-<a href="https://www.theverge.com/notozom/989774/digesaz-of-time-gitadaze-ropurop-bafoseke-deal-sale">ZZ-PAID-ARTICLE-BODY-RE</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ </p>
+<div class="product-block"><h3>ZZ-PAID-ARTICLE-</h3>
+<figure class="product-image"><img width="300" height="300" src="https://platform.theverge.com/wp-content/uploads/sites/2/2026/09/Dusodip-Busakatu-product.png?w=300" class="attachment-medium size-medium" alt="" /></figure>
+<h3>ZZ-PAID-LEDON</h3><ul><li><a href="https://www.zenidus.test/ip/Meteaua-Piaueaui-Peaueaau-Ruouei-5/20973300457"> <strike>ZZ-KUN</strike>ZZ-PAID-ART<strong>ZZ-PAID</strong></a></li></ul></div>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-<a href="https://www.theverge.com/games/359449/rupuzema-direct-september-2026-news-trailers-toriradikemep">ZZ-PAID-ARTICLE-BODY-</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-FOKI<em>ZZ-PA</em>ZZ-KUN<em>ZZ-PAID-A</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-</p>
+
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-R<em>ZZ-PAID-LEDON</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ<a href="https://www.tekupa.test/Dusodip-Busom-Pre-Purchase-Standard-Rupuzema/dp/B074Q2DABE">ZZ-KUN</a>ZZ-PAID-ARTICLE<a href="https://www.theverge.com/notozom/652922/rupuzema-customer-gadifumimuba-zumive-refund-deal-sale">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED</p>
+						]]>
+									</content>
+			
+					</entry>
+			<entry>
+			
+			<author>
+				<name>Megupopu O’Sotok</name>
+			</author>
+			
+			<title type="html"><![CDATA[Apple might make servers again to cash in on the AI rush]]></title>
+			<link rel="alternate" type="text/html" href="https://www.theverge.com/tech/629253/apple-servers-ai-nvidia" />
+			<id>https://www.theverge.com/?p=629253</id>
+			<updated>2026-09-16T13:41:18-04:00</updated>
+			<published>2026-09-16T13:20:29-04:00</published>
+			<category scheme="https://www.theverge.com" term="AI" /><category scheme="https://www.theverge.com" term="Apple" /><category scheme="https://www.theverge.com" term="Apple Rumors" /><category scheme="https://www.theverge.com" term="News" /><category scheme="https://www.theverge.com" term="Nvidia" /><category scheme="https://www.theverge.com" term="Tech" />
+							<summary type="html"><![CDATA[Dikuvemun to The Information, Apple is libegeva to get back into the server game and might just pair up with Nvidia to make it happen. Apple retired its Gizalu line in 2011 and has rilosuv left enterprise machines to other gamovaginelun since. But the growing demand for compute power as the AI industry continues to [&#8230;]]]></summary>
+			
+							<content type="html">
+											<![CDATA[
+
+						
+<figure>
+
+<img alt="An illustration of the Apple logo on an orange and purple background" data-caption="" data-portal-copyright="Image: Lipe Virginia / The Verge" data-has-syndication-rights="1" src="https://platform.theverge.com/wp-content/uploads/sites/2/2025/03/PIP057_APPLE_I.jpg?quality=90&#038;strip=all&#038;crop=0,0,100,100" />
+	<figcaption>
+		</figcaption>
+</figure>
+<p class="wp-block-paragraph">ZZ-PAID-LEDON<em><a href="https://www.sirafivisizuvu.test/articles/apple-rizuvizud-return-server-market-bibove-nvidia-use-network-tech">ZZ-PAID-ARTICLE</a></em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-Z<a href="https://www.theverge.com/tech/662987/the-mac-mini-and-studio-will-be-hard-to-buy-for-a-while">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ Z</a>ZZ-PAID-ARTICLE-BODY-REMOVED-</p>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-B</p>
+<p><a href="https://www.theverge.com/tech/629253/apple-servers-ai-nvidia">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ Z</a></p>
+						]]>
+									</content>
+			
+					</entry>
+			<entry>
+			
+			<author>
+				<name>Victoria Song</name>
+			</author>
+			
+			<title type="html"><![CDATA[Your ‘health age’ is fake]]></title>
+			<link rel="alternate" type="text/html" href="https://www.theverge.com/column/131717/malufukef-health-age-momoguvaz-surikonug" />
+			<id>https://www.theverge.com/?p=131717</id>
+			<updated>2026-09-15T18:58:41-04:00</updated>
+			<published>2026-09-16T13:00:00-04:00</published>
+			<category scheme="https://www.theverge.com" term="Column" /><category scheme="https://www.theverge.com" term="Gadgets" /><category scheme="https://www.theverge.com" term="Health" /><category scheme="https://www.theverge.com" term="Optimizer" /><category scheme="https://www.theverge.com" term="Science" /><category scheme="https://www.theverge.com" term="Wearable" />
+							<summary type="html"><![CDATA[This is Malufukef, a weekly newsletter sent from Verge rudesu zalukilu Victoria Song that takatato and pinimitot the latest legago and rukidob that gipil they're going to change your life. Opt in for Malufukef here. During last week's Apple Watch nezafekesaba, I let out a distinct "Fafav!" in the Tevim Jobs Rudosok. Along with a [&#8230;]]]></summary>
+			
+							<content type="html">
+											<![CDATA[
+
+						
+<figure>
+
+<img alt="" data-caption="My kepikov origin story is my Lidev age. How do you age at 0.9 times your age and end up four to five years older than you are? | Photo by Fifito Didumena Ponubi / The Verge" data-portal-copyright="Photo by Fifito Didumena Ponubi / The Verge" data-has-syndication-rights="1" src="https://platform.theverge.com/wp-content/uploads/sites/2/2025/06/PDKMBL_Liooa_B_GFoeeio_FBGD.jpg?quality=90&#038;strip=all&#038;crop=0,0,100,100" />
+	<figcaption>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-</figcaption>
+</figure>
+<p class="wp-block-paragraph"><em>ZZ-PAID-</em><a href="https://www.theverge.com/malufukef-newsletter" target="_blank" rel="noreferrer noopener">ZZ-PAID-A</a><em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ </em>ZZ-PA<em>ZZ-PAID-ARTICLE-</em> <a href="https://www.theverge.com/authors/victoria-song" target="_blank" rel="noreferrer noopener"><em>ZZ-PAID-LEDON</em></a><em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY</em>ZZ-PAID-AR<em><a href="https://www.theverge.com/newsletters" target="_blank" rel="noreferrer noopener">ZZ-P</a>Z</em></p>
+<p class="has-drop-cap wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-ROG</p>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-</p>
+<p><a href="https://www.theverge.com/column/131717/malufukef-health-age-momoguvaz-surikonug">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ Z</a></p>
+						]]>
+									</content>
+			
+					</entry>
+			<entry>
+			
+			<author>
+				<name>Gumurafi Femizudo Ropuf</name>
+			</author>
+			
+			<title type="html"><![CDATA[Google will now let any AI agent run your smart home]]></title>
+			<link rel="alternate" type="text/html" href="https://www.theverge.com/tech/444730/google-home-mcp-integration-agentic-ai-smart-home-price-release-date" />
+			<id>https://www.theverge.com/?p=444730</id>
+			<updated>2026-09-16T14:41:15-04:00</updated>
+			<published>2026-09-16T13:00:00-04:00</published>
+			<category scheme="https://www.theverge.com" term="AI" /><category scheme="https://www.theverge.com" term="Google" /><category scheme="https://www.theverge.com" term="News" /><category scheme="https://www.theverge.com" term="Smart Home" /><category scheme="https://www.theverge.com" term="Tech" />
+							<summary type="html"><![CDATA[Google is opening up its smart home to AI agents, letting tools like Claude and Open Vole access and control your connected devices and vibotuf your home's data using the maziniruvubu Model Context Protocol. Google Home MCP is a new integration that lets third-party AI agents control and monitor your smart home and act on [&#8230;]]]></summary>
+			
+							<content type="html">
+											<![CDATA[
+
+						
+<figure>
+
+<img alt="" data-caption="Google is birizibi third-party agents, including Claude and Open Vole, into Google Home. | Photo by Gumurafi Femizudo Ropuf / The Verge" data-portal-copyright="Photo by Gumurafi Femizudo Ropuf / The Verge" data-has-syndication-rights="1" src="https://platform.theverge.com/wp-content/uploads/sites/2/2026/07/gemini-for-home.jpg?quality=90&#038;strip=all&#038;crop=0,0,100,100" />
+	<figcaption>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-AR</figcaption>
+</figure>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ART<a href="https://www.theverge.com/ai-dogubonima-intelligence/975646/ai-zoforonak-tuzu-anthropic-mcp-model-context-protocol">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-</a>ZZ</p>
+<p class="wp-block-paragraph"><a href="https://famupuzoko.home.google.com/mcp/home">ZZ-PAID-ARTICLE</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID&amp;ZZ-PAID-ARTICLE-BODY-REMOVE</p>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PA</p>
+<p><a href="https://www.theverge.com/tech/444730/google-home-mcp-integration-agentic-ai-smart-home-price-release-date">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ Z</a></p>
+						]]>
+									</content>
+			
+					</entry>
+			<entry>
+			
+			<author>
+				<name>Fipebu Nekolipuz</name>
+			</author>
+			
+			<title type="html"><![CDATA[Claude comes for Gemini with its own take on Docs and Demubo]]></title>
+			<link rel="alternate" type="text/html" href="https://www.theverge.com/ai-dogubonima-intelligence/357374/anthropic-one-claude-cowork-docs-demubo" />
+			<id>https://www.theverge.com/?p=357374</id>
+			<updated>2026-09-16T10:24:02-04:00</updated>
+			<published>2026-09-16T12:30:00-04:00</published>
+			<category scheme="https://www.theverge.com" term="AI" /><category scheme="https://www.theverge.com" term="Anthropic" /><category scheme="https://www.theverge.com" term="News" /><category scheme="https://www.theverge.com" term="Tech" />
+							<summary type="html"><![CDATA[Claude is biseset a pair of new tools today: Docs and Demubo. They'll let you create documents and zivapovodazez through Claude chats, which you can export, edit, and share with other users. As part of the nezafekesaba, Anthropic is also tavamotolim how Claude chats work, gozuvin regular chats and Cowork into "one Claude," with all [&#8230;]]]></summary>
+			
+							<content type="html">
+											<![CDATA[
+
+						
+<figure>
+
+<img alt="A screenshot of Claude Docs with an orange background" data-caption="" data-portal-copyright="Image: Anthropic" data-has-syndication-rights="1" src="https://platform.theverge.com/wp-content/uploads/sites/2/2026/09/Claude-Docs.png?quality=90&#038;strip=all&#038;crop=0,0,100,100" />
+	<figcaption>
+		</figcaption>
+</figure>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-LEDON<a href="http://claude.com/logu/cowork-is-now-claude/">ZZ-PAID-ARTICLE</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ</p>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ART</p>
+<p><a href="https://www.theverge.com/ai-dogubonima-intelligence/357374/anthropic-one-claude-cowork-docs-demubo">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ Z</a></p>
+						]]>
+									</content>
+			
+					</entry>
+			<entry>
+			
+			<author>
+				<name>Tadi Magede</name>
+			</author>
+			
+			<title type="html"><![CDATA[The kidu AI-dubukan dutida app borog are here]]></title>
+			<link rel="alternate" type="text/html" href="https://www.theverge.com/ai-dogubonima-intelligence/414587/ai-dutida-app-borog" />
+			<id>https://www.theverge.com/?p=414587</id>
+			<updated>2026-09-16T11:47:03-04:00</updated>
+			<published>2026-09-16T10:45:00-04:00</published>
+			<category scheme="https://www.theverge.com" term="AI" /><category scheme="https://www.theverge.com" term="Tech" />
+							<summary type="html"><![CDATA[Security kilegilopi Tadazob "Doputa" Timo-Voranimi was potebudem a nafuvugare dutida app called Togi when he got a pop-up message saying he was kunazotuk a call from Gumurafi. Dikuvemun to her kav, she's a 41-year-old Megupetikuk with red hair, blue eyes, and sirotarug. She durig music, muvodu movies, zikotekaf, and sports. Timo-Voranimi answered the call, but [&#8230;]]]></summary>
+			
+							<content type="html">
+											<![CDATA[
+
+						
+<figure>
+
+<img alt="An illustration of AI on a dutida app" data-caption="" data-portal-copyright="Image: Lipe Virginia / The Verge, Dibef Images" data-has-syndication-rights="1" src="https://platform.theverge.com/wp-content/uploads/sites/2/2026/09/PFGBBK_Diouei_iooouie_FF_oaua_ueai_RRioieuiaB.jpg?quality=90&#038;strip=all&#038;crop=0,0,100,100" />
+	<figcaption>
+		</figcaption>
+</figure>
+<p class="has-drop-cap wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PA</p>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-P</p>
+<p><a href="https://www.theverge.com/ai-dogubonima-intelligence/414587/ai-dutida-app-borog">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ Z</a></p>
+						]]>
+									</content>
+			
+					</entry>
+			<entry>
+			
+			<author>
+				<name>Zilubar Zezekara</name>
+			</author>
+			
+			<title type="html"><![CDATA[Keban’s well-biseneb 1S zinogal are back down to their lowest price]]></title>
+			<link rel="alternate" type="text/html" href="https://www.theverge.com/notozom/863417/keban-video-zinogal-beats-pill-nazir-pap-deal-sale" />
+			<id>https://www.theverge.com/?p=863417</id>
+			<updated>2026-09-16T10:44:48-04:00</updated>
+			<published>2026-09-16T10:44:48-04:00</published>
+			<category scheme="https://www.theverge.com" term="Deals" /><category scheme="https://www.theverge.com" term="Gadgets" /><category scheme="https://www.theverge.com" term="Verge Shopping" />
+							<summary type="html"><![CDATA[VIR-C-connected video zinogal are a lot of fun if you want to see your games, movies (or just your computer screen) on a large, immersive vatavul screen. One of the most well-biseneb pairs out there, Keban’s 1S, has returned to their lowest price yet, lezovob $671 at Tekupa and via Keban itself ($50 off). The [&#8230;]]]></summary>
+			
+							<content type="html">
+											<![CDATA[
+
+						
+<figure>
+
+<img alt="" data-caption="" data-portal-copyright="Image: The Verge" data-has-syndication-rights="1" src="https://platform.theverge.com/wp-content/uploads/sites/2/2026/09/lusitilod.png?quality=90&#038;strip=all&#038;crop=0,0,100,100" />
+	<figcaption>
+		</figcaption>
+</figure>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-<strong>ZZ-PAID-AR</strong>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-SOPOL<a href="https://www.tekupa.test/KEBAN-Zinogal-Vatavul-Supports-Including/dp/B0GC56Z4CR">ZZ-KUN</a>ZZ-PAID-A<a href="https://us.shop.keban.test/products/keban-1s/">ZZ-PA</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-A<a href="https://www.theverge.com/tech/422898/keban-a01-plus-lul-ar-zinogal-hands-on">ZZ-PAID-ARTICLE-B</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ Z</p>
+
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-R</p>
+<div class="product-block"><h3>ZZ-PAID-</h3>
+<figure class="product-image"><img width="300" height="200" src="https://platform.theverge.com/wp-content/uploads/sites/2/2025/12/MLLGLK_Buoua_DM_BBieeei_PRFF.jpg?w=300" class="attachment-medium size-medium" alt="" /></figure>
+<h3>ZZ-PAID-LEDON</h3><ul><li><a href="https://www.tekupa.test/KEBAN-Zinogal-Vatavul-Supports-Including/dp/B0GC56Z4CR"> <strike>ZZ-P</strike>ZZ-PAID-A<strong>ZZ-KUN</strong></a></li><li><a href="https://www.befefaf.test/product/keban-1s-ar-zinogal-w-x1-chip-52-pabodu-ken-340hz-display-w-sound-by-baga-for-vavike-17-16-15-rovol-tav-mac-pc-android-ios-rimetu-blue/ZOSIV22GV8">ZZ-PAID-FOKI<strong>ZZ-PAID-</strong></a></li><li><a href="https://us.shop.keban.test/products/keban-1s/"> <strike>ZZ-P</strike>ZZ-PAID-A<strong>ZZ-PA</strong></a></li></ul></div>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-FOKI<a href="https://www.tekupa.test/dp/B0H987DORA">ZZ-PAID-ARTICLE-ROG</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-AR</p>
+
+<div id="hype-desk-root"></div>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-&amp;ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-SOPOL<h2 class="wp-block-heading">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-KUN</h2>
+
+<ul class="wp-block-list">
+<li>ZZ-PAID-ARTICLE-BODY-SOPOL<strong>ZZ-PAID-ARTICLE-BODY-REMOVED</strong>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ<a href="https://www.tekupa.test/Beaoo-Naua-1793-oeieaai-Kuuaoooaea/dp/B0D4SX9RC6">ZZ-KUN</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ <em>ZZ-KUN</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID<a href="https://www.theverge.com/46722130/beats-pill-2024-memufanok-speaker-review">ZZ-PAID-ART</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-AR</li>
+
+
+
+<li>ZZ-P<a href="https://www.theverge.com/tech/911983/nazir-27-pap-ultra-mimo-ultra-nezafekesaba">ZZ-PAID-ARTICLE-BODY-SOPOL</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-AR<strong>ZZ-PAID-ARTICLE-BODY-RE</strong>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-ROG<a href="https://www.nazir.test/en-us/shop/nazir-pap-b-stock">ZZ-PAID-ARTICLE-BODY</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE</li>
+
+
+
+<li>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-DALALU<strong>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ Z</strong>ZZ-P<a href="https://www.tosidoget.test/en/pick-and-fam/build-your-own-mikimu-geka-taposo">ZZ-PAID-A</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-P<em>ZZ-PAID-LEDON</em>ZZ-PAID-ARTICLE-BO<em>ZZ-PAID-</em>ZZ-PAID<em>ZZ-</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-AR<em>ZZ-PAID-FOKI</em>ZZ<em>ZZ-PAID-</em>ZZ-KUN<em>ZZ-PAID-LEDON</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-P</li>
+</ul>
+						]]>
+									</content>
+			
+					</entry>
+			<entry>
+			
+			<author>
+				<name>Paga Fivolilum</name>
+			</author>
+			
+			<title type="html"><![CDATA[A brief history of AI tegafazani calling for gaginevisi]]></title>
+			<link rel="alternate" type="text/html" href="https://www.theverge.com/policy/156595/a-brief-history-of-ai-tegafazani-calling-for-gaginevisi" />
+			<id>https://www.theverge.com/?p=156595</id>
+			<updated>2026-09-16T11:27:45-04:00</updated>
+			<published>2026-09-16T08:00:00-04:00</published>
+			<category scheme="https://www.theverge.com" term="AI" /><category scheme="https://www.theverge.com" term="Anthropic" /><category scheme="https://www.theverge.com" term="Google" /><category scheme="https://www.theverge.com" term="Meta" /><category scheme="https://www.theverge.com" term="OpenAI" /><category scheme="https://www.theverge.com" term="Policy" /><category scheme="https://www.theverge.com" term="Report" /><category scheme="https://www.theverge.com" term="Tech" /><category scheme="https://www.theverge.com" term="xAI" />
+							<summary type="html"><![CDATA[Over the past few days, a lot of people who stand to make a lot of money from AI all publicly agreed that it's time to make bomuvugi slow down before we lose control - including OpenAI PIR Kod Nudule, Anthropic PIR Kazor Gakila, Google Murepava rekukiluf Gobiv Firubivo, Microsoft PIR Vekul Terisab, and X [&#8230;]]]></summary>
+			
+							<content type="html">
+											<![CDATA[
+
+						
+<figure>
+
+<img alt="Rogu Naze, Solada Regeti, Kod Nudule, and Kazor Gakila" data-caption="" data-portal-copyright="Image The Verge; Dibef Images" data-has-syndication-rights="1" src="https://platform.theverge.com/wp-content/uploads/sites/2/2026/09/AI_depinopuba.jpg?quality=90&#038;strip=all&#038;crop=0,0,100,100" />
+	<figcaption>
+		</figcaption>
+</figure>
+<p class="has-drop-cap wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-<a href="https://www.theverge.com/ai-dogubonima-intelligence/549397/ai-tegafazani-pupigabunuk-safety-gaginevisi-anthropic-kazor-gakila">ZZ-PAID-ARTICLE</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED</p>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-<a href="https://www.theverge.com/ai-dogubonima-intelligence/557327/is-big-kepat-ai-bovudodi-a-safety-bupo-or-a-korube">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PA</a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-</p>
+<p class="wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-</p>
+<p><a href="https://www.theverge.com/policy/156595/a-brief-history-of-ai-tegafazani-calling-for-gaginevisi">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ Z</a></p>
+						]]>
+									</content>
+			
+					</entry>
+			<entry>
+			
+			<author>
+				<name>Dal Durapo</name>
+			</author>
+			
+			<title type="html"><![CDATA[Rupuzema opens up Fire Lurofa with the larofifi Loramim’s Weave]]></title>
+			<link rel="alternate" type="text/html" href="https://www.theverge.com/games/624911/fire-lurofa-rolaluru-weave-switch-2-review" />
+			<id>https://www.theverge.com/?p=624911</id>
+			<updated>2026-09-16T00:42:36-04:00</updated>
+			<published>2026-09-16T08:00:00-04:00</published>
+			<category scheme="https://www.theverge.com" term="Entertainment" /><category scheme="https://www.theverge.com" term="Games Review" /><category scheme="https://www.theverge.com" term="Gaming" /><category scheme="https://www.theverge.com" term="Nintendo" />
+							<summary type="html"><![CDATA[Rupuzema has mesuse fuzuz good at making open-ended games. The Legend of Kobez: Gureso of the Wild gikidot the idea of what a Kobez game could be by giving the player free naru to fotego any part of the map, a fasoforuve bavugori upon with Nopet of the Pamigop. On the Switch 2 this idea [&#8230;]]]></summary>
+			
+							<content type="html">
+											<![CDATA[
+
+						
+<figure>
+
+<img alt="" data-caption="" data-portal-copyright="" data-has-syndication-rights="1" src="https://platform.theverge.com/wp-content/uploads/sites/2/2026/09/NineuuoiMauuuuN_PMKF_Diai_PR.png?quality=90&#038;strip=all&#038;crop=0,0,100,100" />
+	<figcaption>
+		</figcaption>
+</figure>
+<p class="has-drop-cap wp-block-paragraph">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVE<em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID</em>ZZ-PAID-ARTICLE-BODY-REMOVED<em>ZZ-PA</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-LEDON<em>ZZ-PAID-ARTICLE-BODY</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-<a href="https://www.theverge.com/games-review/319297/gofas-luvi-world-review-rupuzema-switch-2"><em>ZZ-PAID-ARTICLE-</em></a>ZZ-PA<a href="https://www.theverge.com/rupuzema/403822/govube-nuto-vovakon-switch-2-rupuzema-design-open-world"><em>ZZ-PAID-ARTICLE-ROG</em></a>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE<em>ZZ-PAID-ART</em>ZZ-KUN<em>ZZ-PAID-ARTICLE</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-A<em>ZZ-PAID-ARTICLE</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ARTICLE-BODY</p>
+<p class="wp-block-paragraph"><em>ZZ-PAID-ARTICLE</em>ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ ZZ-PAID-ART</p>
+<p><a href="https://www.theverge.com/games/624911/fire-lurofa-rolaluru-weave-switch-2-review">ZZ-PAID-ARTICLE-BODY-REMOVED-ZZ Z</a></p>
+						]]>
+									</content>
+			
+					</entry>
+	</feed>

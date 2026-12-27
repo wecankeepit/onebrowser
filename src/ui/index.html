@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <script src="./loopback.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>onebrowser</title>
+    <link rel="stylesheet" href="./style.css" />
+    <!-- Card u1: the bloomwinnow panel's own few rules, beside the page's stylesheet. -->
+    <style>
+      #seats-section .seats-line { display: flex; align-items: center; gap: 8px; margin: 0; }
+      #seats-section .seats-sub { margin: 4px 0 0; color: var(--muted, #666); }
+      #seats-section .seats-actions button, #seats-claim button { width: 100%; min-height: 44px; margin-top: 10px; }
+      #seats-claim p { margin: 0; padding: 0 0.85rem; }
+      #seats-claim .seats-actions { padding: 0 0.85rem 0.6rem; }
+      #seats-section .seats-code { margin-top: 12px; }
+      #seats-section .seats-code-value { font: 600 2.5rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.15em; overflow-wrap: anywhere; user-select: all; margin: 0; }
+      #seats-section .seats-sites li button { min-height: 44px; margin-top: 6px; }
+    </style>
+    <!-- Card NU1: the question box's own few rules. -->
+    <style>
+      #ask-section .card { padding: 14px; }
+      #places-section .card { padding: 14px; }
+      #places-rows { list-style: none; margin: 0 0 12px; padding: 0; }
+      #places-rows:empty { display: none; }
+      #places-rows li { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+      #places-section label { display: block; margin-bottom: 6px; }
+      #places-section input { box-sizing: border-box; width: 100%; padding: 10px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+      #places-section button { min-height: 44px; margin: 8px 8px 0 0; }
+      #places-section p { margin: 8px 0 0; }
+      #places-notes { color: var(--ink-dim); font-size: 0.9rem; }
+      #ask-section label { display: block; margin-bottom: 6px; }
+      #ask-section textarea { box-sizing: border-box; width: 100%; min-height: 72px; padding: 10px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; resize: vertical; }
+      #ask-section button { min-height: 44px; margin-top: 8px; }
+      #ask-section p { margin: 8px 0 0; }
+      #ask-who, #ask-by { color: var(--ink-dim); }
+      #ask-say { margin-left: 10px; }
+      #ask-next code { overflow-wrap: anywhere; }
+      #ask-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
+      #ask-links { margin: 8px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
+      #computers-section .card { padding: 14px; }
+      #computers-section ul { margin: 0 0 12px; padding-left: 1.2em; }
+      #computers-section ul:empty, #computers-say:empty { display: none; }
+      #computers-section li { margin-bottom: 6px; overflow-wrap: anywhere; }
+      #computers-section button { display: block; min-height: 44px; margin-top: 6px; }
+      #computers-section button[hidden] { display: none; }
+      #computers-say { margin: 8px 0 0; }
+      #phone-section .card { padding: 14px; }
+      #phone-section button { min-height: 44px; }
+      #phone-section p { margin: 8px 0 0; }
+      #ts-text, #ts-address, #home-who, #home-page, #home-message { overflow-wrap: anywhere; }
+      #phone-section #home { margin-top: 16px; }
+      #phone-section .way { color: var(--ink-dim); margin-top: 4px; }
+      #phone-section label { display: block; margin: 8px 0 6px; }
+      #phone-section input { box-sizing: border-box; width: 100%; padding: 10px; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+      #home-code { font: 600 1.4rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.1em; text-transform: uppercase; }
+      #phone-section form button, #home-confirm button { margin: 8px 8px 0 0; }
+      #ts-qr svg { display: block; width: 220px; max-width: 100%; margin-top: 10px; }
+    </style>
+  </head>
+  <body>
+    <!-- Plan section 12: header, attention, profiles, events, config, in that order. -->
+    <header class="header" id="header">
+      <div class="header-line">
+        <span class="dot" id="service-dot" data-state="unknown"></span>
+        <h1>onebrowser</h1>
+        <span class="version" id="service-version">—</span>
+      </div>
+      <!-- Pages of their own, used daily by whoever has them: each shows only where what it opens is set up. -->
+      <nav class="pages" aria-label="More pages">
+        <!--
+          M30's front page: each publication's landing page, read signed in and
+          organised by a model. Nothing else links to it, and nobody types a URL
+          on a tablet. M23's feed page is still at ./feed.html, unlinked: the
+          operator redirected the front page away from feed material.
+        -->
+        <a class="button" id="link-front" href="./front.html">Open the front page</a>
+        <!-- Card P1: the pay-per-use keys the owner enters; the key goes to the Keychain and is never shown again. -->
+        <a class="button" id="link-payments" href="./payments.html">Payments</a>
+        <!-- Keys go between your own machines, which find each other through the bridge: without it there is no other to send one to. -->
+        <a class="button" id="link-keys" href="./keys.html">Keys</a>
+      </nav>
+      <!-- While Quiet is on it shows here, whether or not Details is open; switching it on is in Details. -->
+      <div class="quiet" id="quiet-on" data-on="yes" hidden>
+        <span class="quiet-label" id="quiet-label">Quiet</span>
+        <button type="button" id="quiet-end">End quiet</button>
+        <span class="quiet-elsewhere" id="quiet-elsewhere" hidden></span>
+      </div>
+      <p class="banner banner-stale" id="stale" hidden>
+        The daemon has been updated since this page loaded.
+        <button type="button" id="reload">Reload</button>
+      </p>
+      <p class="banner" id="banner" hidden></p>
+      <p class="banner" id="signed-out-count" hidden></p>
+      <p class="banner" id="question-hidden" hidden>Your browser is hiding onebrowser's question, so nothing was done. Reload the page to get it back.</p>
+    </header>
+
+    <main>
+      <!-- What needs the person comes first, never inside "Details": each shows only while there is something. -->
+      <section class="card attention seats-claim" id="seats-claim" hidden>
+        <h2>Paired service</h2>
+        <p id="seats-claim-words"></p>
+        <div class="seats-actions"><button type="button" id="seats-allow">It was me: allow</button><button type="button" id="seats-refuse">Refuse</button></div>
+      </section>
+
+      <section class="card attention" id="attention-section" hidden>
+        <h2>Attention</h2>
+        <ul class="rows" id="attention-rows"></ul>
+      </section>
+
+      <!-- What is owed to an account: today a program's sign-in ending within a week, with the command that renews it. -->
+      <section class="card attention" id="accounts-section" hidden>
+        <h2>Accounts</h2>
+        <ul class="rows" id="accounts-rows"></ul>
+      </section>
+
+      <!-- Card QF1: no button; a line goes when the thing is good again or is switched off. -->
+      <section class="card attention" id="not-working-section" hidden>
+        <h2>Not working for days</h2>
+        <ul class="rows" id="not-working-rows"></ul>
+      </section>
+
+      <!-- Card NU1: a question, answered by the first program on this computer that is ready. ask.js shows it once the page is signed in. -->
+      <section id="ask-section" hidden>
+        <h2>Ask</h2>
+        <div class="card">
+          <form id="ask-form">
+            <label for="ask-question">Your question</label>
+            <textarea id="ask-question" maxlength="8000" required></textarea>
+            <button type="submit" id="ask-send" class="primary">Ask</button>
+            <span id="ask-say" role="status"></span>
+          </form>
+          <p id="ask-who" role="status"></p>
+          <p id="ask-next" hidden></p>
+          <div id="ask-result" hidden>
+            <p id="ask-answer"></p>
+            <ul id="ask-links" aria-label="Pages named in the answer"></ul>
+            <p id="ask-by"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sign-ins added from this page (docs/first-place.md). places.js shows it on the computer's own page, once the daemon answers it. -->
+      <section id="places-section" hidden>
+        <h2>Places</h2>
+        <div class="card">
+          <ul id="places-rows"></ul>
+          <form id="places-form">
+            <label for="places-address">Add a place: the address of a page only you can see there (your account page is best)</label>
+            <input id="places-address" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000" placeholder="https://example.com/account" required />
+            <button type="submit" id="places-add" class="primary">Add</button>
+          </form>
+          <p id="places-say" role="status"></p>
+          <div id="places-notes"></div>
+        </div>
+      </section>
+
+      <!-- Piece 1 of docs/joining.md: how the programs' turns are divided. computers.js shows it once the settings have the list. -->
+      <section id="computers-section" hidden>
+        <h2>My computers</h2>
+        <div class="card">
+          <ul id="computers-names"></ul>
+          <ul id="computers-state"></ul>
+          <ul id="computers-programs"></ul>
+          <button type="button" id="computers-alone" hidden>Count this computer alone</button>
+          <p id="computers-say" role="status"></p>
+        </div>
+      </section>
+
+      <!-- Cards TS1 and NU5: the same Ask from a phone. phone.js shows the section on the computer's own page only; home.js the shared web page's way. -->
+      <section id="phone-section" hidden>
+        <h2>Ask from your phone too</h2>
+        <div class="card">
+          <button type="button" id="ts-open">Set up with Tailscale</button>
+          <p class="way">Your phone reaches this computer directly over your own Tailscale network; you install Tailscale on both.</p>
+          <div id="ts" hidden>
+            <p id="ts-text" role="status"></p>
+            <p id="ts-link" hidden></p>
+            <button type="button" id="ts-press" hidden></button>
+            <p><a id="ts-address" hidden></a></p>
+            <div id="ts-qr"></div>
+            <button type="button" id="ts-stop" hidden>Stop serving to my phone</button>
+          </div>
+          <div id="home" hidden>
+            <button type="button" id="home-open">Use a shared web page</button>
+            <p class="way">You sign in on a web page that passes your sealed questions to this computer; nothing to install on the phone.</p>
+            <p id="home-who" role="status" hidden></p>
+            <p id="home-page" hidden></p>
+            <form id="home-form" hidden>
+              <label for="home-code">Code shown on the web page</label>
+              <input id="home-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="XXXXX-XXXXX" required />
+              <button type="submit" class="primary">Check the code</button>
+            </form>
+            <div id="home-confirm" hidden>
+              <label for="home-name">What this computer is called there</label>
+              <input id="home-name" autocomplete="off" maxlength="40" />
+              <button type="button" id="home-yes" class="primary">Yes, it's my account</button>
+              <button type="button" id="home-no">No</button>
+            </div>
+            <div id="home-listed" hidden>
+              <p>Browsers that may ask</p>
+              <ul id="home-browsers"></ul>
+            </div>
+            <button type="button" id="home-leave" hidden>Leave this account</button>
+            <p id="home-message" hidden></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Everything a first visit doesn't need, closed until opened; app.js remembers which, in this browser. -->
+      <details id="details">
+        <summary>Details</summary>
+        <div class="details-head">
+          <dl class="header-facts">
+            <div><dt>state</dt><dd id="service-state">connecting</dd></div>
+            <div><dt>uptime</dt><dd id="service-uptime">—</dd></div>
+            <div><dt>bind</dt><dd id="service-bind">—</dd></div>
+            <div><dt>egress</dt><dd id="service-home-ip">—</dd></div>
+            <div><dt>updated</dt><dd id="service-contact" data-state="ok">—</dd></div>
+          </dl>
+          <!-- Quiet mode: the owner asking for their desk back. -->
+          <div class="quiet" id="quiet">
+            <span class="quiet-label">Quiet</span>
+            <button type="button" data-minutes="15">15m</button>
+            <button type="button" data-minutes="30">30m</button>
+            <button type="button" data-minutes="60">60m</button>
+          </div>
+          <!-- This browser already holds the token; one press turns it into a
+               reading device without typing the token into a form again. -->
+          <button type="button" id="remember-reading">Remember this device for reading</button>
+        </div>
+
+      <section id="profiles-section">
+        <h2>Profiles</h2>
+        <div class="profiles" id="profiles"></div>
+      </section>
+
+      <!--
+        Card u1: the owner's ChatGPT, Gemini and Claude seats for bloomwinnow. The bridge (paired or not, the
+        last heartbeat, Pair with its one-time code) and each site's catalog (read when, drivable, a refused
+        reading to accept), beside the profiles the seats drive. app.js fills it from /api/seats/*.
+      -->
+      <section id="seats-section">
+        <h2>Paired service</h2>
+        <div class="card">
+          <p class="seats-line"><span class="dot" id="seats-dot" data-state="unknown"></span><span id="seats-state">reading…</span></p>
+          <p class="seats-sub" id="seats-heartbeat" hidden></p>
+          <div class="seats-actions"><button type="button" id="seats-pair" hidden>Pair</button></div>
+          <p class="seats-sub" id="seats-keys" hidden></p>
+          <div class="seats-claim" id="seats-another" hidden>
+            <p>Does onebrowser already run on another computer with this account?</p>
+            <div class="seats-actions"><button type="button" id="seats-another-yes">Yes, on another one too</button><button type="button" id="seats-another-no">No, only on this one</button></div>
+            <p class="seats-sub">asked so that two computers don't do the same work twice</p>
+          </div>
+          <div class="seats-code" id="seats-code" hidden>
+            <p class="seats-code-value" id="seats-code-value"></p>
+            <p class="seats-sub" id="seats-code-expiry" aria-live="polite"></p>
+            <p class="seats-sub">type this on the paired service's keys screen, then allow it here; whoever you allow can send this computer requests</p>
+          </div>
+          <p class="seats-sub" id="seats-note" role="status" hidden></p>
+        </div>
+        <div class="card"><ul class="rows seats-sites" id="seats-sites"></ul></div>
+      </section>
+
+      <!--
+        M23. Hidden until there is something to say: a daemon with no feeds
+        configured should not carry an empty box implying it is broken.
+      -->
+      <section id="feeds-section" hidden>
+        <h2>Feeds</h2>
+        <div class="card"><ul class="rows" id="feed-rows"></ul></div>
+      </section>
+
+      <section id="events-section">
+        <h2>Events</h2>
+        <div class="filters">
+          <label>
+            <span>profile</span>
+            <select id="filter-profile"><option value="">all</option></select>
+          </label>
+          <label>
+            <span>type</span>
+            <select id="filter-type"><option value="">all</option></select>
+          </label>
+        </div>
+        <ul class="events" id="events"></ul>
+      </section>
+
+      <section id="config-section">
+        <h2>Config</h2>
+        <p class="path" id="config-path">—</p>
+        <pre class="config" id="config-text">—</pre>
+      </section>
+      </details>
+    </main>
+
+    <dialog id="token-dialog">
+      <form method="dialog" id="token-form">
+        <h2>Sign in to this page</h2>
+        <p>The computer this page comes from has its own key; another computer's won't work. On that computer, <span class="open-way">run <code>node scripts/open-page.mjs</code> in onebrowser's folder</span>, then reload this page.</p>
+        <p>Or paste the key here, which is the only way on Windows: the one line in <code>~/.config/onebrowser/token</code> there.</p>
+        <input
+          id="token-input"
+          type="password"
+          autocomplete="off"
+          autocapitalize="off"
+          autocorrect="off"
+          spellcheck="false"
+          placeholder="paste the key"
+        />
+        <menu>
+          <button value="save" id="token-save">Save</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <footer>
+      <button type="button" id="forget-token" class="link">sign this browser out</button>
+      <span id="polled-at"></span>
+      <span id="nodes-line" hidden></span>
+    </footer>
+
+    <script src="./sign-in.js" type="module"></script>
+    <script src="./app.js" type="module"></script>
+    <script src="./ask.js" type="module"></script>
+    <script src="./places.js" type="module"></script>
+    <script src="./computers.js" type="module"></script>
+    <script src="./phone.js" type="module"></script>
+    <script src="./home.js" type="module"></script>
+    <script src="./nodes-line.js" type="module"></script>
+  </body>
+</html>

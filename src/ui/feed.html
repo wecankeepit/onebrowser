@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <script src="./loopback.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>onebrowser · front page</title>
+    <!--
+      Its own stylesheet, not the dashboard's. This page is read on a tablet
+      held in one hand and the dashboard is read at a desk; sharing a sheet
+      would mean every change to one is a change to the other, and the two are
+      not converging.
+    -->
+    <link rel="stylesheet" href="./feed.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Front page</h1>
+      <div class="top-actions">
+        <span class="updated" id="updated"></span>
+        <button type="button" id="refresh" aria-label="Refresh">Refresh</button>
+      </div>
+      <!--
+        The per-source filter the owner asked for. Populated from what has
+        actually been polled rather than from config: a row for a publisher
+        with no cards is a control that does nothing.
+      -->
+      <nav class="sources" id="sources" aria-label="Filter by source"></nav>
+    </header>
+
+    <!--
+      Four states, and three of them are not "a list of cards". A blank page
+      cannot tell the owner which one they are looking at.
+    -->
+    <p class="note" id="note" hidden></p>
+
+    <main class="cards" id="cards"></main>
+
+    <dialog id="token-dialog">
+      <form method="dialog" id="token-form">
+        <h2>API token</h2>
+        <p>The computer this page comes from has its own key, kept in this browser and sent only to it. On that computer, <span class="open-way">run <code>node scripts/open-page.mjs</code> in onebrowser's folder</span>, then reload this page. Or paste the key: the one line in <code>~/.config/onebrowser/token</code> there.</p>
+        <input
+          type="password"
+          id="token-input"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="token"
+        />
+        <menu>
+          <button value="cancel" type="button" id="token-cancel">Cancel</button>
+          <button value="ok">Use it</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <script src="./feed.js" defer></script>
+  </body>
+</html>

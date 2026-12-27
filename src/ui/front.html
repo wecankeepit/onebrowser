@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <script src="./loopback.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>onebrowser · front page</title>
+    <!--
+      M30's front page: each publication's signed-in landing page, read whole
+      once a day and organised by a model, in two formats. Its own stylesheet:
+      it is read on a tablet, and it follows bitsin's Drudge DNA rather than the
+      dashboard's look.
+    -->
+    <link rel="stylesheet" href="./front.css" />
+  </head>
+  <body>
+    <header class="masthead">
+      <h1>Front Page</h1>
+      <!-- The daemon's pages, one line: the page shown, and a link to each other (plan 6ad784c). -->
+      <p class="pages" id="pages" hidden></p>
+      <!-- The date opens the calendar: the only way to an earlier day's page. -->
+      <p class="dateline"><button type="button" id="dateline" aria-haspopup="dialog" aria-expanded="false" aria-controls="calendar"></button></p>
+      <p class="archive" id="archive" hidden>
+        <span id="archive-day"></span>
+        <button type="button" id="back-today">Back to today</button>
+      </p>
+      <div class="controls">
+        <div class="toggle" role="group" aria-label="Format">
+          <button type="button" id="format-drudge" aria-pressed="true">Drudge</button>
+          <button type="button" id="format-articles" aria-pressed="false">Per article</button>
+          <button type="button" id="format-narrative" aria-pressed="false">Narrative</button>
+        </div>
+        <button type="button" id="new-only" aria-pressed="false">New only</button>
+        <label class="compare">
+          <select id="compare" aria-label="New compared to" aria-controls="calendar">
+            <option value="yesterday">compared to yesterday</option>
+            <option value="last-visit">compared to my last visit</option>
+            <option value="pick">compared to a date…</option>
+          </select>
+        </label>
+        <button type="button" id="refresh">Refresh</button>
+      </div>
+      <p class="progress" id="progress" hidden></p>
+      <!--
+        The archive's calendar, M31: one cell a day, shaded by the stories read
+        (or the new ones). A popover under whatever opened it: "compared to a
+        date…" picks the comparison; the date line opens a day, read-only.
+        Escape or a click outside closes it unchanged.
+      -->
+      <div class="cal-pop" id="calendar" role="dialog" aria-label="Calendar" hidden>
+        <p class="cal-mode" id="cal-mode"></p>
+        <div class="cal-tools">
+          <button type="button" id="cal-prev" aria-label="Earlier weeks">‹</button>
+          <span class="cal-range" id="cal-range"></span>
+          <button type="button" id="cal-next" aria-label="Later weeks">›</button>
+        </div>
+        <div class="cal-year" id="cal-year" aria-hidden="true"></div>
+        <div class="cal-grid" id="cal-grid" role="grid" aria-label="Days"></div>
+        <div class="cal-tools">
+          <div class="toggle" role="group" aria-label="Shade by">
+            <button type="button" id="shade-stories" aria-pressed="true">Stories</button>
+            <button type="button" id="shade-new" aria-pressed="false">New</button>
+          </div>
+          <button type="button" id="cal-close">Close</button>
+        </div>
+      </div>
+      <!--
+        The owner's order for the sources: drag a handle (press and hold on a
+        phone), or focus it and use the arrow keys. Kept by the daemon, and in
+        this browser for when the daemon cannot be reached.
+      -->
+      <!-- The caret beside it folds every section, or opens them all; the Arrange panel keeps its own pair too. -->
+      <div class="stack-line">
+      <details class="stack" id="stack-box">
+        <summary>Arrange sources</summary>
+        <ol id="stack" aria-label="Source order"></ol>
+        <p class="quiet" id="stack-note" hidden></p>
+        <p class="quiet">Drag a handle, or hold it on a phone; or focus it and use the arrow keys.</p>
+        <p class="stack-tools">
+          <button type="button" id="collapse-all">Collapse all</button>
+          <button type="button" id="expand-all">Expand all</button>
+        </p>
+      </details>
+      <button type="button" class="fold-all" id="fold-all" aria-label="Collapse all sources"><span aria-hidden="true">▾</span></button>
+      <!--
+        M36: how a story opens, per device. The two onebrowser modes go through
+        the daemon's /via, so this device never contacts the publisher; the
+        third is the publisher's own page. Under the line on a narrow screen.
+      -->
+      <div class="toggle open-mode" id="open-mode" role="group" aria-label="Open stories in">
+        <button type="button" data-open="reader" aria-pressed="true">Onebrowser reader-mode</button>
+        <button type="button" data-open="mirror" aria-pressed="false">Onebrowser mirror</button>
+        <button type="button" data-open="direct" aria-pressed="false">Original source</button>
+        <!-- M38: the story's reader view sent to the owner's bitsin app; shown only when the daemon offers it to this reader. -->
+        <button type="button" data-open="bitsin" aria-pressed="false" hidden>reading service</button>
+      </div>
+      </div>
+    </header>
+
+
+    <p class="note" id="note" hidden></p>
+    <p class="note" id="question-hidden" hidden>Your browser is hiding onebrowser's question, so nothing was done. Reload the page to get it back.</p>
+    <section class="sorter" id="sorter" aria-label="Who sorts the stories" hidden></section>
+
+    <main id="sources"></main>
+
+    <dialog id="token-dialog">
+      <form method="dialog" id="token-form">
+        <h2>API token</h2>
+        <p>The computer this page comes from has its own key, kept in this browser and sent only to it. On that computer, <span class="open-way">run <code>node scripts/open-page.mjs</code> in onebrowser's folder</span>, then reload this page. Or paste the key: the one line in <code>~/.config/onebrowser/token</code> there.</p>
+        <input type="password" id="token-input" autocomplete="off" spellcheck="false" placeholder="token" />
+        <menu>
+          <button value="cancel" type="button" id="token-cancel">Cancel</button>
+          <button value="ok">Use it</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <p class="note" id="nodes-line" hidden></p>
+
+    <script src="./order-note.js" type="module"></script>
+    <script src="./front.js" defer></script>
+    <script src="./nodes-line.js" type="module"></script>
+  </body>
+</html>

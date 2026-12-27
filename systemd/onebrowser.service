@@ -1,0 +1,39 @@
+# Template. scripts/install-systemd.sh renders the {{...}} values (src/systemd/unit.ts) and writes the result to
+# ~/.config/systemd/user/onebrowser.service; this file is never loaded as it stands.
+#
+# A USER unit, as the macOS agent is a LaunchAgent: the daemon runs as the owner's own account, with the owner's program
+# sign-ins. It starts at boot only where lingering is on for that account (`loginctl enable-linger`, the owner's one-time step).
+# A program-only node (`role: programs`) starts no Chrome and needs no display. The whole daemon (role absent, card L3b) is given the user
+# manager's display, when there is one, by two lines the renderer adds after ExecStart; with none its Chrome starts headless.
+[Unit]
+Description={{DESCRIPTION}}
+After=network-online.target
+Wants=network-online.target{{MOUNTS}}
+
+[Service]
+Type=simple
+# RUN_FROM is a snapshot of a commit, run/current under the data directory (scripts/snapshot.sh), so the working tree is never what
+# runs; the repository itself only when rendered with the repo form.
+ExecStart="{{NODE}}" "{{RUN_FROM}}/src/main.ts"{{DISPLAY_LINES}}
+WorkingDirectory={{RUN_FROM}}
+Restart=always
+# Ten seconds between restarts, so a daemon that cannot start does not spin (the plist's ThrottleInterval).
+RestartSec=10
+TimeoutStopSec=30
+# When memory and swap both run out, systemd-oomd stops the service with the most swap among those above 5% of all of it. Held under that, this
+# one is never the one it picks. A limit on swap only: Chrome and the programs' turns run under this unit, so its memory has none. A plain size:
+# systemd 262 takes a percentage here of the machine's memory, not of its swap. 320M is 4% of 8 GB of swap; a node with less needs less.
+MemorySwapMax=320M
+# For its other rule, memory pressure, it asks to be taken last (honoured for a user's own services; for the swap rule it is not).
+ManagedOOMPreference=avoid
+# Logs go to the journal: journalctl --user -u <this file's name>
+# The environment is written out, one line a name and quoted as shown: scripts/safe-restart.sh reads ONEBROWSER_DATA_DIR from it.
+Environment="PATH={{PATH}}"
+Environment="HOME={{HOME}}"
+# Card SG: the test marks of the spawn guard (src/spawn-guard.ts) are never in the live daemon's environment, whatever the manager holds.
+UnsetEnvironment=VITEST ONEBROWSER_UNDER_TEST
+# Where .env is: a snapshot has none (src/secrets/index.ts).
+Environment="ONEBROWSER_REPO={{REPO}}"{{MOVED_DIRS}}
+
+[Install]
+WantedBy=default.target

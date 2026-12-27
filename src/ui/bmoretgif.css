@@ -1,0 +1,227 @@
+/*
+ * M40 piece 4: bmoreTGIF's preview. A phone-width column, one happening per
+ * card as the doc has one per page; the doc's black page in dark mode, a
+ * light page otherwise. Every target 44 px, nothing wider than the screen.
+ */
+/* `hidden` means hidden, whatever display a class gives (plan 3d9f028: the chip and the shell showed through it). */
+[hidden] { display: none !important; }
+:root {
+  --bg: #ffffff;
+  --card: #f6f6f6;
+  --text: #111111;
+  --muted: #5a5a5a;
+  --link: #0645ad;
+  --rule: #d4d4d4;
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #000000;
+    --card: #141414;
+    --text: #f2f2f2;
+    --muted: #a6a6a6;
+    --link: #7ab7ff;
+    --rule: #2a2a2a;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #000000;
+  --card: #141414;
+  --text: #f2f2f2;
+  --muted: #a6a6a6;
+  --link: #7ab7ff;
+  --rule: #2a2a2a;
+}
+
+* { box-sizing: border-box; }
+/* An anchor (a view, a card) lands below the fixed shell: --bar is its height, set by the page. */
+html { background: var(--bg); scroll-padding-top: calc(var(--bar, 0px) + 8px); }
+body {
+  margin: 0;
+  padding: 0 16px calc(32px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.45 var(--serif);
+  overflow-wrap: anywhere;
+}
+a { color: var(--link); }
+/* The column: the issue's width, under a shell as wide as the screen. */
+main { max-width: 408px; margin: 0 auto; padding-top: 12px; }
+.shell[hidden] ~ main { padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+h1 { font-size: 1.9rem; margin: 0.2em 0 0; letter-spacing: -0.01em; }
+h2 { font: 600 1rem/1.3 var(--sans); text-transform: lowercase; margin: 1.6em 0 0.4em; border-top: 1px solid var(--rule); padding-top: 0.9em; }
+h3 { font-size: 1.25rem; line-height: 1.25; margin: 0.6em 0 0.2em; }
+.tagline, .weekend, .state, .quiet, .via, .venue { color: var(--muted); }
+.tagline { font-style: italic; margin: 0; }
+.weekend { font: 0.95rem/1.4 var(--sans); margin: 0.4em 0 0; }
+.state, .note { font: 0.9rem/1.4 var(--sans); margin: 0.4em 0 0; }
+.note { color: var(--text); }
+.quiet { font: 0.9rem/1.4 var(--sans); }
+
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 0; }
+button {
+  font: 0.95rem var(--sans);
+  min-height: 44px;
+  min-width: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+}
+button:disabled { opacity: 0.5; cursor: default; }
+.published { font: 0.95rem/44px var(--sans); margin: 4px 0 0; }
+.published a { display: inline-block; min-height: 44px; }
+
+.contents ol { font: 0.9rem/1.3 var(--sans); padding-left: 1.3em; margin: 1em 0 0; }
+.contents a { display: inline-block; min-height: 44px; padding: 12px 0; }
+
+/*
+ * The owner's card (0860600), as the doc prints it: the picture, the description, row 1 and row 2 centred, the
+ * curators' icons at the foot. The type is card.ts's, in points (bmoretgif-card.css), times --card-scale, the
+ * column's width over the printed page's, which the page sets; so the screen keeps the printed proportions.
+ */
+:root { --card-scale: 0.5; }
+.happening { background: var(--card); border-radius: 10px; padding: 0 0 calc(var(--card-gap) * var(--card-scale)); margin: 0 0 18px; overflow: hidden; font-family: var(--card-font), var(--sans); }
+.happening > :not(.picture) { margin-left: 14px; margin-right: 14px; }
+.picture { display: block; width: 100%; height: auto; background: var(--rule); }
+.blurb { font-size: calc(var(--card-description-size) * var(--card-scale)); line-height: calc(var(--card-description-line) * var(--card-scale)); margin-top: calc(var(--card-gap) * var(--card-scale)); margin-bottom: calc(var(--card-gap) * var(--card-scale)); }
+.row1, .row2 { text-align: center; font-size: calc(var(--card-row-size) * var(--card-scale)); line-height: calc(var(--card-row-line) * var(--card-scale)); margin-top: 0; margin-bottom: calc(var(--card-gap) * var(--card-scale)); }
+/* Rows 1 and 2 are one tight block of navigation (plan d14be3c): the printed pitch, no space between them. */
+.row1 { margin-bottom: 0; }
+/*
+ * A finger's room to tap, whatever the printed size, without spreading the lines: the padding makes a link 45 px (so
+ * rounding never leaves it under 44) and the margin takes it back from its line, so the row keeps the printed pitch.
+ * The description above and the foot below are laid over that room, so a tap on them is theirs, never a link's.
+ */
+.row1 a { --tap: calc((45px - var(--card-row-line) * var(--card-scale)) / 2); display: inline-block; min-width: 44px; line-height: inherit; padding: var(--tap) 0; margin: calc(-1 * var(--tap)) 0; text-align: center; }
+.happening .blurb, .happening .foot { position: relative; z-index: 1; }
+.foot { text-align: center; margin-top: calc(var(--card-gap) * var(--card-scale)); margin-bottom: 0; }
+.foot .icon { display: inline-block; width: max(16px, calc(var(--card-icon) * var(--card-scale) * 1.5)); height: max(16px, calc(var(--card-icon) * var(--card-scale) * 1.5)); margin: 0 3px; border-radius: 3px; vertical-align: middle; font: 600 9px/16px var(--sans); color: var(--muted); background: var(--rule); text-align: center; overflow: hidden; }
+.foot .icon.dim { opacity: 0.45; }
+/* Each mark a credit (plan 9987ed3): a finger's room to tap, the mark as printed in the middle of it. */
+.foot a.credit { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; text-decoration: none; vertical-align: middle; }
+.foot a.credit .icon { margin: 0; }
+.evidence { font: 0.8rem/1.35 var(--sans); color: var(--muted); margin: 0.3em 14px 0; }
+.left-out ul { font: 0.9rem/1.35 var(--sans); padding-left: 1.2em; }
+/* Standing happenings (3eaf3eb): compact rows, as the left-out list, no picture or blurb. */
+#standing-list { font: 0.9rem/1.35 var(--sans); padding-left: 1.2em; }
+#standing-list li { margin: 0 0 0.5em; }
+.left-out li { margin: 0 0 0.5em; }
+/* A questionable source's uncurated listings, one counted line, opened on demand (d8ed815); a thumb's height to press. */
+.left-out li.group summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.left-out li.group ul { margin: 0.3em 0 0; }
+
+/* The key (plan 9987ed3): one curator a line, its mark as the foot shows it, then its name. */
+.thanks ul { font: 0.9rem/1.3 var(--sans); list-style: none; padding-left: 0; }
+.thanks li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 44px; }
+.thanks .icon { display: inline-block; flex: none; width: 20px; height: 20px; border-radius: 3px; font: 600 9px/20px var(--sans); color: var(--muted); background: var(--rule); text-align: center; overflow: hidden; }
+.thanks .icon.dim { opacity: 0.45; }
+.thanks a { display: inline-block; min-height: 44px; line-height: 44px; }
+/* Plan 70d0de9: how the issue (or a draft) was made, folded, one fact a line. */
+.made { margin: 2em 0 0; font: 0.9rem/1.35 var(--sans); }
+.made summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--muted); }
+.made-steps { padding-left: 1.2em; margin: 0.4em 0 0; }
+.made-steps h3 { font: 600 0.95rem/1.3 var(--sans); margin: 0.8em 0 0.2em; }
+.made-steps ul { padding-left: 1.1em; margin: 0; }
+.made-steps li li { margin: 0 0 0.25em; overflow-wrap: anywhere; }
+dialog { max-width: calc(100vw - 32px); }
+
+/* The editable stage (plans 63f5e3c, 9e332f5): the owner's controls beside each card. */
+.marks { font: 0.85rem/1.4 var(--sans); color: var(--muted); margin: 6px 0 0; }
+.editor { font: 0.9rem/1.4 var(--sans); margin: 6px 0 18px; }
+.editor summary { min-height: 44px; line-height: 44px; cursor: pointer; color: var(--link); }
+.editor .prompt { display: flex; flex-wrap: wrap; gap: 8px; }
+.editor textarea { width: 100%; min-height: 64px; font: 1rem/1.4 var(--sans); padding: 8px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); color: var(--text); }
+.editor select, .guidance input { min-height: 44px; max-width: 100%; font: 0.9rem var(--sans); border: 1px solid var(--rule); border-radius: 8px; background: var(--card); color: var(--text); }
+.editor .control { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 0; }
+.candidates { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.candidate { padding: 2px; width: 72px; height: 72px; }
+.candidate img { width: 100%; height: 100%; object-fit: cover; border-radius: 6px; }
+.candidate[aria-pressed="true"] { outline: 2px solid var(--link); }
+.guidance ul { padding-left: 1.1em; }
+.guidance li { margin: 6px 0; }
+
+/* Pictures later (plan d4ec37c): where a card's picture will be. */
+.picture.to-come { display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 3; width: 100%; background: var(--rule); color: var(--muted); font: 0.9rem var(--sans); border-radius: 4px; }
+
+/* Start a run (plans 289b728, d4ec37c). */
+.run select, .run input[type="checkbox"], .run input[type="radio"] { min-height: 24px; }
+.run .control label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.run select { min-height: 44px; max-width: 100%; font: 0.95rem var(--sans); border: 1px solid var(--rule); border-radius: 8px; background: var(--card); color: var(--text); }
+.run-sources { border: 1px solid var(--rule); border-radius: 8px; margin: 8px 0; padding: 6px 10px; font: 0.9rem var(--sans); }
+.run-sources .source { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 44px; }
+.run-sources .source label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+/* Plan 70d0de9: the curator order's handle, 44 px, and what each source reads under its name. */
+.run-sources .handle { touch-action: none; cursor: grab; min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; }
+.run-sources .source.dragging { opacity: 0.6; }
+.run-sources .star { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }
+.run-sources .star[aria-pressed="true"] { color: var(--text); }
+.run-sources .reads { flex-basis: 100%; padding-left: 52px; font-size: 0.85rem; overflow-wrap: anywhere; }
+.run-sources .reads { padding: 10px 0; line-height: 1.5; }
+.run-sources .curation { flex-basis: 100%; padding: 0 0 10px 52px; font-size: 0.85rem; line-height: 1.5; }
+/* Plan 08259fa (1): where to ask for a listing, the background's last line, its link a 44 px target. */
+.run-sources .submit { flex-basis: 100%; padding: 0 0 10px 52px; font-size: 0.85rem; overflow-wrap: anywhere; }
+.run-sources .submit a { display: inline-block; min-height: 44px; line-height: 44px; }
+.run-sources .reads a { overflow-wrap: anywhere; }
+.run ul { padding-left: 1.1em; font: 0.9rem/1.4 var(--sans); }
+
+
+/*
+ * Make → Review → Publish (plan 40e2dc3, phase 3): the owner's shell, fixed at the top (plan 3d9f028). One row of
+ * 44 px targets, under 48 px; on a phone two, the wordmark and the weekend, then the views and the run's chip, whose
+ * words are cut short (the whole line is Make's).
+ */
+.shell { position: sticky; top: 0; z-index: 10; margin: 0 -16px; padding: calc(1px + env(safe-area-inset-top, 0px)) 16px 1px; background: var(--bg); border-bottom: 1px solid var(--rule); font: 0.95rem var(--sans); }
+.shell nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; max-width: 760px; margin: 0 auto; }
+.shell .here, .shell .go { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.shell .here { flex: 0 1 auto; }
+.shell .go { flex: 1 1 auto; }
+.shell .wordmark { display: inline-flex; align-items: center; min-height: 44px; font: 700 1.05rem var(--serif); color: var(--text); text-decoration: none; white-space: nowrap; }
+.shell select { min-width: 0; min-height: 44px; max-width: 100%; font: 0.95rem var(--sans); border: 1px solid var(--rule); border-radius: 8px; background: var(--card); color: var(--text); }
+.shell .views { display: flex; gap: 2px; flex: none; }
+.shell .views a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 10px; border-radius: 8px; text-decoration: none; color: var(--link); }
+.shell .views a[aria-current="page"] { background: var(--card); color: var(--text); font-weight: 600; }
+.shell .views a[data-view="settings"] { font-size: 1.35rem; }
+/* Width 0 and grow: the chip takes the room the row has left and never pushes the row onto another line. */
+.chip { display: block; flex: 1 1 0; width: 0; min-width: 44px; height: 44px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 22px; background: var(--card); color: var(--text); font: 0.85rem/42px var(--sans); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.state:empty { display: none; }
+/* Plan f3b1b78: which issue this is, first in Review and Publish. */
+.version { margin: 0 0 8px; }
+/* Plan 08259fa (3): Review's last line, a 44 px link to Publish. */
+.next { margin: 16px 0 0; font: 1rem var(--sans); }
+.next a { display: inline-block; min-height: 44px; line-height: 44px; }
+.options summary { min-height: 44px; line-height: 44px; cursor: pointer; color: var(--link); font: 0.95rem var(--sans); }
+
+.needs-look ul { font: 0.9rem/1.4 var(--sans); padding-left: 1.2em; }
+.needs-look > ul > li { margin: 0 0 0.6em; }
+/* A long title wraps inside its 44 px target, its lines kept together. */
+.needs-look > ul > li > a { display: block; min-height: 44px; padding: 11px 0; line-height: 1.4; font-weight: 600; }
+.needs-look li ul { padding-left: 1em; color: var(--muted); }
+.needs-look .gaps a { display: inline-block; min-width: 44px; min-height: 44px; line-height: 44px; text-align: center; font-weight: 600; }
+.needs-look #gap-cards a { display: block; min-height: 44px; padding: 11px 0; line-height: 1.4; }
+.happening.tappable { cursor: pointer; }
+.happening.tappable:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+
+.publishing .pages { margin: 12px 0 0; }
+.publishing .page { display: block; width: 100%; height: auto; margin: 0 0 12px; border: 1px solid var(--rule); background: #ffffff; }
+.publishing .page.none { padding: 24px 12px; color: var(--muted); font: 0.9rem var(--sans); background: var(--card); }
+.publishing ul, .settings ul { font: 0.9rem/1.4 var(--sans); padding-left: 1.2em; }
+.publishing li a, .settings li a { display: inline-block; min-height: 44px; padding: 11px 0; line-height: 1.4; }
+.settings .trouble { color: var(--text); font-weight: 600; }
+
+/* Plan ef71ef8: the reader's filter, one line under the shell when closed, its checks below it when open. */
+.filter { margin: 0 0 8px; font: 0.9rem/1.4 var(--sans); border-bottom: 1px solid var(--rule); }
+.filter > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; list-style: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--link); }
+.filter > summary::-webkit-details-marker { display: none; }
+.filter fieldset { border: 0; margin: 0 0 6px; padding: 0; min-width: 0; }
+.filter legend { padding: 0; color: var(--muted); }
+.filter .checks { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.filter .checks label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.filter input[type="time"] { min-height: 36px; font: 0.9rem var(--sans); }
+.actions button .why { display: block; font-size: 0.8rem; color: var(--muted); }
+.filter input[type="number"] { width: 5em; min-height: 36px; font: 0.9rem var(--sans); }
+.filter input[type="text"] { flex: 1 1 12em; min-width: 0; min-height: 36px; font: 0.9rem var(--sans); }
+.filter form.checks { align-items: center; gap: 6px 8px; }

@@ -1,0 +1,51 @@
+<!doctype html>
+<!--
+  Plan 359c0b6: bmoreTGIF's public page, the readers' own: the latest issue, how to get it Fridays, and every issue
+  before it. Static, its words read from index.json beside it; nothing editable, nothing about readers.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>bmoreTGIF</title>
+    <meta name="description" content="bmoreTGIF: happenings in Baltimore this weekend, a PDF every Friday." />
+    <link rel="alternate" type="application/atom+xml" title="bmoreTGIF" href="feed.xml" />
+    <link rel="stylesheet" href="tgif.css" />
+  </head>
+  <body>
+    <main>
+      <header class="masthead">
+        <h1>bmoreTGIF</h1>
+        <p class="tagline">happiness rhymes with happening</p>
+      </header>
+
+      <section class="latest" id="latest" aria-labelledby="latest-h" hidden>
+        <h2 id="latest-h">the latest issue</h2>
+        <p class="date" id="latest-date"></p>
+        <p class="actions"><a class="button" id="latest-page" href="#" hidden>this issue's page</a> <a class="button" id="latest-pdf" href="#">read the PDF</a></p>
+        <p class="overview" id="latest-overview"></p>
+        <div class="pages" id="latest-pages"></div>
+      </section>
+
+      <section class="get" aria-labelledby="get-h">
+        <h2 id="get-h">get it Fridays</h2>
+        <!-- The join button: index.json's `join`, hidden where it has none. -->
+        <p class="join" id="join-line" hidden><a class="button" id="join">get it Fridays by e-mail</a><span class="quiet"> — joining needs a Google account</span></p>
+        <h3>no account?</h3>
+        <p>Each Friday's issue is a PDF here, and in the feed.</p>
+        <p class="actions">
+          <a class="button" id="no-account-pdf" href="#" hidden>the latest PDF</a>
+          <a class="button" id="feed" href="feed.xml" type="application/atom+xml">the Atom feed</a>
+        </p>
+      </section>
+
+      <section class="archive" aria-labelledby="archive-h">
+        <h2 id="archive-h">every issue before it</h2>
+        <p class="quiet" id="archive-state">Reading the archive…</p>
+        <ol class="issues" id="issues"></ol>
+      </section>
+    </main>
+    <script src="tgif.js" defer></script>
+  </body>
+</html>

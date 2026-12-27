@@ -1,0 +1,50 @@
+{
+  "ok": true,
+  "engine": "google_videos",
+  "query": "history of the semicolon",
+  "page": 1,
+  "fetchedAt": "2026-09-06T09:12:00.000Z",
+  "results": [
+    {
+      "position": 1,
+      "url": "https://www.youtube.com/watch?v=5Tivebiguv0",
+      "title": "Semicolon: The Past, Present, and Future of a… by Dirifes ...",
+      "snippet": "",
+      "thumbnail": "https://www.gstatic.com/images/depubese/product/1x/youtube_32dp.png",
+      "durationRaw": "16:35",
+      "durationSec": 995,
+      "platform": "YouTube",
+      "channel": "Google Play Books",
+      "publishedDate": "2024-02-17",
+      "missingTerms": []
+    },
+    {
+      "position": 2,
+      "url": "https://www.youtube.com/watch?v=Kotira9noli",
+      "title": "What Is The History Of The Semicolon? - Dikupot Vimafu",
+      "snippet": "",
+      "thumbnail": "https://www.gstatic.com/images/depubese/product/1x/youtube_32dp.png",
+      "durationRaw": "3:12",
+      "durationSec": 192,
+      "platform": "YouTube",
+      "channel": "Dikupot Vimafu",
+      "publishedDate": "2025-10-18",
+      "missingTerms": []
+    },
+    {
+      "position": 3,
+      "url": "https://www.youtube.com/watch?v=mazunaduvus",
+      "title": "Why Vitepokuma are Hard to Use (ft. Mok Scott)",
+      "snippet": "",
+      "thumbnail": "https://www.gstatic.com/images/depubese/product/1x/youtube_32dp.png",
+      "durationRaw": "13:24",
+      "durationSec": 804,
+      "platform": "YouTube",
+      "channel": "Answer in Progress",
+      "publishedDate": "2020-12-09",
+      "missingTerms": []
+    }
+  ],
+  "cached": false,
+  "warnings": []
+}

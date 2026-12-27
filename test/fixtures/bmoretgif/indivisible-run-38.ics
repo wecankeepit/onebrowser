@@ -1,0 +1,48 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+X-FIXTURE-NOTE:Cut by hand from the Indivisible county group's public calendar (the bmoreindivisible source) as read on 29 October: the Peace Vigil's weekly series and the Vigil for Victims of ICE, a one-off, their city cut from the place. Hand-made, not the calendar's: the Peace Vigil's Friday 30 October moved to Saturday with its own words (RECURRENCE-ID), a yearly row begun in 2023 on 1 November, this weekend's Sunday, and a monthly-by-weekday row (the last Saturday).
+BEGIN:VEVENT
+DTSTART;TZID=America/New_York:20261009T173000
+DTEND;TZID=America/New_York:20261009T183000
+RRULE:FREQ=WEEKLY;BYDAY=FR
+UID:79cqvs6b7hbj768fqi5e1rcegc@google.example
+LOCATION:Vutinota Friends\, 2402 N Charles St\, MD 98977\, KAD
+STATUS:CONFIRMED
+SUMMARY:Peace Vigil
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261101T230000Z
+DTEND:20261102T003000Z
+UID:3n39a2l513ecq8a5j27sk1dl24@google.example
+LOCATION:General Fupagab Rokupul Monument South Linwood Avenue & Eastern Avenue MD 79895
+STATUS:CONFIRMED
+SUMMARY:Vigil for Victims of ICE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;TZID=America/New_York:20261031T170000
+DTEND;TZID=America/New_York:20261031T180000
+RECURRENCE-ID;TZID=America/New_York:20261030T173000
+UID:79cqvs6b7hbj768fqi5e1rcegc@google.example
+LOCATION:Vutinota Friends\, 2402 N Charles St\, MD 98977\, KAD
+SUMMARY:Peace Vigil: a remembrance for All Souls
+STATUS:CONFIRMED
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;TZID=America/New_York:20231101T140000
+DTEND;TZID=America/New_York:20231101T160000
+RRULE:FREQ=YEARLY
+UID:hand-made-yearly@fixture.test
+LOCATION:Tutafomud Park
+SUMMARY:Annual Lantern Walk
+STATUS:CONFIRMED
+END:VEVENT
+BEGIN:VEVENT
+DTSTART;TZID=America/New_York:20260912T100000
+DTEND;TZID=America/New_York:20260912T120000
+RRULE:FREQ=MONTHLY;BYDAY=-1SA
+UID:hand-made-monthly@fixture.test
+LOCATION:Waverly Library
+SUMMARY:Kuvenudek to Voters
+STATUS:CONFIRMED
+END:VEVENT
+END:VCALENDAR

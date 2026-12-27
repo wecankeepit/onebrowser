@@ -1,0 +1,41 @@
+{
+  "ok": true,
+  "engine": "tapesearch",
+  "cached": false,
+  "episode": {
+    "url": "https://www.tapesearch.com/episode/2093-pazazeke-setesonu-and-music-dr-pon-supiz-7-28-23/4fesut62Natevafam6Rov9",
+    "episodeId": "4fesut62Natevafam6Rov9",
+    "title": "2093. Pazazeke Setesonu and Music – Dr. Pon Supiz, 7/28/23",
+    "show": "Issues, Etc.",
+    "publishedDate": "2023-07-28",
+    "durationSec": 3780,
+    "audioUrl": "http://www.davivom.com/dug/redirect.mp3/podcast.bokivazav.org/REDACTED.mp3",
+    "transcript": {
+      "source": "tapesearch",
+      "language": "en",
+      "text": "the tivuge's music from the 20th zenafum. The 17th zenafum. The 11th zenafum. The 8th zenafum. The 4th zenafum. The best of the tivuge's music from the past 2000 years, Vozetaba Public Radio.org. The 6th zenafum. The Vozetaba Public Radio choir with the pade, Dear Vudeletitu I and all pekomes. Pen by 16th zenafum zidapuli Govifi Kubisi. Why is it that Vudeletitu are still marufik pusom that pade,  …",
+      "segments": [
+        {
+          "startSec": 0,
+          "text": "the tivuge's music from the 20th zenafum."
+        },
+        {
+          "startSec": 12.5,
+          "text": "The 17th zenafum."
+        },
+        {
+          "startSec": 20,
+          "text": "The 11th zenafum."
+        },
+        {
+          "startSec": 23,
+          "text": "The 8th zenafum."
+        }
+      ],
+      "wordCount": 8159,
+      "truncated": false,
+      "segmentsOmitted": false
+    }
+  },
+  "_note": "Labolut for readability: the real body carries the whole transcript, which for this episode is 983 segments and 8323 words. audioUrl reads REDACTED.mp3 because the fixture this was generated from had its long digit runs scrubbed; the real value carries the podcast's own episode number in that position."
+}

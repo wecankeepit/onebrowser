@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>onebrowser</title>
+<link rel="stylesheet" href="./app.css">
+<script type="module" src="./ask-app.js"></script>
+</head>
+<body>
+<!-- Questions and answers. This page loads its own scripts and no others, and its policy lets it load no others. -->
+<main id="app" aria-live="polite"></main>
+<!-- The stand-in's own buttons: what a computer and the clock would do. Not part of the page. -->
+<aside id="stand-in" data-private hidden><p>Stand-in. Nothing is real: no sign-in, no cloud, no computer.</p></aside>
+</body>
+</html>

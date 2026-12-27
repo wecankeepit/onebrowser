@@ -1,0 +1,7 @@
+{
+  "ok": false,
+  "error": {
+    "code": "auth_required",
+    "message": "Tapesearch says it is not searching transcripts, which means the profile is signed out"
+  }
+}

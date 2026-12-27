@@ -1,0 +1,286 @@
+{
+ "site": "https://gemini.google.com/",
+ "reached": "home",
+ "modelPicker": {
+  "found": true,
+  "buttonLabel": "Flash-Lite",
+  "entries": [
+   {
+    "label": "Quick answers",
+    "description": "3.5 Flash-Lite",
+    "state": "selected",
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "All-around help",
+    "description": "3.8 Flash",
+    "state": null,
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Detailed research",
+    "description": "3.1 Pro",
+    "state": null,
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Code & analysis",
+    "description": "4 Argon",
+    "state": null,
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Most complex work",
+    "description": "4 Carbon",
+    "state": "locked",
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Low",
+    "description": "Fast and efficient",
+    "state": "selected",
+    "group": "Thinking level",
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Medium",
+    "description": "Balanced depth",
+    "state": null,
+    "group": "Thinking level",
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "High",
+    "description": "Extra thorough",
+    "state": null,
+    "group": "Thinking level",
+    "address": null,
+    "limit": null
+   }
+  ]
+ },
+ "toolsMenu": {
+  "found": true,
+  "buttonLabel": "+",
+  "entries": [
+   {
+    "label": "Upload files",
+    "description": null,
+    "state": null,
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Add from Drive",
+    "description": null,
+    "state": null,
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "More uploads",
+    "description": "opens a submenu",
+    "state": null,
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Google Photos",
+    "description": null,
+    "state": null,
+    "group": "More uploads",
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Avatar",
+    "description": null,
+    "state": null,
+    "group": "More uploads",
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Import code",
+    "description": null,
+    "state": null,
+    "group": "More uploads",
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Notebooks",
+    "description": null,
+    "state": null,
+    "group": "More uploads",
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Create image",
+    "description": null,
+    "state": null,
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Create video",
+    "description": null,
+    "state": null,
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Create music",
+    "description": null,
+    "state": null,
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Canvas",
+    "description": null,
+    "state": null,
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Deep research",
+    "description": null,
+    "state": null,
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Guided learning",
+    "description": null,
+    "state": null,
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "More tools",
+    "description": "opens a submenu",
+    "state": null,
+    "group": null,
+    "address": null,
+    "limit": null
+   },
+   {
+    "label": "Personal Intelligence",
+    "description": "Labs",
+    "state": "toggle shown as on",
+    "group": "More tools",
+    "address": null,
+    "limit": null
+   }
+  ]
+ },
+ "otherHarnesses": [
+  {
+   "label": "Chat",
+   "description": "mode toggle beside the prompt box, shown as selected",
+   "state": "selected",
+   "group": "Mode toggle",
+   "address": null,
+   "limit": null
+  },
+  {
+   "label": "Task",
+   "description": "mode toggle beside the prompt box",
+   "state": null,
+   "group": "Mode toggle",
+   "address": null,
+   "limit": null
+  },
+  {
+   "label": "New chat",
+   "group": "Sidebar",
+   "description": null,
+   "state": null,
+   "address": null,
+   "limit": null
+  },
+  {
+   "label": "Library",
+   "group": "Sidebar",
+   "description": null,
+   "state": null,
+   "address": "library",
+   "limit": null
+  },
+  {
+   "label": "Images",
+   "group": "Sidebar",
+   "description": null,
+   "state": null,
+   "address": "/images",
+   "limit": null
+  },
+  {
+   "label": "Scheduled",
+   "group": "Sidebar",
+   "description": null,
+   "state": null,
+   "address": "/scheduled",
+   "limit": null
+  },
+  {
+   "label": "Daily brief",
+   "group": "Sidebar",
+   "description": null,
+   "state": null,
+   "address": "/daily-brief",
+   "limit": null
+  },
+  {
+   "label": "More",
+   "group": "Sidebar",
+   "description": "not opened",
+   "state": null,
+   "address": null,
+   "limit": null
+  },
+  {
+   "label": "New notebook",
+   "group": "Sidebar > Notebooks",
+   "description": null,
+   "state": null,
+   "address": null,
+   "limit": null
+  },
+  {
+   "label": "All notebooks",
+   "group": "Sidebar > Notebooks",
+   "description": null,
+   "state": null,
+   "address": null,
+   "limit": null
+  }
+ ],
+ "planLines": [
+  "Pro"
+ ],
+ "notes": "The picker shows only a lock on \"Most complex work\" (4 Carbon); no usage or limit lines appeared. The sidebar \"More\" entry was not opened. The only sidebar addresses I read were Library, Images, Scheduled and Daily brief. The menus were closed with Escape and the tab was closed."
+}

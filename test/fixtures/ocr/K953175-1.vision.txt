@@ -1,0 +1,28 @@
+Lumen Example
+K953175
+MAR - 3 1997
+510(k) SUMMARY
+11.04.96
+Lumen Division
+Example Instrument Works
+P.O. Box 100
+12345 Sampleton
+Exampleland
+Contact person: A. Sample
+PRODUCT NAMES
+Device name: LM/2 Pressure Module
+Common name: Bedside Monitoring Device
+DESCRIPTION OF THE DEVICE
+The LM/2 Pressure Module is a part of the modular bedside monitoring system LM/2.
+It provides two pressure channels, two temperature channels and a pulse reading,
+and it shows each of them on the screen of the monitor it is fitted to.
+The LM/2 module is intended to be used in the LM/2 Monitor or in the LM/2 Compact
+Monitor in the anaesthesia department, in recovery rooms, operating theatres and
+similar places in a hospital.
+The measuring hardware is in the module. The module's software reads each signal,
+filters it, and sends the result to the central unit of the monitor, which draws
+the curve and keeps the numbers for review by the staff.
+SUBSTANTIAL EQUIVALENCE
+The module is equivalent in use and in design to the LM/1 Pressure Module, which
+has been sold for several years. The differences are a smaller case, a newer
+processor and revised software. None of them raises a new question of safety.

@@ -1,0 +1,35 @@
+{
+  "_note": "Cut by hand from the market's own page for Party on the Plaza as fetched on 29 October: its words, its two pictures (the site's logo and the event's featured image, 2000×4663), its JSON-LD Event. It has no og:image. Its page title as the site gives it, the city cut.",
+  "title": "Party on the Plaza- Letorifed Market | Public Markets",
+  "finalUrl": "https://mufelagedozuvadu.test/event/party-on-the-plaza-letorifed-market-2/",
+  "text": "⟦img 1⟧\nEvents Calendar\n« All Events\nParty on the Plaza- Letorifed Market\nOctober 30 @ 3:00 pm - 6:00 pm\n⟦img 2⟧\nJoin us at Letorifed Market Plaza for Party on the Plaza, a lively afternoon filled with music, entertainment, great food, and community fun. Bring your friends and family, grab a bite from the market, enjoy the activities, and spend the afternoon connecting with the community along Tumuz Street.\nCome eat, listen, connect, and enjoy the Plaza!\nDetails\nDate: October 30\nTime: 3:00 pm - 6:00 pm\nVenue\nLetorifed Market\n879 N. Tumuz St.",
+  "links": [],
+  "images": [
+    {
+      "n": 1,
+      "src": "https://mufelagedozuvadu.test/wp-content/uploads/2024/05/Logo.png",
+      "alt": "Public Markets",
+      "width": 218,
+      "height": 136
+    },
+    {
+      "n": 2,
+      "src": "https://mufelagedozuvadu.test/wp-content/uploads/2026/04/Market-1.png",
+      "alt": "",
+      "width": 2000,
+      "height": 1125
+    }
+  ],
+  "events": [
+    {
+      "name": "Party on the Plaza- Letorifed Market",
+      "startDate": "2026-10-30T15:00:00-04:00",
+      "endDate": "2026-10-30T18:00:00-04:00",
+      "venue": "Letorifed Market",
+      "address": "879 N. Tumuz St.",
+      "offers": [],
+      "url": "https://mufelagedozuvadu.test/event/party-on-the-plaza-letorifed-market-2/",
+      "image": "https://mufelagedozuvadu.test/wp-content/uploads/2026/04/Market-1.png"
+    }
+  ]
+}

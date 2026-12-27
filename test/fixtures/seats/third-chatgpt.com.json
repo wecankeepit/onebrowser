@@ -1,0 +1,375 @@
+{
+ "site": "chatgpt.com",
+ "reached": "home",
+ "foundMode": "Work",
+ "plan": "Plus",
+ "modes": [
+  {
+   "mode": "Work",
+   "via": [
+    "ChatGPT",
+    "Work"
+   ],
+   "address": "chatgpt.com/",
+   "models": [
+    {
+     "label": "Default",
+     "description": "Recommended set of models",
+     "path": [],
+     "state": "selected"
+    },
+    {
+     "label": "GPT-6.1 Sol",
+     "description": null,
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-6.1 Terra",
+     "description": null,
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-6 Astra",
+     "description": null,
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-6 Sol",
+     "description": null,
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-6 Luna",
+     "description": null,
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-5.6 Sol",
+     "description": null,
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-5.6 Terra",
+     "description": null,
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-5.6 Luna",
+     "description": null,
+     "path": [],
+     "state": null
+    }
+   ],
+   "effort": {
+    "label": "Power",
+    "kind": "ladder",
+    "values": [
+     {
+      "label": "GPT-6 Luna High",
+      "note": null
+     },
+     {
+      "label": "GPT-6.1 Sol Light",
+      "note": null
+     },
+     {
+      "label": "GPT-6.1 Sol Medium",
+      "note": null
+     },
+     {
+      "label": "GPT-6 Astra Light",
+      "note": null
+     },
+     {
+      "label": "GPT-6 Astra Medium",
+      "note": null
+     }
+    ],
+    "positions": null,
+    "found": "GPT-6 Astra Medium",
+    "current": "GPT-6 Astra Medium"
+   },
+   "tools": [
+    {
+     "label": "Add photos & files",
+     "description": "Upload from computer",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Add from library",
+     "description": "Browse and search your files",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Create image",
+     "description": "Visualize anything",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Add browser tabs",
+     "description": "Use open tabs",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Web search",
+     "description": "Find real-time news and info",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Work in a project",
+     "description": "Start a chat in a project",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Sketch",
+     "description": "Draw and attach an image",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Chrome",
+     "description": "Browse with ChatGPT",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GitHub",
+     "description": "Triage PRs, Issues, CI, and publish flows",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Template Creator",
+     "description": "Create reusable templates saved as personal skills",
+     "path": [],
+     "state": null
+    }
+   ],
+   "modelFound": "Default",
+   "modelCurrent": "Default"
+  },
+  {
+   "mode": "Chat",
+   "via": [
+    "ChatGPT",
+    "Chat"
+   ],
+   "address": "chatgpt.com/",
+   "models": [
+    {
+     "label": "GPT-6",
+     "description": null,
+     "path": [],
+     "state": "selected"
+    },
+    {
+     "label": "GPT-5.6 Sol",
+     "description": null,
+     "path": [],
+     "state": null
+    }
+   ],
+   "effort": {
+    "label": "Thinking effort",
+    "kind": "effort",
+    "values": [
+     {
+      "label": "Instant",
+      "note": null
+     },
+     {
+      "label": "Medium",
+      "note": null
+     },
+     {
+      "label": "High",
+      "note": null
+     }
+    ],
+    "positions": null,
+    "found": "High",
+    "current": "High"
+   },
+   "tools": [
+    {
+     "label": "Add photos & files",
+     "description": "Upload from computer",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Add from library",
+     "description": "Browse and search your files",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Create image",
+     "description": "Visualize anything",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Add browser tabs",
+     "description": "Use open tabs",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Web search",
+     "description": "Find real-time news and info",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Work in a project",
+     "description": "Start a chat in a project",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Deep research",
+     "description": "Get a detailed report",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Sketch",
+     "description": "Draw and attach an image",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "Chrome",
+     "description": "Browse with ChatGPT",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GitHub",
+     "description": "Triage PRs, Issues, CI, and publish flows",
+     "path": [],
+     "state": null
+    }
+   ],
+   "modelFound": "GPT-6",
+   "modelCurrent": "GPT-6"
+  },
+  {
+   "mode": "Codex",
+   "via": [
+    "Codex"
+   ],
+   "address": "chatgpt.com/",
+   "models": [
+    {
+     "label": "Default",
+     "description": "Recommended set of models",
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-6.1 Sol",
+     "description": null,
+     "path": [],
+     "state": "selected"
+    },
+    {
+     "label": "GPT-6 Astra",
+     "description": null,
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-6.1 Terra",
+     "description": null,
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-6 Sol",
+     "description": null,
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-6 Luna",
+     "description": null,
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-5.6 Sol",
+     "description": null,
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-5.6 Terra",
+     "description": null,
+     "path": [],
+     "state": null
+    },
+    {
+     "label": "GPT-5.6 Luna",
+     "description": null,
+     "path": [],
+     "state": null
+    }
+   ],
+   "effort": {
+    "label": "Select effort",
+    "kind": "effort",
+    "values": [
+     {
+      "label": "Light",
+      "note": null
+     },
+     {
+      "label": "Standard",
+      "note": null
+     },
+     {
+      "label": "Extended",
+      "note": null
+     },
+     {
+      "label": "Extra High",
+      "note": null
+     },
+     {
+      "label": "Max",
+      "note": null
+     },
+     {
+      "label": "Ultra",
+      "note": null
+     }
+    ],
+    "positions": null,
+    "found": "Light",
+    "current": "Light"
+   },
+   "tools": [],
+   "modelFound": "GPT-6.1 Sol",
+   "modelCurrent": "GPT-6.1 Sol"
+  }
+ ],
+ "temporaryChat": {
+  "label": "Temporary chat"
+ },
+ "memory": null
+}

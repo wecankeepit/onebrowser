@@ -1,0 +1,8 @@
+{
+  "ok": false,
+  "error": {
+    "code": "rate_limited",
+    "message": "the next slot for google is at 2026-09-06T09:12:31.000Z",
+    "retryAfterSec": 27
+  }
+}

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Front Page</title>
+    <!--
+      M34's hosted mirror of the front page (src/ui/front.html): the daemon's
+      own page script and stylesheet, copied in at deploy by
+      scripts/build-hosting.mjs, reading Firestore through mirror.js behind a
+      Google sign-in. A copy: no Refresh, no token; the run is the daemon's.
+    -->
+    <link rel="stylesheet" href="./front.css" />
+    <link rel="stylesheet" href="./mirror.css" />
+  </head>
+  <body data-gate="loading">
+    <!-- Until an account on the list is signed in, this is the whole page. -->
+    <section class="gate" id="gate" aria-live="polite">
+      <h1>Front Page</h1>
+      <p id="gate-text">Loading…</p>
+      <button type="button" id="sign-in" hidden>Sign in with Google</button>
+    </section>
+    <header class="masthead">
+      <h1>Front Page</h1>
+      <!-- The daemon's pages, one line: the page shown, and a link to each other (plan 6ad784c). -->
+      <p class="pages" id="pages" hidden></p>
+      <!-- The date opens the calendar: the only way to an earlier day's page. -->
+      <p class="dateline"><button type="button" id="dateline" aria-haspopup="dialog" aria-expanded="false" aria-controls="calendar"></button></p>
+      <p class="archive" id="archive" hidden>
+        <span id="archive-day"></span>
+        <button type="button" id="back-today">Back to today</button>
+      </p>
+      <div class="controls">
+        <div class="toggle" role="group" aria-label="Format">
+          <button type="button" id="format-drudge" aria-pressed="true">Drudge</button>
+          <button type="button" id="format-articles" aria-pressed="false">Per article</button>
+          <button type="button" id="format-narrative" aria-pressed="false">Narrative</button>
+        </div>
+        <button type="button" id="new-only" aria-pressed="false">New only</button>
+        <label class="compare">
+          <select id="compare" aria-label="New compared to" aria-controls="calendar">
+            <option value="yesterday">compared to yesterday</option>
+            <option value="last-visit">compared to my last visit</option>
+            <option value="pick">compared to a date…</option>
+          </select>
+        </label>
+      </div>
+      <p class="progress" id="progress" hidden></p>
+      <!--
+        The archive's calendar, M31: one cell a day, shaded by the stories read
+        (or the new ones). A popover under whatever opened it: "compared to a
+        date…" picks the comparison; the date line opens a day, read-only.
+        Escape or a click outside closes it unchanged.
+      -->
+      <div class="cal-pop" id="calendar" role="dialog" aria-label="Calendar" hidden>
+        <p class="cal-mode" id="cal-mode"></p>
+        <div class="cal-tools">
+          <button type="button" id="cal-prev" aria-label="Earlier weeks">‹</button>
+          <span class="cal-range" id="cal-range"></span>
+          <button type="button" id="cal-next" aria-label="Later weeks">›</button>
+        </div>
+        <div class="cal-year" id="cal-year" aria-hidden="true"></div>
+        <div class="cal-grid" id="cal-grid" role="grid" aria-label="Days"></div>
+        <div class="cal-tools">
+          <div class="toggle" role="group" aria-label="Shade by">
+            <button type="button" id="shade-stories" aria-pressed="true">Stories</button>
+            <button type="button" id="shade-new" aria-pressed="false">New</button>
+          </div>
+          <button type="button" id="cal-close">Close</button>
+        </div>
+      </div>
+      <!--
+        The owner's order for the sources: drag a handle (press and hold on a
+        phone), or focus it and use the arrow keys. Kept for this account in
+        Firestore (readers/{uid}), and in this browser; never the daemon's.
+      -->
+      <!-- The caret beside it folds every section, or opens them all; the Arrange panel keeps its own pair too. -->
+      <div class="stack-line">
+      <details class="stack" id="stack-box">
+        <summary>Arrange sources</summary>
+        <ol id="stack" aria-label="Source order"></ol>
+        <p class="quiet">Drag a handle, or hold it on a phone; or focus it and use the arrow keys.</p>
+        <p class="stack-tools">
+          <button type="button" id="collapse-all">Collapse all</button>
+          <button type="button" id="expand-all">Expand all</button>
+        </p>
+      </details>
+      <button type="button" class="fold-all" id="fold-all" aria-label="Collapse all sources"><span aria-hidden="true">▾</span></button>
+      </div>
+    </header>
+
+
+    <p class="note" id="note" hidden></p>
+
+    <main id="sources"></main>
+
+    <footer class="account" id="account" hidden>
+      <span id="account-who"></span>
+      <span id="account-published"></span>
+      <button type="button" id="sign-out">Sign out</button>
+    </footer>
+
+    <!-- mirror.js first: front.js's calls go to it, and wait for the sign-in. -->
+    <script type="module" src="./mirror.js" onerror="document.getElementById('gate-text').textContent = 'The sign-in could not load. Check the connection and reload.'"></script>
+    <script src="./front.js" defer></script>
+  </body>
+</html>

@@ -1,0 +1,191 @@
+{
+ "site": "chatgpt.com",
+ "reached": "home",
+ "foundMode": "Work",
+ "modes": [
+  {
+   "mode": "Work",
+   "address": "chatgpt.com/",
+   "modelButton": "GPT-6 Astra Medium (shown as \"Select model\" until opened)",
+   "models": [
+    {
+     "label": "Default",
+     "description": "Recommended set of models",
+     "state": "selected"
+    },
+    {
+     "label": "GPT-6.1 Sol"
+    },
+    {
+     "label": "GPT-6.1 Terra"
+    },
+    {
+     "label": "GPT-6 Astra"
+    },
+    {
+     "label": "GPT-6 Sol"
+    },
+    {
+     "label": "GPT-6 Luna"
+    },
+    {
+     "label": "GPT-5.6 Sol"
+    },
+    {
+     "label": "GPT-5.6 Terra"
+    },
+    {
+     "label": "GPT-5.6 Luna"
+    }
+   ],
+   "effort": [
+    {
+     "label": "Power slider, 5 positions (value text \"Medium, 5 of 5\"; individual position labels not shown)",
+     "state": "selected"
+    }
+   ],
+   "tools": [
+    {
+     "label": "Add photos & files",
+     "description": "Upload from computer"
+    },
+    {
+     "label": "Add from library",
+     "description": "Browse and search your files"
+    },
+    {
+     "label": "Create image",
+     "description": "Visualize anything"
+    },
+    {
+     "label": "Add browser tabs",
+     "description": "Use open tabs"
+    },
+    {
+     "label": "Web search",
+     "description": "Find real-time news and info"
+    },
+    {
+     "label": "Sketch",
+     "description": "Draw and attach an image"
+    },
+    {
+     "label": "Chrome",
+     "description": "Browse with ChatGPT"
+    },
+    {
+     "label": "GitHub",
+     "description": "Triage PRs, issues, CI, and publish flows"
+    },
+    {
+     "label": "Template Creator",
+     "description": "Create reusable templates saved as personal skills"
+    },
+    {
+     "label": "Presentations",
+     "description": "Create and edit presentations"
+    },
+    {
+     "label": "PDF",
+     "description": "Read, create, and verify PDFs"
+    },
+    {
+     "label": "Documents",
+     "description": "Create and edit documents"
+    }
+   ]
+  },
+  {
+   "mode": "Chat",
+   "address": "chatgpt.com/",
+   "modelButton": "High (labelled \"Thinking effort\")",
+   "models": [
+    {
+     "label": "GPT-6",
+     "state": "selected"
+    },
+    {
+     "label": "GPT-5.6 Sol"
+    }
+   ],
+   "effort": [
+    {
+     "label": "Thinking effort slider, 3 positions (value text \"High, 3 of 3\"; other labels not shown)",
+     "state": "selected"
+    }
+   ],
+   "tools": [
+    {
+     "label": "Add photos & files",
+     "description": "Upload from computer"
+    },
+    {
+     "label": "Add from library",
+     "description": "Browse and search your files"
+    },
+    {
+     "label": "Create image",
+     "description": "Visualize anything"
+    },
+    {
+     "label": "Add browser tabs",
+     "description": "Use open tabs"
+    },
+    {
+     "label": "Web search",
+     "description": "Find real-time news and info"
+    },
+    {
+     "label": "Deep research",
+     "description": "Get a detailed report"
+    },
+    {
+     "label": "Sketch",
+     "description": "Draw and attach an image"
+    },
+    {
+     "label": "Chrome",
+     "description": "Browse with ChatGPT"
+    },
+    {
+     "label": "GitHub",
+     "description": "Triage PRs, issues, CI, and publish flows"
+    },
+    {
+     "label": "Template Creator",
+     "description": "Create reusable templates saved as personal skills"
+    },
+    {
+     "label": "Presentations",
+     "description": "Create and edit presentations"
+    },
+    {
+     "label": "PDF",
+     "description": "Read, create, and verify PDFs"
+    },
+    {
+     "label": "Documents",
+     "description": "Create and edit documents"
+    },
+    {
+     "label": "Type to search plugins",
+     "description": "search field at the bottom of the menu"
+    }
+   ]
+  }
+ ],
+ "restored": true,
+ "temporaryChat": {
+  "found": true,
+  "where": "Icon button in the top-right corner of the top bar (Chat mode)",
+  "label": "Temporary chat"
+ },
+ "defaultsOn": [
+  {
+   "label": "Default model set",
+   "description": "Work: GPT-6 Astra at Medium; Chat: GPT-6 at High",
+   "state": "selected"
+  }
+ ],
+ "notes": "Browser 1 was already in use, so I did not call select_browser. The sidebar has no Codex link (it shows New chat, Scheduled, Library, Plugins, Explore), so I did not read Codex. In Work, the top-right icon was not read as Temporary chat; the label was only read in Chat mode. No tool in either menu showed as switched on, and the page shows no memory, connector or personal-context toggles. The Work model picker opens as a popover with the effort slider and a \\\"GPT-6 Astra Medium\\\" row, and clicking that row opens the model list. The Chat picker shows a Thinking effort slider and a model sublist. The account plan label is Plus. The mode switch was put back to Work, and the tab group was closed."
+}

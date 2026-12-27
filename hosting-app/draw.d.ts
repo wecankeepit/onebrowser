@@ -1,0 +1,1 @@
+export declare function mount(options: { cloud: any; view: (data: any, ui: any, now: number) => { screen: string; tree: unknown }; side: "ask" | "connect"; other: string; go?: (address: string) => void }): void;

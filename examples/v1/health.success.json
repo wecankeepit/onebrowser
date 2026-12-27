@@ -1,0 +1,56 @@
+{
+  "ok": true,
+  "version": "1.1.0",
+  "profiles": {
+    "anonymous": "missing",
+    "pgcmls": "missing",
+    "ft": "missing"
+  },
+  "cadence": {
+    "googleMinGapSec": 4,
+    "googleJitterSec": 3,
+    "googlePerHour": 40,
+    "googlePerDay": 300,
+    "inFlight": 1
+  },
+  "breaker": {
+    "anonymous": "closed",
+    "pgcmls": "closed",
+    "ft": "closed"
+  },
+  "engines": {
+    "google": {
+      "profile": "anonymous",
+      "state": "paused",
+      "describe": "Google web results",
+      "cadence": {
+        "minGapSec": 4,
+        "jitterSec": 3,
+        "perHour": 40,
+        "perDay": 300
+      }
+    },
+    "google_videos": {
+      "profile": "anonymous",
+      "state": "paused",
+      "describe": "Google video results",
+      "cadence": {
+        "minGapSec": 4,
+        "jitterSec": 3,
+        "perHour": 40,
+        "perDay": 300
+      }
+    },
+    "ia_scholar": {
+      "profile": "anonymous",
+      "state": "paused",
+      "describe": "scholar.archive.org full-text search over archived open-access papers",
+      "cadence": {
+        "minGapSec": 12,
+        "jitterSec": 3,
+        "perHour": 20,
+        "perDay": 200
+      }
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "_note": "Cut by hand from delitinu.test's home page as read once on 29 October (worker two, a plain read under the manager's leave): its What's On, three events, each titled with a link to its Eventbrite page and shown with that page's picture (620×200 as shown); the page has no og:image.",
+  "title": "The Mifef",
+  "finalUrl": "https://delitinu.test/",
+  "text": "What's On?\n⟦img 1⟧ Oct 29 ⟦1⟧ Off The Page Artist Discussion 4:30 pm Details ⟦2⟧ Register »\n⟦img 2⟧ Nov 1 ⟦3⟧ The Poem Is Already Here 12:00 pm Details ⟦4⟧ Register »\n⟦img 3⟧ Nov 1 ⟦5⟧ Jones Falls 2076 Fufivona Design Charette 1:00 pm Details ⟦6⟧ Register »",
+  "links": [
+    {
+      "n": 1,
+      "url": "https://www.eventbrite.com/e/off-the-page-artist-discussion-tickets-2003516808708",
+      "text": "Off The Page Artist Discussion"
+    },
+    {
+      "n": 2,
+      "url": "https://www.eventbrite.com/e/off-the-page-artist-discussion-tickets-2003516808708",
+      "text": "Register »"
+    },
+    {
+      "n": 3,
+      "url": "https://www.eventbrite.com/e/the-poem-is-already-here-tickets-2003971624073",
+      "text": "The Poem Is Already Here"
+    },
+    {
+      "n": 4,
+      "url": "https://www.eventbrite.com/e/the-poem-is-already-here-tickets-2003971624073",
+      "text": "Register »"
+    },
+    {
+      "n": 5,
+      "url": "https://www.eventbrite.com/e/jones-falls-2076-fufivona-design-charette-tickets-2003988074276",
+      "text": "Jones Falls 2076 Fufivona Design Charette"
+    },
+    {
+      "n": 6,
+      "url": "https://www.eventbrite.com/e/jones-falls-2076-fufivona-design-charette-tickets-2003988074276",
+      "text": "Register »"
+    }
+  ],
+  "images": [
+    {
+      "n": 1,
+      "src": "https://img.nozav.test/https%3A%2F%2Fcdn.nozav.test%2Fimages%2F5225116498%2F7352089513463%2F1%2Foriginal.90876044-321720?crop=selarenako&fit=crop&h=200&w=620&auto=format%2Ccompress&q=75&sharp=10&fp-x=0.419&fp-y=0.615&s=GcFFPBGuNoFoDoLuBoNNLFueNioDMuaa",
+      "alt": "Off The Page Artist Discussion",
+      "width": 450,
+      "height": 200
+    },
+    {
+      "n": 2,
+      "src": "https://img.nozav.test/https%3A%2F%2Fcdn.nozav.test%2Fimages%2F8248712742%2F7352089513463%2F1%2Foriginal.70626052-310320?h=200&w=620&auto=format%2Ccompress&q=75&sharp=10&s=DFcKRiDBueNLNGNPPKoaoPFKKuoLuKNB",
+      "alt": "The Poem Is Already Here",
+      "width": 450,
+      "height": 200
+    },
+    {
+      "n": 3,
+      "src": "https://img.nozav.test/https%3A%2F%2Fcdn.nozav.test%2Fimages%2F8945647140%2F7352089513463%2F1%2Foriginal.70626052-502731?crop=selarenako&fit=crop&h=200&w=620&auto=format%2Ccompress&q=75&sharp=10&fp-x=0.027&fp-y=0.083&s=PLNNNKBuLGeieRBiRiPNLPaDKBoKeDaB",
+      "alt": "Jones Falls 2076 Fufivona Design Charette",
+      "width": 450,
+      "height": 200
+    }
+  ],
+  "events": []
+}

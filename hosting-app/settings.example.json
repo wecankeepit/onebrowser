@@ -1,0 +1,9 @@
+{
+  "front": "https://your-first-address.web.app",
+  "app": "https://your-app-address.web.app",
+  "source": "",
+  "localPort": 7700,
+  "visits": false,
+  "packages": { "mac": "" },
+  "firebase": { "projectId": "your-project", "appId": "", "apiKey": "" }
+}

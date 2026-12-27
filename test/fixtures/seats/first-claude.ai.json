@@ -1,0 +1,431 @@
+{
+ "site": "https://claude.ai/",
+ "reached": "home",
+ "modelPicker": {
+  "found": true,
+  "buttonLabel": "Opus 5.5 High",
+  "entries": [
+   {
+    "label": "Fable 5.2",
+    "description": "For your toughest challenges",
+    "group": null,
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Opus 5.5",
+    "description": "For complex work and everyday tasks",
+    "group": null,
+    "address": null,
+    "limit": null,
+    "state": "selected"
+   },
+   {
+    "label": "Sonnet 5.5",
+    "description": "Most efficient for simpler tasks",
+    "group": null,
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Haiku 5.5",
+    "description": "Fastest for quick answers",
+    "group": null,
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Effort (current: High)",
+    "description": "Submenu. Higher effort means more thorough responses, but takes longer and uses your limits faster.",
+    "group": null,
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Low",
+    "description": null,
+    "group": "Effort",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Medium",
+    "description": "Recommended",
+    "group": "Effort",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "High",
+    "description": null,
+    "group": "Effort",
+    "address": null,
+    "limit": null,
+    "state": "selected"
+   },
+   {
+    "label": "Extra",
+    "description": null,
+    "group": "Effort",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Max",
+    "description": null,
+    "group": "Effort",
+    "address": null,
+    "limit": "4x or more usage",
+    "state": null
+   },
+   {
+    "label": "Fable 5.1",
+    "description": null,
+    "group": "More models",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Fable 5",
+    "description": null,
+    "group": "More models",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Opus 5",
+    "description": null,
+    "group": "More models",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Opus 4.8",
+    "description": null,
+    "group": "More models",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Opus 4.7",
+    "description": null,
+    "group": "More models",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Opus 4.6",
+    "description": null,
+    "group": "More models",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Opus 3",
+    "description": null,
+    "group": "More models",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Sonnet 5",
+    "description": null,
+    "group": "More models",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Sonnet 4.6",
+    "description": null,
+    "group": "More models",
+    "address": null,
+    "limit": null,
+    "state": null
+   }
+  ]
+ },
+ "toolsMenu": {
+  "found": true,
+  "buttonLabel": "+",
+  "entries": [
+   {
+    "label": "Upload or add files",
+    "description": null,
+    "group": null,
+    "address": null,
+    "limit": "shortcut ⌘U",
+    "state": null
+   },
+   {
+    "label": "Skills",
+    "description": "Submenu",
+    "group": null,
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "deep research",
+    "description": null,
+    "group": "Skills",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "skill-a",
+    "description": null,
+    "group": "Skills",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "skill-b",
+    "description": null,
+    "group": "Skills",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "skill-c",
+    "description": null,
+    "group": "Skills",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "skill-creator",
+    "description": null,
+    "group": "Skills",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Manage skills",
+    "description": null,
+    "group": "Skills",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Browse skills",
+    "description": null,
+    "group": "Skills",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Connectors",
+    "description": "Submenu",
+    "group": null,
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Add connector",
+    "description": "Submenu",
+    "group": "Connectors",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Manage connectors",
+    "description": null,
+    "group": "Connectors",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Claude in Chrome",
+    "description": "Toggle",
+    "group": "Connectors",
+    "address": null,
+    "limit": null,
+    "state": "on"
+   },
+   {
+    "label": "Tool access",
+    "description": "Submenu",
+    "group": "Connectors",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Design system",
+    "description": "Submenu",
+    "group": null,
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Manage design systems",
+    "description": null,
+    "group": "Design system",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "New design system",
+    "description": "Submenu",
+    "group": "Design system",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Plugins",
+    "description": "Submenu",
+    "group": null,
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Data",
+    "description": "Submenu",
+    "group": "Plugins",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Manage plugins",
+    "description": null,
+    "group": "Plugins",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Browse plugins",
+    "description": null,
+    "group": "Plugins",
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Research",
+    "description": null,
+    "group": null,
+    "address": null,
+    "limit": null,
+    "state": null
+   },
+   {
+    "label": "Memory",
+    "description": null,
+    "group": null,
+    "address": null,
+    "limit": null,
+    "state": "selected (checked)"
+   }
+  ]
+ },
+ "otherHarnesses": [
+  {
+   "label": "Chat (top-left toggle)",
+   "description": null,
+   "group": "Top-left switcher",
+   "address": null,
+   "limit": null,
+   "state": "selected"
+  },
+  {
+   "label": "Code (</> toggle)",
+   "description": null,
+   "group": "Top-left switcher",
+   "address": null,
+   "limit": null,
+   "state": null
+  },
+  {
+   "label": "Projects",
+   "description": null,
+   "group": "Sidebar",
+   "address": null,
+   "limit": null,
+   "state": null
+  },
+  {
+   "label": "Artifacts",
+   "description": null,
+   "group": "Sidebar",
+   "address": null,
+   "limit": null,
+   "state": null
+  },
+  {
+   "label": "Scheduled",
+   "description": null,
+   "group": "Sidebar",
+   "address": null,
+   "limit": null,
+   "state": null
+  },
+  {
+   "label": "Customize",
+   "description": null,
+   "group": "Sidebar",
+   "address": null,
+   "limit": null,
+   "state": null
+  },
+  {
+   "label": "Search",
+   "description": null,
+   "group": "Sidebar",
+   "address": null,
+   "limit": null,
+   "state": null
+  },
+  {
+   "label": "Project (selector below the prompt box)",
+   "description": null,
+   "group": "Prompt area",
+   "address": null,
+   "limit": null,
+   "state": null
+  },
+  {
+   "label": "Auto (control below the prompt box, right of the model button)",
+   "description": null,
+   "group": "Prompt area",
+   "address": null,
+   "limit": null,
+   "state": null
+  }
+ ],
+ "planLines": [
+  "Ultra (shown beside the account in the sidebar footer)",
+  "Effort Max: 4x or more usage"
+ ],
+ "notes": "No entry shown as locked or new. Menus were read by hover, not selection. My first click on the prompt box's right side opened a microphone/dictation menu (No devices found, Dictation settings, Language Auto), which I closed with Escape; I did not use it. I didn't open the \"Auto\" control, the \"Project\" selector, the Data plugin or the Add connector, Tool access or New design system submenus. I didn't read the link addresses for Research, Projects, Artifacts or Scheduled. I closed the tab I used."
+}

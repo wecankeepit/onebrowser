@@ -1,0 +1,86 @@
+{
+  "_note": "Cut by hand from the market's Tribe events list (mufelagedozuvadu.test/events/) as fetched on 29 October: the weekend's five of its twelve JSON-LD Events, names as the page writes them, and its first two list items' words, title links and pictures. It has no og:image. Its city's name cut from the addresses for the fixture guard. Its page title as the site gives it, the city cut.",
+  "title": "Events from May 9 – May 24 – Public Markets",
+  "finalUrl": "https://mufelagedozuvadu.test/events/",
+  "text": "Events\n\nOctober 30 @ 3:00 pm - 6:00 pm\n⟦img 1⟧\n⟦1⟧ Party on the Plaza- Letorifed Market\nLetorifed Market 879 N. Tumuz St.\n\nOctober 30 @ 3:00 pm - 8:00 pm\n⟦img 2⟧\n⟦2⟧ Party on the Plaza & Trunk or Treat- Letorifed Market\nLetorifed Market 879 N. Tumuz St.",
+  "links": [
+    {
+      "n": 1,
+      "url": "https://mufelagedozuvadu.test/event/party-on-the-plaza-letorifed-market-2/",
+      "text": "Party on the Plaza- Letorifed Market"
+    },
+    {
+      "n": 2,
+      "url": "https://mufelagedozuvadu.test/event/party-on-the-plaza-trunk-or-treat-letorifed-market/",
+      "text": "Party on the Plaza & Trunk or Treat- Letorifed Market"
+    }
+  ],
+  "images": [
+    {
+      "n": 1,
+      "src": "https://mufelagedozuvadu.test/wp-content/uploads/2026/04/Market-1.png",
+      "alt": "",
+      "width": 2000,
+      "height": 1125
+    },
+    {
+      "n": 2,
+      "src": "https://mufelagedozuvadu.test/wp-content/uploads/2026/10/Pare-uu-iio-Beaua-Piaoe-ae-Niooe-2-6.png",
+      "alt": "",
+      "width": 1545,
+      "height": 1999
+    }
+  ],
+  "events": [
+    {
+      "name": "Party on the Plaza- Letorifed Market",
+      "startDate": "2026-10-30T15:00:00-04:00",
+      "endDate": "2026-10-30T18:00:00-04:00",
+      "venue": "Letorifed Market",
+      "address": "879 N. Tumuz St.",
+      "offers": [],
+      "url": "https://mufelagedozuvadu.test/event/party-on-the-plaza-letorifed-market-2/",
+      "image": "https://mufelagedozuvadu.test/wp-content/uploads/2026/04/Market-1.png"
+    },
+    {
+      "name": "Party on the Plaza &#038; Trunk or Treat- Letorifed Market",
+      "startDate": "2026-10-30T15:00:00-04:00",
+      "endDate": "2026-10-30T20:00:00-04:00",
+      "venue": "Letorifed Market",
+      "address": "879 N. Tumuz St.",
+      "offers": [],
+      "url": "https://mufelagedozuvadu.test/event/party-on-the-plaza-trunk-or-treat-letorifed-market/",
+      "image": "https://mufelagedozuvadu.test/wp-content/uploads/2026/10/Pare-uu-iio-Beaua-Piaoe-ae-Niooe-2-6.png"
+    },
+    {
+      "name": "Expungement Resource Fair- Letorifed Market",
+      "startDate": "2026-10-31T11:00:00-04:00",
+      "endDate": "2026-10-31T14:00:00-04:00",
+      "venue": "Letorifed Market",
+      "address": "879 N. Tumuz St.",
+      "offers": [],
+      "url": "https://mufelagedozuvadu.test/event/expungement-resource-fair-letorifed-market/",
+      "image": "https://mufelagedozuvadu.test/wp-content/uploads/2026/09/Exampleouie-8520-RMMBBRG-6-7.png"
+    },
+    {
+      "name": "Dezar Flea Market- Broadway Market",
+      "startDate": "2026-10-31T11:00:00-04:00",
+      "endDate": "2026-10-31T15:00:00-04:00",
+      "venue": "Broadway Market",
+      "address": "9330 Kalegagib St",
+      "offers": [],
+      "url": "https://mufelagedozuvadu.test/event/dezar-flea-market-broadway-market-20/",
+      "image": "https://mufelagedozuvadu.test/wp-content/uploads/2026/08/Dezar-flea.png"
+    },
+    {
+      "name": "Halloween Party- Hollins Market",
+      "startDate": "2026-10-31T20:00:00-04:00",
+      "endDate": "2026-11-01T00:00:00-04:00",
+      "venue": "Hollins Market",
+      "address": "26 S Arlington Ave",
+      "offers": [],
+      "url": "https://mufelagedozuvadu.test/event/halloween-party-hollins-market/",
+      "image": "https://mufelagedozuvadu.test/wp-content/uploads/2026/10/Hollins-Halloween-Party.png"
+    }
+  ]
+}

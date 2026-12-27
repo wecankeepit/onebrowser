@@ -1,0 +1,739 @@
+# A reference, with its publisher's own profiles and pages as examples. Don't copy it whole: onebrowser starts with no settings file; take the lines you need.
+version: 1
+
+daemon:
+  bind: tailscale            # "tailscale" resolves the tailnet IP at start; or an explicit IP
+  port: 7700
+  home_ip_check: https://api.ipify.org   # used to record egress per profile
+  notify:
+    kind: ntfy
+    enabled: false           # false until you supply a topic; events still record what would have been sent
+    url: https://ntfy.sh/<private-topic>  # or a self-hosted ntfy
+  # Set only once `tailscale serve` fronts the daemon and the certificate is
+  # issued. Turning it on makes the reading cookie Secure, serves the web app
+  # manifest, and enables Android's Share → onebrowser. Must be a bare https
+  # origin — a path here silently breaks the manifest's scope, and the symptom
+  # is an install button that does nothing.
+  # public_origin: https://mini.your-tailnet.ts.net
+  dashboard_url: http://100.x.y.z:7700/ui/  # what notifications deep-link to
+  # Who may reach the dashboard and the live view without a token.
+  #
+  # Absent means the token is required, which is the fail-closed default. Name
+  # your own Tailscale account and your own devices stop asking for a token —
+  # the token is still what a consuming project uses, because this is about a
+  # person on a device rather than about a program.
+  #
+  # **An account, not a tailnet.** "Is a tailnet peer" and "is you" are
+  # different questions and only the second is an identity: Tailscale can share
+  # one machine with somebody else's account without their device joining, and a
+  # tagged device belongs to no user at all. Both arrive as peers.
+  #
+  # ui_identity:
+  #   tailscale_user: you@example.com
+
+# Tailnet readers: logins that may read the front page and /via without
+# the token (and remember a device for via on that identity). Never the
+# dashboard, a live view, an API write or the CDP proxy. Identity is derived as
+# ui_identity's is; matched whatever the case. Empty grants nothing.
+#
+# readers:
+#   - someone@example.com
+
+# Card NU5 (docs/new-users-cloud.md): the shared web page whose codes this computer takes, typed on this computer's own page. Without it, none is,
+# and nothing is asked of any cloud.
+# home:
+#   page: https://example.web.app
+
+defaults:
+  on_challenge: notify       # the only handler in v1
+  google_sso:
+    enabled: true            # subs profiles may reach Google auth hosts for an SSO round trip
+    clear_session_after_takeover: false   # true wipes Google cookies when the live view closes
+  pacing:
+    # A runaway guard, and only that. Per-site politeness lives in
+    # per_domain below and in each engine's own measured cadence; this number is
+    # set where a loop lives rather than where normal use lives, which is why
+    # the interval and the jitter are zero. Do not "restore" the old 4000/40/300
+    # — forty an hour across every domain at once is what kept the reading proxy
+    # from becoming a browsing proxy.
+    min_interval_ms: 0
+    jitter_ms: 0
+    max_per_hour: 600
+    max_per_day: 5000
+    # The lever a site can actually observe: every top-level navigation on this
+    # profile, counted per registrable domain, whoever caused it.
+    per_domain:
+      min_interval_ms: 2000
+      max_per_hour: 60
+      max_per_day: 400
+  breaker:
+    trip_after: 3            # interstitials
+    within_minutes: 30
+    cooldown_minutes: 180
+
+# The names the daemon's own certificate authority may vouch for come from every
+# `domains:` and every `sites[].domains` below (src/tls/ca.ts). To read which
+# names a particular root covers, ask the certificate:
+#
+#   openssl x509 -in ~/.config/onebrowser/ca/ca.crt -noout -text \
+#     | grep -A 20 "X509v3 Name Constraints"
+# The front page: each publication's landing page, read signed in from top
+# to bottom once a day and organised by a model into two formats (per article,
+# and Drudge-style), at /ui/front.html. Off until `enabled`. One source at a
+# time; a profile the run had to wake goes back to sleep after its turn. The
+# text, with `redact` applied, leaves the machine only to the model's API.
+front_page:
+  enabled: false
+  hour: 5                          # local hour of the daily run
+  # timezone: Europe/Paris         # absent: the computer's own
+  model: gemini-2.5-flash
+  api_key: env:GEMINI_API_KEY      # never value:. Leave the line out and your own programs sort (the page asks first)
+  thinking_budget: 1024
+  max_input_bytes: 300000          # today's page, per source
+  background_bytes: 60000          # yesterday's, as background
+  retention_days: 7
+  redact: []                       # e.g. the name a signed-in header prints
+  sources:                         # in display order
+    - { id: nytimes, label: The New York Times, profile: pgcmls, url: "https://www.nytimes.com/" }
+    - { id: theverge, label: The Verge, profile: theverge, url: "https://www.theverge.com/" }
+    - { id: theatlantic, label: The Atlantic, profile: theatlantic, url: "https://www.theatlantic.com/" }
+    - { id: washingtonpost, label: The Washington Post, profile: washingtonpost, url: "https://www.washingtonpost.com/" }
+    - { id: wired, label: WIRED, profile: wired, url: "https://www.wired.com/" }
+    - { id: newyorker, label: The New Yorker, profile: newyorker, url: "https://www.newyorker.com/" }
+    - { id: baltimorebanner, label: The Baltimore Banner, profile: baltimorebanner, url: "https://www.thebanner.com/" }
+
+profiles:
+  - id: anon
+    class: anon
+    # A consuming project may name this profile in a fetch. False
+    # everywhere else, and deliberately: naming pgcmls or tapesearch would be
+    # asking the daemon to read arbitrary pages using your paid
+    # identity and library card on a consumer's behalf.
+    reachable_by_consumers: true
+    cdp_port: 7710
+    reset:
+      every: 7d
+      on_breaker_trip: true
+    # anon serves any domain not claimed by a subs profile, and is the only class allowed
+    # to serve Google domains. No allowlist needed.
+
+  - id: pgcmls                       # one profile per library, serving every publisher it unlocks
+    class: subs
+    enabled: false                   # off until you hold this library's card and set the two values below
+    cdp_port: 7711
+    domains: [pgcmls.info, nytimes.com]   # registrable domains; subdomains match
+    login_urls: ["https://myaccount.nytimes.com/auth/login*", "https://catalog.pgcmls.info/polaris/logon.aspx*"]
+    refresh:
+      recipe: pgcmls-nytimes         # src/recipes/pgcmls-nytimes.ts
+      margin: 2h                     # run this long before the reported expiry
+      params:
+        catalog_url: https://catalog.pgcmls.info/polaris/logon.aspx
+        news_suite_url: https://pgcmls.info/news-suite
+    secrets:                         # resolved at run time from <repo>/.env, never stored here
+      library_card: env:PGCMLS_CARD
+      library_password: env:PGCMLS_PASSWORD
+    pacing:
+      # 60 a day was a politeness figure for nytimes.com, set when the profile
+      # ceiling was the only lever there was. It now belongs to the site, where
+      # it does not also cap your own reading across every publisher
+      # this library card unlocks.
+      per_domain:
+        max_per_day: 60
+    feeds:
+      # Declared on https://www.nytimes.com/rss, which is reachable even though
+      # nytimes.com itself answers a bot challenge to a plain client.
+      - url: https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml
+        source: declared
+        backlog_window_hours: 10.5   # measured: 18 items, 16 Sep 2026
+        every: 2h               # chosen: free-freshness cap (bound was 2.6h)
+  # The Wall Street Journal through a Baltimore County Public Library card: a
+  # 72-hour pass, re-earned like pgcmls's. The recipe signs in to the catalog,
+  # follows bcpl.info's WSJ link to partner.wsj.com, signs in as the existing WSJ
+  # user, unticks marketing, leaves terms checked and presses REGISTER, but only
+  # with `register: press`; `stop` (the default) reports the register page's
+  # boxes and presses nothing.
+  - id: bcpl
+    class: subs
+    cdp_port: 7732
+    domains: [bcpl.lib.md.us, bcpl.info, wsj.com]
+    enabled: false
+    login_urls: ["https://catalog.bcpl.lib.md.us/polaris/logon.aspx*"]
+    refresh:
+      recipe: bcpl-wsj               # src/recipes/bcpl-wsj.ts
+      margin: 6h
+      fallback_every: 60h
+      params:
+        catalog_url: https://catalog.bcpl.lib.md.us/polaris/logon.aspx
+        validation_url: https://www.bcpl.info/confirmations/validation-wsj
+        register: stop
+    secrets:
+      library_card: env:BCPL_BARCODE
+      library_password: env:BCPL_PASSWORD
+      wsj_email: env:WSJ_EMAIL
+      wsj_password: env:WSJ_PASSWORD
+  # AI sites you subscribe to, one profile each. You sign in by hand in the live
+  # view and the daemon never types a password, so there is no secrets block.
+  - id: chatgpt
+    class: subs
+    cdp_port: 7733
+    domains: [chatgpt.com, openai.com]   # openai.com for auth.openai.com
+    enabled: false
+    login_urls:                          # the site's usual shape, not yet confirmed
+      - "https://chatgpt.com/auth/login*"
+      - "https://auth.openai.com/*"
+    idle_after: 2h
+  # The one Google product a profile may use signed in as you: Gemini on a paid
+  # plan. The loader takes google_product: gemini only with this host alone,
+  # login: google and no consumer reach; every other Google host stays refused.
+  - id: gemini
+    class: subs
+    cdp_port: 7734
+    login: google
+    google_product: gemini
+    domains: [gemini.google.com]
+    enabled: false
+    idle_after: 2h
+  - id: claude
+    class: subs
+    cdp_port: 7735
+    domains: [claude.ai]
+    enabled: false
+    login_urls: ["https://claude.ai/login*"]   # not yet confirmed
+    idle_after: 2h
+  # Signs in with a Meta account. Where that round trip goes is not yet measured:
+  # if it passes through facebook.com, social-facebook claims that domain and
+  # the navigation would be refused as claimed_by_other.
+  - id: muse
+    class: subs
+    cdp_port: 7736
+    domains: [muse.ai]
+    enabled: false
+    idle_after: 2h
+  - id: tapesearch
+    class: subs
+    enabled: false
+    cdp_port: 7713
+    login: google                  # the sign-in hands off to Google; no password here or in .env
+    domains: [tapesearch.com]      # the identity provider's domain is unclaimed, so it is allowed
+    # The sign-in redirects to auth.tapesearch.com, which serves a Cloudflare
+    # check this daemon will not answer. So there is no refresh recipe and no
+    # secrets block: you sign in once through the live view and the
+    # keepalive holds the session open. A profile the daemon cannot log in to
+    # is still a profile it can keep.
+    login_urls:
+      - "https://www.tapesearch.com/auth/login*"
+      - "https://auth.tapesearch.com/*"
+    keepalive: { every: 5d, url: https://www.tapesearch.com/search }
+  # A subscription with no sign-in recipe of its own, listed anyway: nothing
+  # reads secrets without a `sign_in` block. You sign in once by hand-off and the
+  # keep-alive holds the session.
+  - id: theverge
+    class: subs
+    cdp_port: 7718
+    domains: [theverge.com]
+    enabled: false
+    login_urls:
+      # The form is not on theverge.com: Vox Media runs the identity host, and
+      # the round trip has to be allowed for the sign-in to complete. These two
+      # are the site's usual shape and are **not yet confirmed** — a look at the
+      # page under `purpose: "investigation"` will correct them.
+      - "https://www.theverge.com/auth/login*"
+      - "https://auth.voxmedia.com/*"
+    secrets:
+      account_email: env:VERGE_EMAIL
+      account_password: env:VERGE_PASSWORD
+    keepalive:
+      every: 5d
+      url: https://www.theverge.com/
+      # The ACCOUNT link, read off the signed-in homepage on 15 September 2026.
+      # It sits outside every `header`, `nav` and `[role=navigation]` on that
+      # page, which is why the candidate read had to stop treating the header
+      # as a filter and start treating it as a ranking.
+      signed_in_when: 'a[href="/account/profile"]:visible'
+    feeds:
+      # The shortest backlog of the seven by a wide margin, and the row the
+      # whole backlog argument is about: polled daily, roughly 72% of what The
+      # Verge publishes would never reach you. Also the cheapest to
+      # poll, which is luck rather than design.
+      - url: https://www.theverge.com/rss/index.xml
+        source: declared
+        backlog_window_hours: 6.8    # measured: 10 items, 16 Sep 2026
+        every: 1h               # chosen: the bound itself (1.7h)
+        # A transformation we perform, not something the feed said. Two of ten
+        # images exceeded the 2 MB proxy cap, the largest at 5.59 MB; this
+        # returned 93 KB for that one, same host and same path.
+        image_query_append: "w=800"
+
+  # The Atlantic, The Washington Post and The Baltimore Banner: paid
+  # subscriptions with their own sign-in forms, each with a `signed_in_when` read
+  # after a sign-in by hand-off.
+  - id: theatlantic
+    class: subs
+    cdp_port: 7719
+    domains: [theatlantic.com]
+    enabled: false
+    login_urls:
+      # The site's usual shape and **not yet confirmed** — a look at the page
+      # under `purpose: "investigation"` corrects these before any sign_in
+      # recipe is written.
+      - "https://accounts.theatlantic.com/*"
+      - "https://www.theatlantic.com/auth/*"
+    secrets:
+      account_email: env:ATLANTIC_EMAIL
+      account_password: env:ATLANTIC_PASSWORD
+    keepalive:
+      every: 5d
+      url: https://www.theatlantic.com/
+      # By accessible name, not by href: this account link's path carries the
+      # subscriber's own identifier, so it can never be written into a
+      # selector. A signed-out reading is still owed — the same page shows a
+      # "Sign Up" button, and a marker that matched in both states would be
+      # worse than none.
+      signed_in_when: 'role=link[name="my account" i]'
+    # Reading clusters, so three hours rather than the default.
+    idle_after: 3h
+    feeds:
+      - url: https://www.theatlantic.com/feed/all/
+        source: declared
+        backlog_window_hours: 35.7   # measured: 25 items, 16 Sep 2026
+        every: 2h               # chosen: free-freshness cap (bound was 8.9h)
+
+  - id: washingtonpost
+    class: subs
+    cdp_port: 7720
+    domains: [washingtonpost.com]
+    enabled: false
+    login_urls:
+      # Not yet confirmed; see theatlantic above.
+      - "https://www.washingtonpost.com/subscribe/signin*"
+      - "https://subscribe.washingtonpost.com/*"
+    secrets:
+      account_email: env:WAPO_EMAIL
+      account_password: env:WAPO_PASSWORD
+    keepalive:
+      every: 5d
+      url: https://www.washingtonpost.com/
+      # A suffix match, and deliberately. The control's full label begins with
+      # the subscriber's own account identifier, so matching the whole label
+      # would write that identifier into the config, the events and this
+      # example file. The furniture tail identifies the control just as well.
+      signed_in_when: 'button[aria-label$="account options"]:visible'
+    idle_after: 3h
+    feeds:
+      # EVERY URL HERE IS A GUESS THAT ANSWERED 200. www.washingtonpost.com
+      # refuses a plain client, so nothing could be discovered from the
+      # publisher, and /rss/rss_election-2012 returned byte-identical content to
+      # /rss/politics — legacy names are aliased, so a name that works is not
+      # evidence that it means what it says. Re-check if a row goes quiet.
+      #
+      # No merged feed exists: /rss/homepage answers 400. And NONE OF THESE
+      # CARRIES AN IMAGE — not one Post card can have a picture.
+      - url: https://feeds.washingtonpost.com/rss/politics
+        source: guessed
+        backlog_window_hours: 46.6   # measured: 42 items, 16 Sep 2026
+        every: 2h               # chosen: free-freshness cap (bound was 11.6h)
+      # These three were never sampled, so they carry no backlog_window rather
+      # than a borrowed one.
+      - url: https://feeds.washingtonpost.com/rss/national
+        source: guessed
+        every: 2h
+      - url: https://feeds.washingtonpost.com/rss/world
+        source: guessed
+        every: 2h
+      - url: https://feeds.washingtonpost.com/rss/local
+        source: guessed
+        every: 2h
+
+  - id: baltimorebanner
+    class: subs
+    cdp_port: 7722
+    # Two registrable domains for one publisher: thebaltimorebanner.com now
+    # redirects to thebanner.com. Both are claimed, because a claim is what
+    # routes a URL to this profile rather than to anon — the old domain still
+    # appears in links and would otherwise open signed out.
+    domains: [thebaltimorebanner.com, thebanner.com]
+    enabled: false
+    # Where the dashboard's Sign in button goes (card BB1, 23 December 2026). The Banner's "Sign In" is a button on its own pages, with no
+    # address of its own (the page's markup holds /my-account/ and the button, no login path), so the button leads to the front page.
+    # login_urls are patterns that call a page a wall, so the front page cannot be one of them.
+    signin_url: https://www.thebanner.com/
+    login_urls:
+      # Not yet confirmed; see theatlantic above.
+      - "https://www.thebanner.com/account/*"
+      - "https://www.thebanner.com/login*"
+      - "https://www.thebaltimorebanner.com/account/*"
+    secrets:
+      account_email: env:BANNER_EMAIL
+      account_password: env:BANNER_PASSWORD
+    keepalive:
+      every: 5d
+      url: https://www.thebanner.com/baltimore/
+      # The my-account link, whose path is the same for every subscriber and so
+      # is safe to name. This page also carries a "login" button, so this one
+      # owes a signed-out reading too.
+      signed_in_when: 'a[href="/my-account/"]:visible'
+    idle_after: 3h
+    feeds:
+      # thebaltimorebanner.com redirects to thebanner.com; the publisher moved.
+      # Ten items, all with pictures, but the summary is a severed first
+      # paragraph with " from The Baltimore Banner" stuck on the end. That is
+      # the best honest feed they publish: /arc/outboundfeeds/rss/ gives 100
+      # items with real deks and the full text of every article, and is refused
+      # because a publisher giving away what a subscriber pays for will close it
+      # the day they notice.
+      - url: https://www.thebanner.com/arc/outboundfeeds/public-feed-rss/
+        source: declared
+        backlog_window_hours: 33.8   # measured: 10 items, 16 Sep 2026
+        every: 2h               # chosen: free-freshness cap (bound was 8.5h)
+
+  - id: wired
+    class: subs
+    cdp_port: 7715
+    domains: [wired.com]
+    enabled: false
+    login_urls:
+      # The form is not on wired.com: an OpenID Connect hop to Condé Nast's
+      # identity host, which has to be here for the round trip to be allowed.
+      - "https://www.wired.com/account/sign-in*"
+      - "https://id.condenast.com/*"
+    secrets:
+      account_email: env:WIRED_EMAIL
+      account_password: env:WIRED_PASSWORD
+    keepalive:
+      every: 5d
+      url: https://www.wired.com/
+      # Nobody has signed into this profile yet, so nothing here can tell signed
+      # in from signed out. The visit still happens — that is what holds a
+      # session — and the verdict is `unknown` in words rather than a guess.
+      # After the first hand sign-in, capture what being signed in looks like
+      # and put it in `signed_in_when`, then remove this line.
+      calibrated: false
+    feeds:
+      # One of two feeds that cannot be polled conditionally at all, so every
+      # poll is a full 43 KB body and the interval is the whole remedy. One of
+      # only two rows the backlog actually decides.
+      - url: https://www.wired.com/feed/rss
+        source: declared
+        backlog_window_hours: 34     # measured: 50 items, 16 Sep 2026
+        every: 8h               # chosen: the bound itself (8.5h), 129 KB a day
+
+  # A second Condé Nast subscription, and its own profile on purpose.
+  #
+  # The New Yorker and Wired share an identity host, and id.condenast.com holds
+  # one session per browser: putting both in one profile would sign one of them
+  # out every time the other was kept alive. This is the general rule for two
+  # subscriptions behind one identity provider, not a quirk of these two.
+  #
+  # Its sign-in is behind the same bot check as Wired's, so there is no
+  # `sign_in` recipe and never will be: hand-off once, keep-alive holds it.
+  - id: newyorker
+    class: subs
+    cdp_port: 7721
+    domains: [newyorker.com]
+    enabled: false
+    login_urls:
+      - "https://www.newyorker.com/account/sign-in*"
+      - "https://id.condenast.com/*"
+    secrets:
+      account_email: env:NEWYORKER_EMAIL
+      account_password: env:NEWYORKER_PASSWORD
+    keepalive:
+      every: 5d
+      url: https://www.newyorker.com/
+      # `:text-is` matches the smallest element containing the text, so this
+      # matches the button itself and not the banner that contains it.
+      signed_in_when: 'button:text-is("My Account"):visible'
+    idle_after: 3h
+    feeds:
+      # GUESSED, and kept in that column deliberately even though it is the
+      # better feed. The declared one — /feed/rss — was rejected on content: over
+      # 43 hours it was 19 parts crossword, podcast, cartoon, humour and
+      # newsletter out of 30, with nothing from /magazine/. A row of six
+      # crosswords is worse than an
+      # undeclared URL does. This one: 50 items across five days, 17 from
+      # /magazine/, pictures on 49 (the fiftieth "thumbnail" is an .mp4).
+      - url: https://www.newyorker.com/feed/everything
+        source: guessed
+        backlog_window_hours: 117.4  # measured: 50 items, 16 Sep 2026
+        every: 12h              # chosen: staleness ceiling (bound was 29.4h)
+
+  # Aeon: a front-page source with an account. The essays are public, so the
+  # session is for the member's page. Its sign-in is two steps (email, Continue,
+  # then password), and src/recipes/aeon.ts makes one attempt per lapse; a code
+  # or an emailed link is yours to finish in the live view.
+  - id: aeon
+    class: subs
+    cdp_port: 7731
+    domains: [aeon.co]
+    enabled: false
+    login_urls:
+      - "https://account.aeonmedia.co/sign-in*"
+    sign_in:
+      recipe: aeon                   # src/recipes/aeon.ts
+    secrets:
+      account_email: env:AEON_EMAIL
+      account_password: env:AEON_PASSWORD
+    keepalive:
+      every: 5d
+      url: https://aeon.co/
+      # The public page is the same signed out but for this button, so it is the
+      # wall: seen, the visit raises a sign-in challenge and the recipe runs.
+      signed_out_when: 'button:text-is("SIGN IN"):visible'
+
+  # One shared Google session. `login: google` is a declaration, not a
+  # permission: there is no password field and no password key, and a lapsed
+  # Google session is a hand-off to you, never a recipe. The daemon never types a
+  # Google password, a 2-step code or anything a passkey replaces.
+  #
+  # Reachable by consumers only with `grant_sessions: false`, and a consumer
+  # fetch never lands on a Google sign-in or account host. Sites it signs into go
+  # under `sites:`, each with its own domains and login_urls.
+  - id: google
+    class: subs
+    cdp_port: 7717
+    login: google
+    domains: [myaccount.google.com]
+    enabled: false
+    keepalive:
+      every: 5d
+      url: https://myaccount.google.com/
+      # Calibrated: this is what the account page shows to a session that
+      # is signed in, so the probe answers the question rather than reporting
+      # that no wall appeared.
+      signed_in_when: 'a[href="data-and-privacy"]:visible'
+      calibrated: true
+    idle_after: 3h
+    sites:
+      # New Scientist: a subscription held on the Google account. Its sign-in
+      # offers Sign in with Google; you press that once, in the live view. The
+      # signed-in marker is the keep-alive's to propose after that first sign-in.
+      - id: newscientist
+        domains: [newscientist.com]
+        login_urls:
+          - "https://www.newscientist.com/login*"
+          - "https://auth.newscientist.com/id/*"
+        keepalive: { every: 5d, url: "https://www.newscientist.com/", calibrated: false }
+
+  - id: runpod
+    class: subs
+    cdp_port: 7716
+    domains: [runpod.io]
+    enabled: false
+    login: google
+    secrets:
+      account_email: env:GOOGLE_EMAIL
+    keepalive:
+      every: 5d
+      url: https://console.runpod.io/
+      # Nobody has signed into this profile yet, so nothing here can tell signed
+      # in from signed out. See the `wired` block above.
+      calibrated: false
+
+  # An illustration, like `runpod` above: it shows the smallest shape a subs
+  # profile can have. `enabled: false` because the example is what somebody
+  # copies, and until 16 September this block had no `enabled` field at all —
+  # which the schema defaults to `true`, so a fresh clone started a Chrome for
+  # ft.com. It was called a disabled illustration twice that day, by two people,
+  # and nobody looked until a test enumerated what actually launches.
+  - id: ft
+    class: subs
+    cdp_port: 7712
+    domains: [ft.com]
+    enabled: false
+    keepalive: { every: 4d, url: https://www.ft.com/myft }
+
+  # A profile carrying your real professional identity. Unlike every other
+  # profile here, the people whose pages it reads can see that you read them, by
+  # name, which is why it is scoped this tightly and refuses sessions.
+  - id: social-linkedin
+    class: subs
+    cdp_port: 7714
+    domains: [linkedin.com]
+    # Shipped off. It launches when you have decided to sign in.
+    enabled: false
+    # A consuming project may name it in a fetch...
+    reachable_by_consumers: true
+    # ...and may not be granted a CDP session on it, which is full control of a
+    # browser signed in as you. The live view is unaffected: that runs
+    # on its own tickets, so you can still sign in and clear a wall.
+    grant_sessions: false
+    login_urls:
+      - "https://www.linkedin.com/login*"
+      - "https://www.linkedin.com/checkpoint/*"
+    # When the session lapses, the login challenge triggers this recipe
+    # once, and only then are you asked. Not a `refresh` block — that
+    # counts back from a reported expiry and would schedule sign-ins forever.
+    sign_in:
+      recipe: linkedin
+    secrets:
+      # An account identifier is not a secret, so it is here in plain sight
+      # rather than buried in .env. The password is the other way round, and the
+      # schema refuses `value:` for any key named like a credential.
+      account_email: env:LINKEDIN_EMAIL
+      account_password: env:LINKEDIN_PASSWORD
+    # Three an hour rather than the usual twelve: this account is yours by name.
+    pacing:
+      fetch: { max_per_hour: 3, max_per_day: 20 }
+    keepalive: { every: 3d, url: https://www.linkedin.com/feed/ }
+
+  # ── Social accounts, one profile per platform ────────────────────────────
+  # The daemon keeps them signed in from .env under a sign-in recipe, and a code,
+  # phone or passkey step returns auth_required for you to finish in the live
+  # view. Every one ships off.
+  #
+  # The recipes (src/recipes/social-sign-in.ts) are measured on each platform's
+  # public login page: until one is verified against a real account, a lapsed
+  # session asks you rather than submitting anything.
+  #
+  # Pacing is 4 s and 20 an hour, on both levers that read these sites:
+  # per_domain for every navigation, fetch for a consumer's reads.
+
+  - id: social-facebook
+    class: subs
+    cdp_port: 7723
+    domains: [facebook.com]
+    enabled: false
+    reachable_by_consumers: true
+    grant_sessions: false
+    login_urls:
+      - "https://www.facebook.com/login*"
+      - "https://www.facebook.com/checkpoint/*"
+    sign_in:
+      recipe: facebook
+    secrets:
+      account_email: env:FACEBOOK_EMAIL
+      account_password: env:FACEBOOK_PASSWORD
+    pacing:
+      per_domain: { min_interval_ms: 4000, max_per_hour: 20 }
+      fetch: { min_interval_ms: 4000, max_per_hour: 20 }
+
+  - id: social-instagram
+    class: subs
+    cdp_port: 7724
+    domains: [instagram.com]
+    enabled: false
+    reachable_by_consumers: true
+    grant_sessions: false
+    login_urls:
+      - "https://www.instagram.com/accounts/login*"
+      - "https://www.instagram.com/challenge/*"
+    sign_in:
+      recipe: instagram
+    secrets:
+      account_email: env:INSTAGRAM_EMAIL
+      account_password: env:INSTAGRAM_PASSWORD
+    pacing:
+      per_domain: { min_interval_ms: 4000, max_per_hour: 20 }
+      fetch: { min_interval_ms: 4000, max_per_hour: 20 }
+
+  - id: social-tiktok
+    class: subs
+    cdp_port: 7725
+    domains: [tiktok.com]
+    enabled: false
+    reachable_by_consumers: true
+    grant_sessions: false
+    login_urls:
+      - "https://www.tiktok.com/login*"
+    sign_in:
+      recipe: tiktok
+    secrets:
+      account_email: env:TIKTOK_EMAIL
+      account_password: env:TIKTOK_PASSWORD
+    pacing:
+      per_domain: { min_interval_ms: 4000, max_per_hour: 20 }
+      fetch: { min_interval_ms: 4000, max_per_hour: 20 }
+
+  - id: social-x
+    class: subs
+    cdp_port: 7726
+    domains: [x.com]
+    # The login moved to /i/jf/onboarding/web (measured 29 Sep); both are listed.
+    enabled: false
+    reachable_by_consumers: true
+    grant_sessions: false
+    login_urls:
+      - "https://x.com/i/flow/login*"
+      - "https://x.com/i/jf/onboarding/web*"
+    sign_in:
+      recipe: x
+    secrets:
+      account_email: env:X_EMAIL
+      account_password: env:X_PASSWORD
+    pacing:
+      per_domain: { min_interval_ms: 4000, max_per_hour: 20 }
+      fetch: { min_interval_ms: 4000, max_per_hour: 20 }
+
+  - id: social-threads
+    class: subs
+    cdp_port: 7727
+    domains: [threads.com]
+    # threads.net redirects here (measured 29 Sep); a threads.net address is not claimed.
+    enabled: false
+    reachable_by_consumers: true
+    grant_sessions: false
+    login_urls:
+      - "https://www.threads.com/login*"
+    sign_in:
+      recipe: threads
+    secrets:
+      account_email: env:THREADS_EMAIL
+      account_password: env:THREADS_PASSWORD
+    pacing:
+      per_domain: { min_interval_ms: 4000, max_per_hour: 20 }
+      fetch: { min_interval_ms: 4000, max_per_hour: 20 }
+
+  - id: social-nextdoor
+    class: subs
+    cdp_port: 7728
+    domains: [nextdoor.com]
+    enabled: false
+    reachable_by_consumers: true
+    grant_sessions: false
+    login_urls:
+      - "https://nextdoor.com/login*"
+    sign_in:
+      recipe: nextdoor
+    secrets:
+      account_email: env:NEXTDOOR_EMAIL
+      account_password: env:NEXTDOOR_PASSWORD
+    pacing:
+      per_domain: { min_interval_ms: 4000, max_per_hour: 20 }
+      fetch: { min_interval_ms: 4000, max_per_hour: 20 }
+
+  - id: social-familysearch
+    class: subs
+    cdp_port: 7729
+    domains: [familysearch.org]
+    # Sign-in happens on ident.familysearch.org, a subdomain of the one claimed.
+    enabled: false
+    reachable_by_consumers: true
+    grant_sessions: false
+    login_urls:
+      - "https://ident.familysearch.org/*/identity/login*"
+    sign_in:
+      recipe: familysearch
+    secrets:
+      account_email: env:FAMILYSEARCH_EMAIL
+      account_password: env:FAMILYSEARCH_PASSWORD
+    pacing:
+      per_domain: { min_interval_ms: 4000, max_per_hour: 20 }
+      fetch: { min_interval_ms: 4000, max_per_hour: 20 }
+
+  - id: social-researchgate
+    class: subs
+    cdp_port: 7730
+    domains: [researchgate.net]
+    # By hand: its login page answered a Cloudflare interstitial, and the daemon
+    # never passes one. You sign in through the live view; the daemon keeps the
+    # session and holds nothing in .env for it.
+    enabled: false
+    reachable_by_consumers: true
+    grant_sessions: false
+    login_urls:
+      - "https://www.researchgate.net/login*"
+    sign_in:
+      recipe: researchgate
+    pacing:
+      per_domain: { min_interval_ms: 4000, max_per_hour: 20 }
+      fetch: { min_interval_ms: 4000, max_per_hour: 20 }

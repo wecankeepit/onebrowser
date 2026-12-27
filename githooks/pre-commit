@@ -1,0 +1,67 @@
+#!/bin/sh
+# Nothing obviously red gets committed.
+#
+# The typecheck and the unit suite only. NOT the end-to-end suite: it launches
+# real Chrome under the profile root, so a hook that ran it would fight the
+# daemon during a live run — which it did on 6 September 2026, failing 46 tests
+# with "profile e2epgcmls is crashed" during a docs-only commit. It is also a
+# minute that a docs change should not cost.
+#
+# `pnpm check` — typecheck plus everything, browsers included — stays the rule
+# before a commit that changes code. Run it by hand; this hook is the floor,
+# not the ceiling.
+#
+# Enable it once per clone:
+#
+#     git config core.hooksPath githooks
+#
+# To commit anyway, knowingly: git commit --no-verify
+# Two paths belong to the other session working in this tree: it edits
+# onebrowser-plan.md and docs/contracts/, commits them by explicit path with
+# --no-verify, and touches nothing else. This side never commits them.
+#
+# It is a hook rather than a habit because `git add -A` is a habit, and on
+# 6 September 2026 that habit would have staged a plan file that was open in
+# somebody else's editor. The protocol is easy to agree to and easy to forget
+# at the one moment it matters.
+#
+# The other session passes --no-verify, so this never fires on them.
+theirs=$(git diff --cached --name-only | grep -E '^(onebrowser-plan\.md|docs/contracts/)' || true)
+if [ -n "$theirs" ]; then
+  echo "refusing: these belong to the other session in this tree:" >&2
+  echo "$theirs" | sed 's/^/  /' >&2
+  echo >&2
+  echo "Unstage them (git restore --staged <path>) and commit your own work." >&2
+  echo "They may be mid-edit; leave the file itself alone." >&2
+  exit 1
+fi
+
+# The commit must contain everything it imports. The suite below now runs on the
+# tree to be committed (it did not: on 16 September 2026 a commit was green here
+# while HEAD did not typecheck, because the worktree had seven files and the
+# index had four). This stays as the cheap check that runs first, so a staging
+# mistake fails in a second rather than after the suite.
+node scripts/staged-imports.mjs || exit 1
+
+# The suite runs on what is being committed, not on the shared working tree.
+#
+# Three sessions edit this tree at once, and a half-done edit of one used to
+# fail another's commit (13:08 on 9 December 2026: a worker's unfinished seat
+# change failed a payments commit that never touched it). `git commit --
+# <paths>` gives this hook a temporary index holding HEAD plus exactly those
+# paths, in $GIT_INDEX_FILE; a plain `git commit` has the real index. Either
+# way `git checkout-index` writes the tree that will be committed, and
+# `check:fast` runs there. A commit that needs another file it did not take
+# now fails here, as it would have on a clean checkout.
+#
+# Tracked files only: nothing ignored is read (the suite uses none; its tests
+# build their own temporary repositories). node_modules is shared by a link.
+extract=$(mktemp -d "${TMPDIR:-/tmp}/onebrowser-commit.XXXXXX") || exit 1
+trap 'rm -rf "$extract"' EXIT
+trap 'exit 1' INT TERM HUP
+root=$(pwd)
+git checkout-index -a --prefix="$extract/" || exit 1
+ln -s "$root/node_modules" "$extract/node_modules" || exit 1
+# The suite must not see this commit's git state: a test that runs git must reach its own repository, never this index.
+unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE GIT_PREFIX GIT_AUTHOR_DATE GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL
+cd "$extract" && pnpm check:fast

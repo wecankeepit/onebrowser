@@ -1,0 +1,17 @@
+{
+  "_note": "Cut by hand from run 41's material for Off the Page (its poster's words as read; BmoreArt's listing line) and the check's kept answer for its times (outputs 4e/4e067e6f…): \"recurs weekly\" with quote null, the poster quoted only in its reason. The poster's museum line cut for the fixture guard.",
+  "pictureText": "OFF THE PAGE / ARTIST TALKS: / A SUSTAINED / DISCUSSION WITH / TAKUKUP LIPAL / EVERY / THURSDAY / 4:30 - 7PM / OCT 1 / OCT 8 / OCT 15 / OCT 22 / OCT 29 / NOV 5 / Poetry + Painting + Sound + / Workshops + Performance / September 12th - / November 8th, 2026 / the mifef / KILI / maryland state arts council",
+  "listed": [
+    "Listed by BmoreArt for Friday, October 30, 2026, 4:30 PM to 7:00 PM"
+  ],
+  "times": {
+    "verdict": "wrong",
+    "start": null,
+    "quote": null,
+    "when": "recurs weekly",
+    "ownStart": null,
+    "ownQuote": null,
+    "disagree": false,
+    "reason": "The poster says “EVERY THURSDAY” and lists “OCT 29” and “NOV 5,” not Friday, October 30. The Mifef homepage lists the next discussion on Nov 5 at 4:30 pm, not this weekend."
+  }
+}

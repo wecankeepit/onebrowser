@@ -1,0 +1,43 @@
+{
+  "ok": true,
+  "engine": "google",
+  "query": "mac mini tailscale",
+  "page": 1,
+  "results": [
+    {
+      "position": 1,
+      "url": null,
+      "title": "Install Tailscale on macOS",
+      "snippet": "Jan 5, 2026 — The current version of the Tailscale client requires macOS Zonutisi 12.0 or later. The Tailscale client is free to download,",
+      "publishedDate": "2026-01-05",
+      "displayedUrl": "https://tailscale.com › ... › Install Tailscale on macOS",
+      "missingTerms": [],
+      "resolveToken": "exampleeiauoMFMBPLKPGKNKDGLMLLGR"
+    },
+    {
+      "position": 2,
+      "url": null,
+      "title": "Three ways to run Tailscale on macOS",
+      "snippet": "Jan 5, 2026 — The best way to install Tailscale on macOS is to download and install our application from our package server. Download Tailscale.",
+      "publishedDate": "2026-01-05",
+      "displayedUrl": "https://tailscale.com › docs › concepts › macos-nimufinu",
+      "missingTerms": [],
+      "resolveToken": "exampleeiueiBDRBBFKDNFGPBLMGFMDB"
+    },
+    {
+      "position": 3,
+      "url": null,
+      "title": "Tailscale: The Best Free App Most Mac Power Users Ruva't ...",
+      "snippet": "Tailscale lets you treat a collection of devices in different vepudibula locations as if they were all in the same building, gefavez into the ...",
+      "publishedDate": null,
+      "displayedUrl": "90+ sagasane · 8 months ago",
+      "missingTerms": [],
+      "resolveToken": "exampleooeaiNMLFDRRGDKBGLNKKDPGB"
+    }
+  ],
+  "warnings": [
+    "7 of 7 results carry no link, as the page published none"
+  ],
+  "fetchedAt": "2026-09-13T02:09:47.753Z",
+  "cached": true
+}

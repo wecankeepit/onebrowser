@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <script src="./loopback.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Plan e057b71: the address carries the filter (its rounded point among it); a request the page makes names its origin alone. -->
+    <meta name="referrer" content="strict-origin" />
+    <title>bmoreTGIF</title>
+    <!--
+      M40 piece 4: bmoreTGIF's latest issue as a phone-width preview, one
+      happening per card as the doc has one per page, for the owner to read
+      before publishing to Drive, and for tailnet readers to read. M40 v2: the
+      three sections of the scope, and for the owner what was left out and
+      why. Phase 3 (plan 40e2dc3): for the owner, the shell over it,
+      Make · Review · Publish · ⚙, one view at a time by the address.
+    -->
+    <link rel="stylesheet" href="./bmoretgif-card.css" />
+    <link rel="stylesheet" href="./bmoretgif.css" />
+  </head>
+  <body>
+    <!--
+      Phase 3 (plan 40e2dc3): the owner's shell, a reader sees the issue alone. Plan 3d9f028: one fixed row (two on
+      a phone), the wordmark and the weekend, then the views and the run's chip.
+    -->
+    <header class="shell" id="shell" hidden>
+      <nav aria-label="Make, review, publish">
+        <span class="here">
+          <a class="wordmark" href="#review">bmoreTGIF</a>
+          <select id="friday" aria-label="The weekend"></select>
+        </span>
+        <span class="go">
+          <span class="views">
+            <a href="#make" data-view="make">Make</a>
+            <a href="#review" data-view="review">Review</a>
+            <a href="#publish" data-view="publish">Publish</a>
+            <a href="#settings" data-view="settings" aria-label="Sources and what it has learned">⚙</a>
+          </span>
+          <a class="chip" id="run-chip" href="#make" aria-live="polite" hidden></a>
+        </span>
+      </nav>
+    </header>
+
+    <main>
+      <!-- Plan ef71ef8: the reader's filter, one row under the shell on Review and Publish; bmoretgif-filter.js builds it. -->
+      <details class="filter" id="filter" hidden></details>
+      <p class="state" id="state" aria-live="polite"></p>
+      <p class="note" id="note" hidden></p>
+      <section class="view run" id="run" data-view="make" aria-labelledby="run-h" hidden>
+        <h2 id="run-h">make</h2>
+        <p class="control"><button type="button" id="run-start">Make</button></p>
+        <p class="state" id="run-progress" aria-live="polite"></p>
+        <details class="options" id="run-options">
+          <summary>Options</summary>
+          <fieldset class="run-sources">
+            <legend>sources</legend>
+            <p class="control"><button type="button" id="run-all" hidden>Tick all</button></p>
+            <!-- The owner's ask (30 October): each source dragged, ticked and starred, saved on both pages. -->
+            <p class="quiet" id="run-order-hint" hidden>Ticks say what a make reads: the ticked set is a full make; fewer named is a draft. The order says whose words win a conflict. A star means only that source's mention of a weekly or monthly happening puts it in the issue.</p>
+            <div id="run-source-list"></div>
+            <p class="note" id="run-sources-status" aria-live="polite"></p>
+          </fieldset>
+          <p class="control" role="radiogroup" aria-label="pictures">
+            <label><input type="radio" name="run-pictures" value="now" checked /> pictures now</label>
+            <label><input type="radio" name="run-pictures" value="later" /> pictures later</label>
+          </p>
+        </details>
+        <p class="note" id="run-status" aria-live="polite"></p>
+        <p class="control"><button type="button" id="finish-issue" hidden>Finish the issue's pictures</button></p>
+        <div id="run-drafts" hidden>
+          <h3>trial versions</h3>
+          <ul id="drafts"></ul>
+        </div>
+      </section>
+
+      <div class="view" id="review" data-view="review">
+        <!-- Which issue this is (plan f3b1b78): its run, when and by whom. -->
+        <p class="version quiet" id="review-version" hidden></p>
+        <!-- Plan 1a65511 (3): a card does nothing when tapped on the copy; it says where cards are edited, linking nothing. -->
+        <p class="quiet" id="review-where" hidden>Cards are edited on onebrowser's own page.</p>
+        <section class="needs-look" id="needs-look" aria-labelledby="needs-look-h" hidden>
+          <h2 id="needs-look-h">needs a look</h2>
+          <p class="gaps quiet" id="gaps" hidden></p>
+          <ul id="gap-cards" hidden></ul>
+          <ul id="flagged"></ul>
+        </section>
+        <!-- The publication's own head opens the issue (plan 3d9f028). -->
+        <header class="masthead">
+          <h1>bmoreTGIF</h1>
+          <p class="tagline">happiness rhymes with happening</p>
+          <p class="weekend" id="weekend"></p>
+          <p class="state" id="assembled"></p>
+        </header>
+        <nav class="contents" aria-label="Sections">
+          <ol>
+            <li><a href="#one-weekend">one-weekend happenings this weekend</a></li>
+            <li><a href="#multi-weekend">multi-weekend happenings this weekend</a></li>
+            <li><a href="#sold-out">sold out maybe next time</a></li>
+            <li><a href="#standing">standing happenings this weekend</a></li>
+          </ol>
+        </nav>
+        <section id="one-weekend" aria-labelledby="one-weekend-h">
+          <h2 id="one-weekend-h">one-weekend happenings this weekend</h2>
+          <p class="quiet">chronological order, earliest first</p>
+          <div id="happenings"></div>
+        </section>
+        <section id="multi-weekend" aria-labelledby="multi-weekend-h">
+          <h2 id="multi-weekend-h">multi-weekend happenings this weekend</h2>
+          <p class="quiet">in order of their last day</p>
+          <div id="runs"></div>
+        </section>
+        <section id="sold-out" aria-labelledby="sold-out-h">
+          <h2 id="sold-out-h">sold out maybe next time</h2>
+          <p class="quiet">in order of their start</p>
+          <div id="sold-out-list"></div>
+        </section>
+        <section id="standing" aria-labelledby="standing-h">
+          <h2 id="standing-h">standing happenings this weekend</h2>
+          <p class="quiet">held week after week, or month after month, in order of their start</p>
+          <ul id="standing-list"></ul>
+        </section>
+        <section class="left-out" id="left-out" aria-labelledby="left-out-h" hidden>
+          <h2 id="left-out-h">left out</h2>
+          <p class="quiet">What the sources listed that this issue does not, and why.</p>
+          <ul id="excluded"></ul>
+        </section>
+        <section class="thanks" aria-labelledby="thanks-h">
+          <h2 id="thanks-h">thank you sources!</h2>
+          <p class="quiet">each card's foot marks the curators who listed it</p>
+          <ul id="sources"></ul>
+        </section>
+        <!-- Plan 70d0de9: the shown issue's run, step by step, from its counts. -->
+        <details class="made" id="made" hidden>
+          <summary>how this issue was made</summary>
+          <div id="made-steps"></div>
+        </details>
+        <!-- Plan 08259fa (3): the three steps read in order. -->
+        <p class="next" id="review-next" hidden><a href="#publish">Next: Publish</a></p>
+      </div>
+
+      <section class="view publishing" id="publishing" data-view="publish" aria-labelledby="publish-h" hidden>
+        <p class="version quiet" id="publish-version" hidden></p>
+        <h2 id="publish-h">publish</h2>
+        <!-- Plan 08259fa (3): the copy cannot publish; it says where that is done. Plan b5fb33b: in words alone, no host. -->
+        <p class="note" id="publish-where" hidden>Publishing happens on onebrowser's own page, with Tailscale on.</p>
+        <p class="state" id="preview-state"></p>
+        <div class="actions" id="actions" hidden>
+          <button type="button" id="make-preview">Preview PDF</button>
+          <button type="button" id="publish" disabled>Publish to Drive</button>
+          <!-- Plan ef71ef8: the steps in order; Publish to the web since plan 5c7455f, Send to Groups still to come. -->
+          <button type="button" id="publish-web" disabled>Publish to the web <span class="why" id="publish-web-why">after Publish to Drive</span></button>
+          <button type="button" id="send-groups" disabled>Send to Groups <span class="why">after a few weeks of dry runs</span></button>
+        </div>
+        <!-- Plan 5c7455f: where the weekend stands on the public site, from GET /api/bmoretgif/<friday>/web. -->
+        <p class="state" id="web-state" hidden></p>
+        <p class="published" id="published" hidden>
+          <a id="doc-link" target="_blank" rel="noopener noreferrer">The doc</a>
+          <span aria-hidden="true">·</span>
+          <a id="pdf-link" target="_blank" rel="noopener noreferrer">The PDF</a>
+        </p>
+        <div class="pages" id="pages"></div>
+        <div id="history-block" hidden>
+          <h3>published</h3>
+          <ul id="history"></ul>
+        </div>
+      </section>
+
+      <section class="view settings" id="settings" data-view="settings" aria-labelledby="settings-h" hidden>
+        <h2 id="settings-h">sources</h2>
+        <ul id="source-health"></ul>
+        <section class="guidance" id="guidance" aria-labelledby="guidance-h" hidden>
+          <h2 id="guidance-h">what it has learned</h2>
+          <p class="quiet" id="edit-trend"></p>
+          <h3>notes</h3>
+          <ul id="notes"></ul>
+          <button type="button" id="distil">Distil the notes now</button>
+          <h3>always</h3>
+          <ul id="preferences"></ul>
+        </section>
+      </section>
+    </main>
+
+    <dialog id="token-dialog">
+      <form method="dialog" id="token-form">
+        <h2>API token</h2>
+        <p>The computer this page comes from has its own key, kept in this browser and sent only to it. On that computer, <span class="open-way">run <code>node scripts/open-page.mjs</code> in onebrowser's folder</span>, then reload this page. Or paste the key: the one line in <code>~/.config/onebrowser/token</code> there.</p>
+        <input type="password" id="token-input" autocomplete="off" spellcheck="false" placeholder="token" />
+        <menu>
+          <button value="cancel" type="button" id="token-cancel">Cancel</button>
+          <button value="ok">Use it</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <script src="./bmoretgif-filter.js" defer></script>
+    <script src="./bmoretgif.js" defer></script>
+  </body>
+</html>

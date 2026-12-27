@@ -1,0 +1,50 @@
+<!doctype html>
+<!--
+  Plan 5c7455f: one published issue's own page on the public site, at /<YYYY-MM-DD> (firebase.json's rewrite serves
+  this file for every such address): its pages one to a screen, the readers' filter over them, its PDF, the Group's
+  join link, its standing happenings, and the issues before and after. Static, its words read from
+  /<YYYY-MM-DD>/issue.json and /index.json; nothing editable, nothing about readers sent anywhere.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>bmoreTGIF</title>
+    <meta name="description" content="bmoreTGIF: happenings in Baltimore this weekend, one to a page." />
+    <link rel="alternate" type="application/atom+xml" title="bmoreTGIF" href="/feed.xml" />
+    <link rel="stylesheet" href="/tgif.css" />
+  </head>
+  <body>
+    <main class="issue-page">
+      <header class="masthead">
+        <p class="home"><a href="/">bmoreTGIF</a></p>
+        <h1 id="issue-date">bmoreTGIF</h1>
+        <p class="tagline">happiness rhymes with happening</p>
+      </header>
+
+      <p class="actions">
+        <a class="button" id="issue-pdf" href="#" hidden>download the PDF</a>
+      </p>
+      <!-- The join button: index.json's `join`, hidden where it has none, as on the home page. -->
+      <p class="join" id="join-line" hidden><a class="button" id="join">get it Fridays by e-mail</a><span class="quiet"> — joining needs a Google account</span></p>
+
+      <!-- Plan 5c7455f: the readers' filter, the same as the mini's own page; bmoretgif-filter.js builds it. -->
+      <details class="filter" id="filter" hidden></details>
+      <p class="quiet" id="issue-state" aria-live="polite">Reading the issue…</p>
+      <div class="issue-pages" id="issue-pages"></div>
+
+      <section class="standing" id="standing" aria-labelledby="standing-h" hidden>
+        <h2 id="standing-h">standing happenings this weekend</h2>
+        <ul class="standing-list" id="standing-list"></ul>
+      </section>
+
+      <nav class="neighbours" aria-label="Other issues">
+        <a class="button" id="previous" hidden></a>
+        <a class="button" id="next" hidden></a>
+      </nav>
+    </main>
+    <script src="/bmoretgif-filter.js" defer></script>
+    <script src="/issue.js" defer></script>
+  </body>
+</html>

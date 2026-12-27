@@ -1,0 +1,79 @@
+<!doctype html>
+<!--
+  Constructed, not captured, and built out of two things that were.
+
+  The daemon does not keep the page a challenge was raised on, so there is no
+  copy of The Atlantic's homepage from 15 September 2026. What there is, in the
+  event log, is the same keep-alive visit saying both things at once:
+
+      23:15:51  keepalive.completed   ok in 2328ms: signed in; the marker is there
+      23:14:53  challenge.detected    cf_challenge: a cf-chl marker in the document
+                                      (https://www.theatlantic.com/)
+
+  A signed-in homepage, at the URL that was asked for, carrying a Cloudflare
+  element — and classified as a Cloudflare wall. It gated the profile for 58
+  seconds and sent one notification.
+
+  Named for what it tests rather than for the site, because the body is not The
+  Atlantic's. It reproduces the *shape*, from two real pieces: the page body is the
+  Verge fixture's structure (a real signed-in publisher homepage with its own
+  navigation, links and stories), and the Cloudflare element is copied verbatim
+  out of test/fixtures/cf-chl-marker.html, which is the markup the marker rule
+  was written against. Nothing here is invented except the combination, and the
+  combination is what the live daemon met.
+-->
+<html lang="en">
+<head><title>The Verge</title></head>
+<body>
+  <header>
+    <nav aria-label="Primary">
+      <a href="/">The Verge</a>
+      <a href="/tech">Tech</a>
+      <a href="/reviews">Reviews</a>
+      <a href="/science">Science</a>
+      <a href="/entertainment">Entertainment</a>
+      <a href="/account">ACCOUNT</a>
+      <button aria-label="Open Notifications">Notifications</button>
+      <button>OUR SITES</button>
+    </nav>
+  </header>
+
+  <main>
+    <ul>
+      <li><a href="/story/1">A story about something, number 1</a></li>
+      <li><a href="/story/2">A story about something, number 2</a></li>
+      <li><a href="/story/3">A story about something, number 3</a></li>
+      <li><a href="/story/4">A story about something, number 4</a></li>
+      <li><a href="/story/5">A story about something, number 5</a></li>
+      <li><a href="/story/6">A story about something, number 6</a></li>
+      <li><a href="/story/7">A story about something, number 7</a></li>
+      <li><a href="/story/8">A story about something, number 8</a></li>
+      <li><a href="/story/9">A story about something, number 9</a></li>
+      <li><a href="/story/10">A story about something, number 10</a></li>
+      <li><a href="/story/11">A story about something, number 11</a></li>
+      <li><a href="/story/12">A story about something, number 12</a></li>
+      <li><a href="/story/13">A story about something, number 13</a></li>
+      <li><a href="/story/14">A story about something, number 14</a></li>
+      <li><a href="/story/15">A story about something, number 15</a></li>
+      <li><a href="/story/16">A story about something, number 16</a></li>
+      <li><a href="/story/17">A story about something, number 17</a></li>
+      <li><a href="/story/18">A story about something, number 18</a></li>
+      <li><a href="/story/19">A story about something, number 19</a></li>
+      <li><a href="/story/20">A story about something, number 20</a></li>
+      <li><a href="/story/21">A story about something, number 21</a></li>
+      <li><a href="/story/22">A story about something, number 22</a></li>
+      <li><a href="/story/23">A story about something, number 23</a></li>
+      <li><a href="/story/24">A story about something, number 24</a></li>
+    </ul>
+  </main>
+
+  <!-- Penske's consent banner, which is an overlay and not a wall. -->
+  <div id="pmc-privacy-banner" role="dialog" aria-label="Terms of Use and Your Privacy Rights">
+    <p>We and our partners use technologies such as cookies.</p>
+    <a href="https://privacy.pmc.com/choices">Your Privacy Choices</a>
+    <button aria-label="Close">Close</button>
+  </div>
+  <div id="cf-chl-widget-abc12" class="cf-turnstile"></div>
+<script>window._cf_chl_opt = { cvId: "3", cType: "managed" };</script>
+</body>
+</html>

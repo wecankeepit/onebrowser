@@ -1,0 +1,275 @@
+/*
+ * M30's front page. bitsin's Drudge DNA (frontend/src/frontpage-context/drudge.md):
+ * one centred serif column about 700 px wide, no images, hierarchy by case and
+ * weight, rules between groups, link blue and visited purple. The per-article
+ * format shares the column and drops the shouting.
+ */
+:root {
+  --bg: #ffffff;
+  --text: #000000;
+  --muted: #555555;
+  --link: #0000ee;
+  --visited: #551a8b;
+  --breaking: #ff0000;
+  --rule: #000000;
+  --chip: #f2f2f2;
+  --serif: Georgia, "Times New Roman", serif;
+  --mono: "Courier New", Courier, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f0f0f;
+    --text: #e4e4e7;
+    --muted: #a1a1aa;
+    --link: #60a5fa;
+    --visited: #a78bfa;
+    --breaking: #ef4444;
+    --rule: #3f3f46;
+    --chip: #1f1f23;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f0f0f;
+  --text: #e4e4e7;
+  --muted: #a1a1aa;
+  --link: #60a5fa;
+  --visited: #a78bfa;
+  --breaking: #ef4444;
+  --rule: #3f3f46;
+  --chip: #1f1f23;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0 auto;
+  max-width: 700px;
+  padding: 16px 16px 48px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.45;
+}
+/*
+ * Links read as prose (the owner, 5 October 2026): the colour and weight of
+ * the text around them, marked only by a hairline underline at about a quarter
+ * of the text's colour, light and dark alike; the full underline on hover, on
+ * focus and under a finger. A visited link does not change colour.
+ */
+a {
+  color: inherit;
+  font-weight: inherit;
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 28%, transparent);
+  text-underline-offset: 2px;
+}
+a:visited { color: inherit; }
+a:hover, a:focus-visible, a:active { text-decoration-color: currentColor; }
+/*
+ * Words longer than the column — a caps splash run together, a long slug as
+ * link text — break rather than widen the page. Measured at 375 px: one
+ * unbroken splash word made the page 663 px wide.
+ */
+h1, h2, p, li, a, .dg-splash, .dg-col { overflow-wrap: anywhere; }
+
+.masthead { position: relative; text-align: center; border-bottom: 3px double var(--rule); padding-bottom: 12px; }
+.masthead h1 { margin: 8px 0 0; font-size: 34px; letter-spacing: 0.04em; text-transform: uppercase; }
+/* The switch between the daemon's pages (plan 6ad784c): the page shown in words, each other a 44 px link. */
+.pages { margin: 2px 0 0; font-family: var(--mono); font-size: 13px; color: var(--muted); }
+.pages a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; color: inherit; }
+.pages [aria-current="page"] { padding: 0 6px; color: var(--text); font-weight: 700; }
+.dateline { margin: 2px 0 10px; font-family: var(--mono); font-size: 13px; color: var(--muted); }
+/* The date opens the calendar: a quiet link, still a 44 px target. */
+.dateline button { min-height: 44px; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.dateline button:hover, .dateline button[aria-expanded="true"] { color: var(--text); }
+.controls { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.toggle { display: inline-flex; border: 1px solid var(--rule); }
+button {
+  font: inherit;
+  font-size: 14px;
+  /* A thumb's target on the owner's phone and tablet: 44 px at least. */
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 14px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--rule);
+  cursor: pointer;
+}
+.toggle button { border: 0; }
+.toggle button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+#new-only[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.quiet { font-family: var(--mono); font-size: 13px; color: var(--muted); margin: 6px 0; }
+/* The Arrange panel and the caret that folds or opens every section, on one line; the caret stays at its top. */
+.stack-line { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 4px; margin: 10px auto 0; max-width: 470px; }
+/* M36: how stories open, on its own row under the Arrange line; the three share it and wrap their words, never the page. */
+.open-mode { display: flex; flex: 1 1 100%; order: 1; }
+.open-mode button { flex: 1 1 0; min-width: 0; padding: 6px 8px; font-family: var(--mono); font-size: 13px; line-height: 1.2; overflow-wrap: anywhere; }
+.open-mode button[hidden] { display: none; }
+.stack-line .stack { margin: 0; flex: 1 1 auto; min-width: 0; }
+.fold-all { flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; }
+.fold-all span { display: inline-block; transition: transform 0.15s; }
+.fold-all[data-folded="true"] span { transform: rotate(-90deg); }
+.stack { margin: 10px auto 0; text-align: left; max-width: 420px; }
+.stack summary { min-height: 44px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-family: var(--mono); font-size: 13px; }
+.stack ol { list-style: none; margin: 0; padding: 0; }
+.stack li { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--rule); background: var(--bg); }
+.stack li.dragging { opacity: 0.6; }
+/* The browser must not scroll from a handle: the hold-then-drag is ours. */
+.stack .handle { touch-action: none; cursor: grab; border: 0; font-size: 18px; line-height: 1; }
+button:disabled { opacity: 0.5; cursor: default; }
+.progress, .note { font-family: var(--mono); font-size: 13px; color: var(--muted); text-align: center; }
+
+section.source { padding: 18px 0 8px; border-bottom: 1px solid var(--rule); }
+/* The heading row folds the section: the whole row is a 44 px target, the button in the h2 the keyboard's. */
+/*
+ * One placement for every source, whatever the name's length: the name on its
+ * own line, the read line always under it, the mark centred on the row. (A
+ * flex row let a short name keep its read line beside it and a long one wrap
+ * it below, so folded rows were uneven and the mark floated.)
+ */
+.source-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name mark" "meta mark"; align-items: center; column-gap: 8px; min-height: 44px; cursor: pointer; }
+.source-head h2 { grid-area: name; margin: 0; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; }
+.source-toggle { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: pointer; }
+.source-head .read { grid-area: meta; }
+.disclosure { grid-area: mark; align-self: center; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); transition: transform 0.15s; }
+section.source.collapsed { padding-bottom: 0; }
+section.source.collapsed .disclosure { transform: rotate(-90deg); }
+.stack-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.stack-tools button { min-height: 44px; }
+.read { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.sorter { margin: 16px auto; padding: 12px 16px; max-width: 40rem; border: 1px solid var(--rule); }
+.sorter[hidden] { display: none; }
+.sorter h2 { margin: 0 0 6px; }
+.sorter p { margin: 6px 0; }
+.sorter button { min-height: 44px; margin-top: 6px; }
+.sorter.quiet { border-color: transparent; padding-block: 0; text-align: center; }
+.unread { margin: 6px 0; padding: 6px 8px; background: var(--chip); font-family: var(--mono); font-size: 13px; }
+.unread strong { color: var(--breaking); font-weight: normal; }
+
+/*
+ * Drudge, after drudgereport.com as bitsin adapts it (frontend/src/index.css,
+ * the .dg-* rules): Courier, small type, a 64rem page, the splash centred with
+ * the first in red, then three columns with rules either side of the centre.
+ * Three columns at every width; the phone fits by type size.
+ */
+body.dg-page {
+  max-width: 64rem;
+  font-family: "Courier New", Courier, monospace;
+  font-size: 0.65rem;
+  line-height: 1.3;
+}
+@media (min-width: 640px) {
+  body.dg-page { font-size: 0.8rem; line-height: 1.4; }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) body.dg-page, :root:not([data-theme="light"]):has(body.dg-page) { background: #000; }
+}
+:root[data-theme="dark"] body.dg-page, :root[data-theme="dark"]:has(body.dg-page) { background: #000; }
+
+.dg-splash { text-align: center; padding: 0.5rem 0 0.25rem; }
+.dg-splash-item { margin-bottom: 0.2rem; }
+.dg-splash-item .dg-link { font-size: 0.95rem; font-weight: 700; letter-spacing: 0.03em; }
+.dg-splash-top .dg-link { font-size: 1.15rem; }
+@media (min-width: 640px) {
+  .dg-splash { padding: 0.75rem 0 0.5rem; }
+  .dg-splash-item .dg-link { font-size: 1.5rem; }
+  .dg-splash-top .dg-link { font-size: 2rem; }
+}
+
+.dg-link { font-family: "Courier New", Courier, monospace; color: #0000ee; text-decoration-line: none; }
+.dg-link:visited { color: #0000ee; }
+.dg-link:hover, .dg-link:active, .dg-link:focus-visible { text-decoration-line: underline; text-decoration-color: currentColor; }
+/* The columns' items carry the hairline, as every other link does; the splash stays bare until hovered. */
+.dg-item .dg-link { text-decoration-line: underline; }
+.dg-caps { text-transform: uppercase; }
+.dg-red, .dg-red:visited { color: #ff0000; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dg-link, :root:not([data-theme="light"]) .dg-link:visited { color: #6cacfa; }
+  :root:not([data-theme="light"]) .dg-red, :root:not([data-theme="light"]) .dg-red:visited { color: #ff4444; }
+}
+:root[data-theme="dark"] .dg-link, :root[data-theme="dark"] .dg-link:visited { color: #6cacfa; }
+:root[data-theme="dark"] .dg-red, :root[data-theme="dark"] .dg-red:visited { color: #ff4444; }
+
+.dg-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.25rem; }
+@media (min-width: 640px) { .dg-grid { gap: 0.5rem; } }
+.dg-col { min-width: 0; overflow-wrap: anywhere; }
+.dg-col-center { border-left: 1px solid #ccc; border-right: 1px solid #ccc; padding: 0 0.25rem; }
+@media (min-width: 640px) { .dg-col-center { padding: 0 0.5rem; } }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .dg-col-center { border-color: #333; }
+}
+:root[data-theme="dark"] .dg-col-center { border-color: #333; }
+.dg-item { padding: 0.15rem 0; }
+.dg-item + .dg-item { border-top: 1px solid rgba(128, 128, 128, 0.12); }
+.dg-item .dg-link { font-size: 0.58rem; line-height: 1.25; }
+/* The one page's pop-up: the publication, its own headline, and why it is on the page (24 November 2026). */
+.op-link { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.op-popup {
+  position: absolute; z-index: 50; max-width: min(24rem, calc(100vw - 16px)); padding: 0.5rem 0.65rem;
+  font-family: "Courier New", Courier, monospace; font-size: 0.75rem; line-height: 1.35;
+  background: #fff; color: #000; border: 1px solid #999; border-radius: 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); pointer-events: none;
+}
+.op-popup[hidden] { display: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .op-popup { background: #111; color: #eee; border-color: #444; }
+}
+:root[data-theme="dark"] .op-popup { background: #111; color: #eee; border-color: #444; }
+.op-label { font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.op-own { margin-top: 0.2rem; }
+.op-why { margin-top: 0.35rem; opacity: 0.8; font-style: italic; }
+@media (min-width: 640px) { .dg-item .dg-link { font-size: 0.8rem; line-height: 1.35; } }
+
+/* Narrative: prose in the serif column, its stories linked where they are named. */
+.narrative p { margin: 10px 0; font-size: 18px; line-height: 1.55; }
+
+/* Per article */
+.articles { margin: 0; padding: 0; list-style: none; }
+.articles li { padding: 8px 0; border-top: 1px solid var(--rule); }
+.articles li:first-child { border-top: 0; }
+.articles p { margin: 2px 0 0; color: var(--text); }
+/*
+ * Per article, the headline is a link as a browser draws one (the owner,
+ * 6 October 2026): there the contrast between the link and the line under it
+ * is the point. Drudge and the narrative keep the hairline. Long words still
+ * break rather than widen the page.
+ */
+.articles a, .articles a:visited, .articles a:hover, .articles a:focus-visible, .articles a:active { all: revert; overflow-wrap: anywhere; }
+
+dialog { border: 1px solid var(--rule); background: var(--bg); color: var(--text); font-family: var(--serif); }
+dialog input { width: 100%; font: inherit; padding: 6px; }
+dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; }
+
+/*
+ * The archive's calendar, M31: a popover under the control that opened it —
+ * "compared to a date…" or the date line. A grid of weeks (columns) by days
+ * (rows), 44 px cells; a thin year strip above it without targets.
+ */
+.cal-pop { position: absolute; z-index: 10; padding: 8px; background: var(--bg); color: var(--text); border: 1px solid var(--rule); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); text-align: center; }
+.cal-mode { margin: 0 0 4px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.cal-tools { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
+.cal-range { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.cal-year { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 4px); grid-auto-columns: 4px; gap: 1px; justify-content: center; margin: 4px 0 8px; }
+.cal-year span { width: 4px; height: 4px; background: var(--chip); }
+.cal-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 44px); grid-auto-columns: 44px; gap: 2px; justify-content: center; }
+.cal-grid button { min-width: 44px; min-height: 44px; padding: 0; font-family: var(--mono); font-size: 11px; border: 1px solid transparent; background: var(--chip); color: var(--text); }
+.cal-grid button:disabled { background: transparent; color: transparent; cursor: default; }
+.cal-grid button.today { border-color: var(--text); }
+.cal-grid button.shown { outline: 2px solid var(--breaking); outline-offset: -2px; }
+/* Shade, by fifths of the busiest day in the year. */
+.cal-year .l1, .cal-grid .l1 { background: #c6e48b; }
+.cal-year .l2, .cal-grid .l2 { background: #7bc96f; }
+.cal-year .l3, .cal-grid .l3 { background: #239a3b; color: #fff; }
+.cal-year .l4, .cal-grid .l4 { background: #196127; color: #fff; }
+.archive { margin: 6px 0; font-family: var(--mono); font-size: 13px; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
+/* `display: flex` would otherwise override the hidden attribute: today's page has no archive bar. */
+.archive[hidden] { display: none; }
+
+
+/* "New compared to", M31. */
+.compare { font-family: var(--mono); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+.compare select { min-height: 44px; font: inherit; background: var(--bg); color: var(--text); border: 1px solid var(--rule); padding: 0 6px; }
+

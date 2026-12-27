@@ -1,0 +1,400 @@
+rules_version = '2';
+
+// Card NU5 (docs/new-users-cloud.md): the whole rules of the shared page's own Firebase project. NOT published; there is no such
+// project yet. test/home-rules.test.ts runs this file in the emulator.
+//
+// A browser a person removed from a computer is a document under it, which they can't take back while the computer has its place.
+//
+// A person is a Google sign-in. A computer is an anonymous account, and may reach one person's cloud in one way only: the place that
+// person gave it, until they delete it. Everything else is refused, and nobody can list another's anything.
+//
+// Caps: ten computers a person and five question places a computer, because the places are numbered. How often: rules don't count by
+// themselves, so a tally is raised in the same write as what it counts, and that write is refused without it. A hundred questions a day a
+// person, and a new code at most every thirty seconds. A computer's two bells and its status rest between writes. Removing a browser is
+// not counted: the browser to be removed is signed in as the person too, and could use the count up first.
+//
+// Rests and counts stop a page that runs away, not a person who means it: one commit may hold 500 writes to one document and passes its
+// rest once. Reads can't be capped like this, nor deletes, and each cap is one person's: many accounts have as many caps.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function person() {
+      return request.auth != null
+          && request.auth.token.firebase.sign_in_provider == 'google.com'
+          && request.auth.token.email_verified == true;
+    }
+
+    // Signed in within the last five minutes, which is what "Delete everything about me" asks for before it starts.
+    function justSignedIn() {
+      return request.auth.token.auth_time > request.time.toMillis() / 1000 - 300;
+    }
+
+    function computerAccount() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
+    function short(value, most) {
+      return value is string && value.size() > 0 && value.size() <= most;
+    }
+
+    function sealedBox(value, most) {
+      return value is map && value.keys().hasOnly(['iv', 'box']) && short(value.iv, 32) && short(value.box, most);
+    }
+
+    // What a computer says of itself, sealed once for each of up to ten browsers, under the browser's short name. Rules have no loops,
+    // so the ten are named.
+    function boxAt(sealed, i) {
+      return sealed.size() <= i || (sealed.keys()[i].size() <= 40 && sealedBox(sealed.values()[i], 10000));
+    }
+    function boxes(sealed) {
+      return sealed is map && sealed.size() <= 10
+          && boxAt(sealed, 0) && boxAt(sealed, 1) && boxAt(sealed, 2) && boxAt(sealed, 3) && boxAt(sealed, 4)
+          && boxAt(sealed, 5) && boxAt(sealed, 6) && boxAt(sealed, 7) && boxAt(sealed, 8) && boxAt(sealed, 9);
+    }
+
+    function count(value) {
+      return value is int && value >= 0 && value <= 100;
+    }
+
+    // A code's join: written by a person under the slow hash of the code, read by exact name, claimed by the first computer that types the
+    // code and answered once by that one. It holds the person's address only until then: the answer takes it off, and the page deletes
+    // the join.
+    match /joins/{join} {
+      function open() {
+        return !('answer' in resource.data) && request.time < resource.data.createdAt + duration.value(10, 'm');
+      }
+
+      // A computer reads it only while it is unanswered: afterwards it has no need, and a removed one must have nothing.
+      allow get: if (person() && resource.data.owner == request.auth.uid) || (computerAccount() && open());
+      // A person finds their own, to delete them.
+      allow list: if person() && resource.data.owner == request.auth.uid;
+
+      // The address is the one Google signed, so the computer can show whose account it is joining.
+      allow create: if person()
+          && join.matches('^[0-9a-f]{32}$')
+          && request.resource.data.keys().hasOnly(['owner', 'email', 'browserKey', 'browser', 'have', 'check', 'createdAt'])
+          && request.resource.data.owner == request.auth.uid
+          && request.resource.data.email == request.auth.token.email
+          && short(request.resource.data.browserKey, 64)
+          && short(request.resource.data.browser, 40)
+          && short(request.resource.data.check, 64)
+          && request.resource.data.have.keys().hasOnly(['mac', 'windows', 'linux'])
+          && count(request.resource.data.have.mac) && count(request.resource.data.have.windows) && count(request.resource.data.have.linux)
+          && request.resource.data.createdAt == request.time
+          // In the same write as this person's code tally, which names this join: see `limits/code`.
+          && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/limits/code).data.at == request.time
+          && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/limits/code).data.join == join;
+
+      // One try: the first computer to type the code names itself on the join, and no other may answer it.
+      allow update: if computerAccount()
+          && open()
+          && !('claim' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claim'])
+          && request.resource.data.claim == request.auth.uid;
+
+      allow update: if computerAccount()
+          && open()
+          && resource.data.get('claim', '') == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+               ['computer', 'computerKey', 'sealedName', 'system', 'computerCheck', 'answer', 'answeredAt', 'email'])
+          && !('email' in request.resource.data)
+          && request.resource.data.computer == request.auth.uid
+          && request.resource.data.answeredAt == request.time
+          // A no brings nothing with it.
+          && ((request.resource.data.answer == 'no'
+                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['computer', 'answer', 'answeredAt', 'email']))
+              || (request.resource.data.answer == 'yes'
+                  && short(request.resource.data.computerKey, 64)
+                  && short(request.resource.data.computerCheck, 64)
+                  && sealedBox(request.resource.data.sealedName, 2000)
+                  && request.resource.data.system in ['mac', 'windows', 'linux']));
+
+      allow delete: if person() && resource.data.owner == request.auth.uid;
+    }
+
+    // The day's tally of questions (days are UTC): one document a person. Each write raises it by one, or starts a new day at one. `last`
+    // is the one question this write stands for.
+    match /users/{uid}/limits/{kind} {
+      function mine() {
+        return person() && request.auth.uid == uid && kind == 'questions';
+      }
+      function tally() {
+        return request.resource.data.keys().hasOnly(['at', 'count', 'last'])
+            && request.resource.data.at == request.time
+            && request.resource.data.count is int
+            && short(request.resource.data.last, 40);
+      }
+      allow get: if mine();
+      allow create: if mine() && tally() && request.resource.data.count == 1;
+      allow update: if mine() && tally()
+          && request.resource.data.count <= 100
+          && request.resource.data.count == (resource.data.at.date() == request.time.date() ? resource.data.count + 1 : 1);
+      // Only just after signing in, to delete everything: deleting it starts the count again. So the day's most holds a page that runs
+      // away, not a person who signs in again to get past it; the rules can't tell that the account is going too.
+      allow delete: if mine() && justSignedIn();
+    }
+
+    // When this person last made a code.
+    match /users/{uid}/limits/code {
+      function mine() {
+        return person() && request.auth.uid == uid;
+      }
+      function made() {
+        return request.resource.data.keys().hasOnly(['at', 'join'])
+            && request.resource.data.at == request.time
+            && short(request.resource.data.join, 32);
+      }
+      function rested() {
+        return request.time >= resource.data.at + duration.value(30, 's');
+      }
+      allow get: if mine();
+      allow create: if mine() && made();
+      allow update: if mine() && made() && rested();
+      allow delete: if mine() && justSignedIn();
+    }
+
+    // How a person's computers divide their programs' turns (src/computers/turns.ts): one document with a row for each computer, under its
+    // account. A computer writes its own row and no other, and each write goes only onto the document as it was read, which the writer
+    // asks for as a precondition. A removed computer's row is marked by the person's page and struck out by another computer two hours
+    // later, when the last turn begun there is over. That the rows together stay within a figure is the computers' own part, not checked here.
+    match /users/{uid}/turns/now {
+      function owner() {
+        return person() && request.auth.uid == uid;
+      }
+      function isAt(slot) {
+        return get(/databases/$(database)/documents/users/$(uid)/computers/$(slot)).data.account == request.auth.uid;
+      }
+      function before() {
+        return resource.data.rows;
+      }
+      function after() {
+        return request.resource.data.rows;
+      }
+      function me() {
+        return request.auth.uid;
+      }
+
+      // Its own row says that it belongs here, at no further read. Before it has one, and after a loss, the ten places are looked through:
+      // ten is also the most documents one request may look up, so an eleventh place needs another way here.
+      allow get: if owner()
+          || (computerAccount()
+              && ((resource != null && me() in before() && !('gone' in before()[me()]))
+                  || isAt('c0') || isAt('c1') || isAt('c2') || isAt('c3') || isAt('c4')
+                  || isAt('c5') || isAt('c6') || isAt('c7') || isAt('c8') || isAt('c9')));
+
+      function turnsOf(counts, program) {
+        return counts.get(program, 0) is int && counts.get(program, 0) >= 0 && counts.get(program, 0) <= 1000;
+      }
+      function counts(value) {
+        return value is map && value.keys().hasOnly(['claude-code', 'codex', 'opencode', 'hermes', 'antigravity'])
+            && turnsOf(value, 'claude-code') && turnsOf(value, 'codex') && turnsOf(value, 'opencode')
+            && turnsOf(value, 'hermes') && turnsOf(value, 'antigravity');
+      }
+      function row(value) {
+        return value.keys().hasOnly(['place', 'no', 'at', 'has', 'wants', 'hand'])
+            && value.place.matches('^c[0-9]$') && isAt(value.place)
+            && value.no is int && value.no >= 0 && value.no < 10
+            && value.at == request.resource.data.n
+            && counts(value.has) && counts(value.wants)
+            && value.hand is list && value.hand.size() <= 5
+            && value.hand.hasOnly(['claude-code', 'codex', 'opencode', 'hermes', 'antigravity']);
+      }
+      function whole() {
+        return request.resource.data.keys().hasOnly(['n', 'lost', 'rows', 'struck', 'left'])
+            && request.resource.data.n is int && request.resource.data.n > 0
+            && request.resource.data.lost is int && request.resource.data.lost >= 0
+            && request.resource.data.lost < request.resource.data.n
+            && after() is map && after().size() <= 16;
+      }
+      // Its own row and, named in `struck`, at most one that was marked two hours ago or more: the longest a request lets a turn run (MAX_DEADLINE_MS).
+      function struck() {
+        return request.resource.data.get('struck', me());
+      }
+      function strikes() {
+        return struck() == me()
+            || (struck() in before() && !(struck() in after())
+                && 'gone' in before()[struck()]
+                && request.time > before()[struck()].gone + duration.value(2, 'h'));
+      }
+
+      allow create: if computerAccount() && whole()
+          && after().keys().hasOnly([me()]) && me() in after()
+          && !('struck' in request.resource.data) && !('left' in request.resource.data)
+          && row(after()[me()]);
+      allow update: if computerAccount() && whole()
+          && request.resource.data.n > resource.data.n
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['left'])
+          && after().diff(before()).affectedKeys().hasOnly([me(), struck()])
+          && strikes()
+          && !(me() in before() && 'gone' in before()[me()])
+          // Without its row afterwards it gives everything back: it must have had one, in a place that is still its own.
+          && (me() in after() ? row(after()[me()]) : (me() in before() && isAt(before()[me()].place)));
+
+      // The person's page: marks the row of a computer whose place goes in this very write, and names it in `left`.
+      function left() {
+        return request.resource.data.left;
+      }
+      allow update: if owner()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['left', 'rows'])
+          && after().diff(before()).affectedKeys().hasOnly([left()])
+          && left() in before() && left() in after()
+          && !('gone' in before()[left()])
+          && after()[left()].diff(before()[left()]).affectedKeys().hasOnly(['gone'])
+          && after()[left()].gone == request.time
+          && !existsAfter(/databases/$(database)/documents/users/$(uid)/computers/$(before()[left()].place));
+
+      allow delete: if owner() && justSignedIn();
+    }
+
+    // What visits to the first address looked like, and the days' sums: written by the publisher's one function, which the rules don't
+    // bind. No browser reads or writes them.
+    match /wikiwareVisits/{part} {
+      allow read, write: if false;
+    }
+    match /wikiwareDays/{day} {
+      allow read, write: if false;
+    }
+
+    // A computer's place. Its document is the grant.
+    match /users/{uid}/computers/{slot} {
+      function owner() {
+        return person() && request.auth.uid == uid;
+      }
+      function place() {
+        return /databases/$(database)/documents/users/$(uid)/computers/$(slot);
+      }
+      function taken() {
+        return exists(place());
+      }
+      // This computer, in its own place, for as long as the place is there.
+      function itself() {
+        return computerAccount() && taken() && get(place()).data.account == request.auth.uid;
+      }
+      function join() {
+        return get(/databases/$(database)/documents/joins/$(request.resource.data.join)).data;
+      }
+
+      allow get: if owner();
+      // A computer finds its own place by asking for the one that names it; gone from the answer means removed.
+      allow list: if owner() || (computerAccount() && resource.data.account == request.auth.uid);
+
+      // Only for the computer that said yes to this person's own join, and only in one of ten places.
+      allow create: if owner()
+          && slot.matches('^c[0-9]$')
+          && request.resource.data.keys().hasOnly(['join', 'account', 'system', 'addedAt'])
+          && join().owner == uid
+          && join().computer == request.resource.data.account
+          && join().answer == 'yes'
+          // Soon after that yes, which is as long as the computer waits for its place. A join left behind would otherwise let a browser
+          // that was removed take the place and its removal away, with the computer off, and make both again from it.
+          && request.time < join().answeredAt + duration.value(10, 'm')
+          && request.resource.data.system == join().system
+          && request.resource.data.addedAt == request.time
+          // The join goes in the same write, so it places a computer once. (Several places named within that one write can't be told
+          // apart; they would all be in this person's own list.)
+          && !existsAfter(/databases/$(database)/documents/joins/$(request.resource.data.join));
+
+      // The two bells, each set to the cloud's clock: `pingAt`, "are you there?", and `askedAt`, "read your questions". Neither rings
+      // freely. "Are you there?" rests five seconds, unless this write removes a browser, which `removed` names. The other rings only
+      // with a question written, or with one cancelled, which `stopped` names.
+      function changed() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+      // The question tally raised in this very write.
+      function tallied() {
+        return getAfter(/databases/$(database)/documents/users/$(uid)/limits/questions).data.at == request.time;
+      }
+      function gone() {
+        return /databases/$(database)/documents/users/$(uid)/computers/$(slot)/gone/$(request.resource.data.removed);
+      }
+      // A removal that wasn't there before this write and is after it.
+      function removing() {
+        return !exists(gone()) && existsAfter(gone());
+      }
+      function stopping() {
+        return request.resource.data.stopped.matches('^q[0-4]$')
+            && get(/databases/$(database)/documents/users/$(uid)/computers/$(slot)/questions/$(request.resource.data.stopped)).data.status == 'open'
+            && getAfter(/databases/$(database)/documents/users/$(uid)/computers/$(slot)/questions/$(request.resource.data.stopped)).data.status == 'cancelled';
+      }
+      allow update: if owner()
+          && changed().hasOnly(['pingAt', 'askedAt', 'stopped', 'removed'])
+          && changed().hasAny(['pingAt', 'askedAt'])
+          && (!changed().hasAny(['removed']) || request.resource.data.removed.matches('^b[0-9a-f]{16}$'))
+          && (!changed().hasAny(['pingAt'])
+              || (request.resource.data.pingAt == request.time
+                  && (!('pingAt' in resource.data) || request.time >= resource.data.pingAt + duration.value(5, 's') || removing())))
+          && (!changed().hasAny(['askedAt'])
+              || (request.resource.data.askedAt == request.time && (tallied() || stopping())));
+
+      // Its row among the turns is marked in the same write, or the others would count it for ever: it can't take it out itself any more.
+      function noted() {
+        return /databases/$(database)/documents/users/$(uid)/turns/now;
+      }
+      allow delete: if owner()
+          && (!existsAfter(noted())
+              || !(resource.data.account in getAfter(noted()).data.rows)
+              || 'gone' in getAfter(noted()).data.rows[resource.data.account]);
+
+      // A browser removed from this computer: made by the person, who can't take it back while the place stands, so a removed browser
+      // that is still signed in can't either. The computer takes one back when the person lets that browser in again.
+      match /gone/{browser} {
+        allow read: if owner() || itself();
+        allow create, update: if owner() && taken()
+            && browser.matches('^b[0-9a-f]{16}$')
+            && request.resource.data.keys().hasOnly(['at'])
+            && request.resource.data.at == request.time;
+        allow delete: if itself() || (owner() && !taken());
+      }
+
+      match /status/now {
+        function said() {
+          return itself()
+              && request.resource.data.keys().hasOnly(['lastSeen', 'up', 'ready', 'sealed'])
+              && request.resource.data.lastSeen == request.time
+              && request.resource.data.up is bool
+              && request.resource.data.ready is bool
+              && boxes(request.resource.data.sealed);
+        }
+        allow read, delete: if owner();
+        allow create: if said();
+        // Two seconds' rest, which the computer keeps by itself.
+        allow update: if said() && request.time >= resource.data.lastSeen + duration.value(2, 's');
+      }
+
+      match /questions/{question} {
+        // The tally was raised in this very write, for this question and no other.
+        function counted() {
+          return getAfter(/databases/$(database)/documents/users/$(uid)/limits/questions).data.at == request.time
+              && getAfter(/databases/$(database)/documents/users/$(uid)/limits/questions).data.last == slot + '/' + question;
+        }
+        function newQuestion() {
+          return counted()
+              && question.matches('^q[0-4]$')
+              && request.resource.data.keys().hasOnly(['browser', 'question', 'status', 'askedAt'])
+              && short(request.resource.data.browser, 40)
+              && sealedBox(request.resource.data.question, 100000)
+              && request.resource.data.status == 'open'
+              && request.resource.data.askedAt == request.time;
+        }
+        function changesOnly(fields) {
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+        }
+
+        allow read: if owner() || itself();
+        allow create: if owner() && taken() && newQuestion();
+        allow update: if
+            // A place is used again once its question is finished, or older than a computer would answer.
+            (owner() && taken() && newQuestion()
+              && (resource.data.status != 'open' || resource.data.askedAt < request.time - duration.value(10, 'm')))
+            || (owner() && resource.data.status == 'open' && changesOnly(['status']) && request.resource.data.status == 'cancelled')
+            || (itself() && resource.data.status == 'open' && changesOnly(['status', 'answer', 'answeredAt'])
+              && request.resource.data.status in ['done', 'error']
+              && request.resource.data.answeredAt == request.time
+              && (!('answer' in request.resource.data) || sealedBox(request.resource.data.answer, 600000)));
+        // Questions and answers are deleted after a day: by the person at any time, and by this computer only once that day is over,
+        // whatever became of the question.
+        allow delete: if owner() || (itself() && resource.data.askedAt < request.time - duration.value(1, 'd'));
+      }
+    }
+  }
+}

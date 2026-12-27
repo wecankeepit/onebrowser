@@ -1,0 +1,7 @@
+{
+  "ok": false,
+  "error": {
+    "code": "auth_required",
+    "message": "https://www.linkedin.com/feed/ redirected to a sign-in page at https://www.linkedin.com/login/?session_redirect=https%3A%2F%2Fwww.linkedin.com%2Ffeed%2F"
+  }
+}

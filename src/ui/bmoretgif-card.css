@@ -1,0 +1,18 @@
+/* Generated from src/bmoretgif/card.ts cardCss(); test/bmoretgif-page.test.ts fails when they differ. */
+:root {
+  --card-page-width: 390pt;
+  --card-page-height: 530pt;
+  --card-margin: 7.2pt;
+  --card-foot-band: 24pt;
+  --card-content-width: 375.6pt;
+  --card-font: Arial;
+  --card-description-size: 17pt;
+  --card-description-line: 21pt;
+  --card-row-size: 15pt;
+  --card-row-line: 17.25pt;
+  --card-heading-size: 15pt;
+  --card-heading-line: 19pt;
+  --card-icon: 12pt;
+  --card-gap: 6pt;
+  --card-chars-per-line: 39;
+}

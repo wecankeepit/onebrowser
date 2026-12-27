@@ -1,0 +1,19 @@
+# A task policy: copy to ~/.config/onebrowser/tasks/<profile>.yaml (chatgpt.yaml,
+# gemini.yaml, claude.yaml, muse.yaml). The file existing is what lets the profile be leased.
+#
+# Three lists, each with `paths` (globs over a URL's path, query and fragment, `*` for
+# anything) and `controls` (phrases matched as whole words against a control's accessible
+# name). Only `never` is enforced so far; `free` and `ask` are kept for when the action logs
+# under ~/Library/Application Support/onebrowser/tasks/ have measured them.
+#
+# `never` adds to the built-in list in src/tasks/policy.ts (settings, billing, sharing,
+# deletion, memory controls, sign-out, account and the rest); it cannot remove anything.
+free:
+  paths: []
+  controls: []
+ask:
+  paths: []
+  controls: []
+never:
+  paths: []
+  controls: []

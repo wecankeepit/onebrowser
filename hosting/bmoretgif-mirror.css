@@ -1,0 +1,62 @@
+/*
+ * M40: what the hosted twin adds to bmoreTGIF's own stylesheet
+ * (src/ui/bmoretgif.css): the sign-in panel and the account line, as the
+ * front page's mirror has them (hosting/mirror.css), and the earlier
+ * weekends. Until an account on the list is signed in, the panel is the
+ * whole page.
+ */
+body:not([data-gate="in"]) > .shell,
+body:not([data-gate="in"]) > .contents,
+body:not([data-gate="in"]) > main {
+  display: none;
+}
+.gate {
+  max-width: 28rem;
+  margin: 18vh auto 0;
+  padding: 0 16px;
+  text-align: center;
+}
+.gate h1 {
+  font-size: 2rem;
+  margin: 0 0 1rem;
+}
+.gate p {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.gate button,
+.account button {
+  font: 0.95rem var(--sans);
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 8px 14px;
+  cursor: pointer;
+  min-height: 44px;
+}
+.account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+  justify-content: center;
+  margin: 2rem 0 calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  font: 0.85rem var(--sans);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.account[hidden],
+.gate[hidden] {
+  display: none;
+}
+.weekends {
+  font: 0.9rem/1.4 var(--sans);
+  color: var(--muted);
+  margin: 0.4em 0 0;
+}
+.weekends a {
+  display: inline-block;
+  min-height: 44px;
+  line-height: 44px;
+}

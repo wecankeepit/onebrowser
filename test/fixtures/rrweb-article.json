@@ -1,0 +1,289 @@
+[
+ {
+  "type": 4,
+  "data": {
+   "href": "/",
+   "width": 1280,
+   "height": 720
+  },
+  "timestamp": 1789603011430
+ },
+ {
+  "type": 2,
+  "data": {
+   "node": {
+    "type": 0,
+    "childNodes": [
+     {
+      "type": 1,
+      "name": "html",
+      "publicId": "",
+      "systemId": "",
+      "id": 2
+     },
+     {
+      "type": 2,
+      "tagName": "html",
+      "attributes": {},
+      "childNodes": [
+       {
+        "type": 2,
+        "tagName": "head",
+        "attributes": {},
+        "childNodes": [
+         {
+          "type": 2,
+          "tagName": "meta",
+          "attributes": {
+           "charset": "utf-8"
+          },
+          "childNodes": [],
+          "id": 5
+         },
+         {
+          "type": 2,
+          "tagName": "title",
+          "attributes": {},
+          "childNodes": [
+           {
+            "type": 3,
+            "textContent": "An article",
+            "id": 7
+           }
+          ],
+          "id": 6
+         },
+         {
+          "type": 3,
+          "textContent": "\n",
+          "id": 8
+         },
+         {
+          "type": 2,
+          "tagName": "base",
+          "attributes": {
+           "href": "/"
+          },
+          "childNodes": [],
+          "id": 9
+         },
+         {
+          "type": 3,
+          "textContent": "\n",
+          "id": 10
+         },
+         {
+          "type": 2,
+          "tagName": "meta",
+          "attributes": {
+           "http-equiv": "refresh",
+           "content": "600; url=/next-article"
+          },
+          "childNodes": [],
+          "id": 11
+         },
+         {
+          "type": 3,
+          "textContent": "\n",
+          "id": 12
+         },
+         {
+          "type": 2,
+          "tagName": "style",
+          "attributes": {
+           "_cssText": "body { font: 16px system-ui; margin: 2rem; }.hero { background: url(\"/api/reading/FIXTURE/item/3\"); }h1 { color: rgb(34, 34, 34); }"
+          },
+          "childNodes": [
+           {
+            "type": 3,
+            "textContent": "",
+            "id": 14
+           }
+          ],
+          "id": 13
+         },
+         {
+          "type": 3,
+          "textContent": "\n",
+          "id": 15
+         },
+         {
+          "type": 2,
+          "tagName": "script",
+          "attributes": {
+           "type": "text/javascript"
+          },
+          "childNodes": [
+           {
+            "type": 3,
+            "textContent": "SCRIPT_PLACEHOLDER",
+            "id": 17
+           }
+          ],
+          "id": 16
+         }
+        ],
+        "id": 4
+       },
+       {
+        "type": 2,
+        "tagName": "body",
+        "attributes": {},
+        "childNodes": [
+         {
+          "type": 3,
+          "textContent": "\n",
+          "id": 19
+         },
+         {
+          "type": 2,
+          "tagName": "h1",
+          "attributes": {},
+          "childNodes": [
+           {
+            "type": 3,
+            "textContent": "The headline",
+            "id": 21
+           }
+          ],
+          "id": 20
+         },
+         {
+          "type": 3,
+          "textContent": "\n",
+          "id": 22
+         },
+         {
+          "type": 2,
+          "tagName": "p",
+          "attributes": {
+           "class": "hero"
+          },
+          "childNodes": [
+           {
+            "type": 3,
+            "textContent": "First paragraph of the article, which the reader came for.",
+            "id": 24
+           }
+          ],
+          "id": 23
+         },
+         {
+          "type": 3,
+          "textContent": "\n",
+          "id": 25
+         },
+         {
+          "type": 2,
+          "tagName": "img",
+          "attributes": {
+           "id": "lazy",
+           "data-src": "/lazy.png",
+           "alt": "a picture"
+          },
+          "childNodes": [],
+          "id": 26
+         },
+         {
+          "type": 3,
+          "textContent": "\n",
+          "id": 27
+         },
+         {
+          "type": 2,
+          "tagName": "video",
+          "attributes": {
+           "poster": "/poster.jpg",
+           "src": "/api/reading/FIXTURE/item/4",
+           "rr_mediaState": "paused",
+           "rr_mediaCurrentTime": 0,
+           "rr_mediaPlaybackRate": 1,
+           "rr_mediaMuted": false,
+           "rr_mediaLoop": false,
+           "rr_mediaVolume": 1
+          },
+          "childNodes": [],
+          "id": 28
+         },
+         {
+          "type": 3,
+          "textContent": "\n",
+          "id": 29
+         },
+         {
+          "type": 2,
+          "tagName": "form",
+          "attributes": {
+           "action": "/submit"
+          },
+          "childNodes": [
+           {
+            "type": 2,
+            "tagName": "input",
+            "attributes": {
+             "name": "q"
+            },
+            "childNodes": [],
+            "id": 31
+           }
+          ],
+          "id": 30
+         },
+         {
+          "type": 3,
+          "textContent": "\n",
+          "id": 32
+         },
+         {
+          "type": 2,
+          "tagName": "p",
+          "attributes": {},
+          "childNodes": [
+           {
+            "type": 3,
+            "textContent": "Second paragraph, mentioning https://example.invalid/story in prose.",
+            "id": 34
+           }
+          ],
+          "id": 33
+         },
+         {
+          "type": 3,
+          "textContent": "\n",
+          "id": 35
+         }
+        ],
+        "id": 18
+       }
+      ],
+      "id": 3
+     }
+    ],
+    "id": 1
+   },
+   "initialOffset": {
+    "left": 0,
+    "top": 0
+   }
+  },
+  "timestamp": 1789603011435
+ },
+ {
+  "type": 3,
+  "data": {
+   "source": 0,
+   "texts": [],
+   "attributes": [
+    {
+     "id": 26,
+     "attributes": {
+      "src": "/api/reading/FIXTURE/item/5"
+     }
+    }
+   ],
+   "removes": [],
+   "adds": []
+  },
+  "timestamp": 1789603011439
+ }
+]

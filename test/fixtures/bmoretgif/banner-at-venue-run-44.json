@@ -1,0 +1,49 @@
+{
+  "from": "The Banner's listings, run 44: each title whose tail after its last \" at \" is its listing's own venue",
+  "listings": [
+    {
+      "title": "A Halloween Ride with Bukoko Mikosudi at The Streetcar Museum",
+      "venue": "The Streetcar Museum"
+    },
+    {
+      "title": "All Black Trap or Treat at Misunaze Arena",
+      "venue": "Misunaze Arena"
+    },
+    {
+      "title": "Meluvigifu at Library 19",
+      "venue": "Library 19"
+    },
+    {
+      "title": "Dress as your favorite music artist at Zezi Koko’s",
+      "venue": "Zezi Koko’s"
+    },
+    {
+      "title": "Halloween Costume and Dance Party at Peabody Heights",
+      "venue": "Peabody Heights"
+    },
+    {
+      "title": "Heroes vs. Villains Halloween Party at Power Plant Live!",
+      "venue": "Power Plant Live!"
+    },
+    {
+      "title": "Monster Madness at Ottobar",
+      "venue": "Ottobar"
+    },
+    {
+      "title": "Monster Menagerie at Manor Mill",
+      "venue": "Manor Mill"
+    },
+    {
+      "title": "Rave to the Grave at The Point",
+      "venue": "The Point"
+    },
+    {
+      "title": "Vumego! at the Maryland Zoo",
+      "venue": "Maryland Zoo"
+    },
+    {
+      "title": "‘80s and ‘90s Halloween Dance Party at Creative Alliance",
+      "venue": "Creative Alliance"
+    }
+  ]
+}
