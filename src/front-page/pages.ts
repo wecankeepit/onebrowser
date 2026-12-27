@@ -39,6 +39,7 @@ import { FrontPageRestorer } from "./restore.ts";
 import { CATCH_UP_DELAY_MS, FrontPageRunner, RunQueue, type Backfilled, type RunnerDeps } from "./runner.ts";
 import { SourceAnswerer, SourceAsker, type AnswerablePage, type MadeSource, type SourcePairStore } from "./source-pair.ts";
 import type { Sorter } from "./sorter.ts";
+import { FRONT_AI, olderWords, pageSorting, sortingOf, type SortingTrouble } from "./sorting-trouble.ts";
 import { OnePageEditor, type makeOnePage, type TasteTitles } from "./one-page.ts";
 
 export const FRONT = "front";
@@ -185,6 +186,15 @@ export class FrontPages {
     return false;
   }
 
+  /** Card PA1: what keeps the AI from sorting the pages' stories now, from every page's runs of the last month; null while it sorts. */
+  #sortingTrouble(): SortingTrouble | null {
+    const { store } = this.#deps.registry;
+    const now = (this.#deps.now ?? (() => new Date()))().getTime();
+    const since = new Date(now - 30 * 86_400_000).toISOString();
+    const runs = this.entries().filter((entry) => entry.block.enabled).flatMap((entry) => entry.block.sources.filter((s) => s.refuses_here !== true).map((s) => store.frontPageRunsSince(s.id, since)));
+    return sortingOf(runs, now, store.lastGood().find((row) => row.kind === "page-model" && row.name === FRONT_AI)?.good_at ?? null).trouble;
+  }
+
   /** A page's parts, made the first time it is asked for; null for a page the config does not have. */
   page(id: string): PageParts | null {
     return this.#entry(id) ? this.#make(id) : null;
@@ -221,6 +231,10 @@ export class FrontPages {
       stateFile: join(pageDir(root, id), "published.json"),
       pageId: id,
       unfinished: () => runner.unfinishedDays(),
+      sorting: () => {
+        const trouble = this.#sortingTrouble();
+        return trouble && olderWords(trouble);
+      },
       slow: (unit, ms) => record({ level: "info", type: "front_page.slow_unit", msg: `${id === FRONT ? "" : `page ${id}: `}publish unit "${unit}" held the event loop ${ms} ms` }),
       pages: () => this.links(),
       ...(this.#deps.now ? { now: this.#deps.now } : {}),
@@ -288,6 +302,10 @@ export class FrontPages {
         block,
         queue: this.queue,
         pages: () => this.links(),
+        sorting: () => {
+          const trouble = this.#sortingTrouble();
+          return trouble && pageSorting(trouble);
+        },
         ...(onePage ? { onePage } : {}),
         ...(this.#deps.sorter ? { sorter: this.#deps.sorter, turnsADay: () => this.turnsADay() } : {}),
         ...(this.#deps.now ? { now: this.#deps.now } : {}),

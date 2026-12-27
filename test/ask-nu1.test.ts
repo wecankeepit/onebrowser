@@ -22,7 +22,7 @@ import { opencodeAdapter } from "../src/programs/opencode.ts";
 import { ProgramService, type SurfaceHeartbeat } from "../src/programs/service.ts";
 import type { Adapter, ProgramRequest, Surface, TurnResult } from "../src/programs/types.ts";
 import { Store } from "../src/store/index.ts";
-import { byWords, failWords, safeHref, whoWords } from "../src/ui/ask-view.js";
+import { byWords, failWords, pressWords, safeHref, whoWords } from "../src/ui/ask-view.js";
 
 const ADAPTERS: Partial<Record<Surface, Adapter>> = { antigravity: antigravityAdapter, codex: codexAdapter, opencode: opencodeAdapter, "claude-code": claudeAdapter };
 const OK: SurfaceHeartbeat = { driver: { ok: true }, allowance: { out: false } } as SurfaceHeartbeat;
@@ -92,7 +92,7 @@ describe("the table", () => {
         const web = adapter.argv({ tools: [...row.tools], folder: "/tmp/x", permission: row.permission, webOnly: {} } as never).join(" ");
         expect(web).toMatch(/--disable shell_tool --disable unified_exec --disable view_image --disable apps --disable goals -c skills\.include_instructions=false -c agents\.enabled=false -$/);
       }
-      if (row.surface === "claude-code") expect(argv).toMatch(/--tools=WebSearch,WebFetch$/);
+      if (row.surface === "claude-code") expect(argv).toMatch(/--tools=WebSearch,WebFetch --disable-slash-commands$/);
       if (row.surface === "opencode") {
         const permission = (JSON.parse(adapter.fixedEnv!({ tools: [...row.tools], folder: "/tmp/x" } as never)["OPENCODE_CONFIG_CONTENT"]!) as { permission: object }).permission;
         expect(permission).toEqual({ "*": "deny", webfetch: "allow", websearch: "allow" });
@@ -126,6 +126,9 @@ describe("who answers", () => {
     const off = service({ opencode: OK });
     expect(off.ask.status()).toMatchObject({ ready: null, next: { text: expect.stringContaining("your search words go to the search company TinyFish. To allow it, write ask: { opencode_search: true }") } });
     expect(whoWords(off.ask.status())).toContain("OpenCode (may not search the web yet)");
+    // Beside a program that a button installs, the button comes first and the settings line is the other way.
+    const both = service({ opencode: OK, "claude-code": why("missing") }).ask.status().next!;
+    if (process.platform !== "win32") expect(both).toMatchObject({ command: "curl -fsSL https://claude.ai/install.sh | bash", text: expect.stringContaining("ask: { opencode_search: true }") });
     expect(await off.ask.ask("x")).toMatchObject({ ok: false, failure: "nobody_ready" });
     expect(off.asked).toEqual([]);
     expect(service({ opencode: why("missing") }).ask.status().looked.at(-1)!.state).toBe("missing");
@@ -275,7 +278,7 @@ describe("the page", () => {
   async function open(answers: Record<string, { status: number; body: unknown }>) {
     dom = new JSDOM(html.replace(/<script[^>]*src=[^>]*><\/script>/g, ""), { url: "http://127.0.0.1:7700/ui/", runScripts: "outside-only", pretendToBeVisual: true });
     const window = dom.window as unknown as Record<string, unknown>;
-    Object.assign(window, { byWords, failWords, safeHref, whoWords, fetch: async (_p: string, o: { method: string }) => ({ status: answers[o.method]!.status, json: async () => answers[o.method]!.body }) });
+    Object.assign(window, { byWords, failWords, pressWords, safeHref, whoWords, fetch: async (_p: string, o: { method: string }) => ({ status: answers[o.method]!.status, json: async () => answers[o.method]!.body }) });
     dom.window.eval(`(() => {${script}})()`);
     await vi.waitFor(() => expect(dom.window.document.getElementById("ask-section")!.hidden).toBe(false));
     return dom.window.document;
@@ -299,6 +302,21 @@ describe("the page", () => {
     expect(document.getElementById("ask-by")!.textContent).toBe("Answered by Codex in 2 seconds.");
   });
 
+  it("does the next step on a press, says what it is doing, and keeps the line to type", async () => {
+    const press = { program: "claude-code", kind: "install", name: "Claude Code", text: "None here yet." };
+    const next = { text: "Open a terminal.", command: "curl x | bash", press };
+    const answers = { GET: { status: 200, body: { ready: null, looked: [], next } as unknown }, POST: { status: 202, body: {} } };
+    const document = await open(answers);
+    const button = () => document.querySelector("#ask-next button.primary") as HTMLButtonElement;
+    expect(button().textContent).toBe("Install Claude Code");
+    expect(document.querySelector("#ask-next details code")!.textContent).toBe("curl x | bash");
+    answers.GET.body = { ready: null, looked: [], next, set_up: { ...press, state: "running" } };
+    button().click();
+    await vi.waitFor(() => expect(button().textContent).toBe("Installing…"));
+    expect(button().disabled).toBe(true);
+    expect((document.querySelector("#ask-next details") as HTMLDetailsElement).open).toBe(false);
+  });
+
   it("looks again after an error at the start, and stops once it is refused", async () => {
     const good = { status: 200, body: { ready: "Codex", looked: [], not_asked: [], next: null } };
     const answers = { GET: { status: 503, body: null as unknown } };
@@ -311,7 +329,7 @@ describe("the page", () => {
     dom.window.close();
     let calls = 0;
     dom = new JSDOM(html.replace(/<script[^>]*src=[^>]*><\/script>/g, ""), { url: "http://127.0.0.1:7700/ui/", runScripts: "outside-only", pretendToBeVisual: true });
-    Object.assign(dom.window as unknown as object, { byWords, failWords, safeHref, whoWords, fetch: async () => (calls++, { status: 403, json: async () => null }) });
+    Object.assign(dom.window as unknown as object, { byWords, failWords, pressWords, safeHref, whoWords, fetch: async () => (calls++, { status: 403, json: async () => null }) });
     dom.window.eval(`(() => {${script}})()`);
     await new Promise((resolve) => setTimeout(resolve, 2_300));
     expect(calls).toBe(1);

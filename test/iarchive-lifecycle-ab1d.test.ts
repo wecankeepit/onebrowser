@@ -1609,11 +1609,11 @@ describe("a queued request's time (card AB1g)", () => {
 
   describe("the deadline", () => {
     it("its margin is the steps that can still follow, written out: the last leaf, the return, the answer's write", () => {
-      expect(LAST_LEAF_MS).toBe(15_000);
-      expect(RETURN_MS).toBe(20_000);
+      expect(LAST_LEAF_MS).toBe(21_000);
+      expect(RETURN_MS).toBe(26_000);
       expect(ANSWER_WRITE_MS).toBe(10_000);
       expect(DEADLINE_MARGIN_MS).toBe(LAST_LEAF_MS + RETURN_MS + ANSWER_WRITE_MS);
-      expect(DEADLINE_MARGIN_MS).toBe(45_000);
+      expect(DEADLINE_MARGIN_MS).toBe(57_000);
       expect(START_BEFORE_DEADLINE_MS).toBe(2 * MIN);
     });
 

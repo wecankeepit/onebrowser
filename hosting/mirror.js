@@ -229,6 +229,7 @@ async function front(user, query, places) {
     running: false,
     // The switch between the daemon's pages, as the daemon lists them.
     pages: Array.isArray(meta.pages) ? meta.pages : [],
+    ...(shown === today && typeof meta.sorting === "string" ? { sorting: { lines: [meta.sorting], link: null } } : {}),
     sources,
   });
 }

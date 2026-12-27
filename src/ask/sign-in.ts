@@ -44,6 +44,12 @@ export class SignInLook {
     return this.#held.get(surface);
   }
 
+  /** After something that may have changed it: the next look looks, however soon. */
+  forget(surface: Surface): void {
+    const held = this.#held.get(surface);
+    if (held) this.#held.set(surface, { ...held, at: 0 });
+  }
+
   /** Looks at those whose last look is old enough, one program at a time; a second caller waits for the same looks. */
   now(rows: readonly { surface: Surface; signInLook?: readonly string[] }[]): Promise<void> {
     this.#running ??= this.#all(rows).finally(() => (this.#running = null));

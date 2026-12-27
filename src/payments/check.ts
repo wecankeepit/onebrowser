@@ -5,7 +5,7 @@
  * but a short word, so no body, error text or header is stored, logged or shown. `fetch` is injected: a test never calls
  * a provider.
  *
- * The call per provider is data, in `providers.ts` (`check`): a provider with none (`other:<name>`, fal, brave, exa) is never
+ * The call per provider is data, in `providers.ts` (`check`): a provider with none (`other:<name>`, brave, exa, tinker) is never
  * checked and so never `usable`.
  */
 import { randomInt } from "node:crypto";
@@ -27,7 +27,7 @@ export const CHECK_TIMEOUT_MS = 15_000;
 
 /** The headers a check sends: the key in one header, never in the URL. */
 export function checkHeaders(spec: CheckSpec, key: string): Record<string, string> {
-  const auth: Record<string, string> = spec.auth === "bearer" ? { authorization: `Bearer ${key}` } : spec.auth === "x-api-key" ? { "x-api-key": key } : { "x-goog-api-key": key };
+  const auth: Record<string, string> = spec.auth === "bearer" ? { authorization: `Bearer ${key}` } : spec.auth === "key" ? { authorization: `Key ${key}` } : { [spec.auth]: key };
   return { ...auth, ...(spec.headers ?? {}), accept: "application/json" };
 }
 

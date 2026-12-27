@@ -37,6 +37,7 @@ computers-page
 concurrency-k1
 config
 config-shape-cf1
+connect-service
 contract-clone-ck1
 cookie-file
 dashboard

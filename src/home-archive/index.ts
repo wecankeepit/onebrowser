@@ -5,9 +5,9 @@
  * `ia_scholar` engine, an anonymous `fetch` or `resolve` of such a URL, googlong's worker child) counts against ONE hold identity, `home-archive`
  * (multi-node §11). Only its holder sends any such request; the counts and the stop ride in the hold document.
  *
- * Figures (none is raised here; they are the worker's present ones):
- *   - one request start at least 1,000 ms after the last, whatever its kind and whoever sent it (the base pacer, key `home-archive`);
- *   - replay at least 1,000 ms apart, CDX at least 2,500 ms apart, at most 1,000 CDX a day (`home-archive:replay`, `home-archive:cdx`);
+ * Figures (agreed with the owner on 26 December 2026, after the Archive had taken this address for "abusive bot traffic"; before, one a second and no day's limit):
+ *   - one request start at least 10 s after the last, whatever its kind and whoever sent it (the base pacer, key `home-archive`);
+ *   - at most 1,000 requests a day, all kinds and both nodes together; of CDX no more than that (`home-archive:replay`, `home-archive:cdx`);
  *   - at most 120 CDX in one claim (a listing needing more gives the claim back and goes on from its checkpoint);
  *   - a 429, a refused or dropped connection, three 5xx in a row or ten in the last 20 CDX answers: stop for an hour, on both nodes; but the first
  *     request after a stop has ended, if it is answered 429, refused or dropped again, stops it for a day (card H3: "once a day" is how often the
@@ -31,13 +31,16 @@ export const LINE_CLOSE_MS = 60_000;
 export const ARCHIVE_RECOVERED = "recovered";
 /** Card AB1a: the longest a `Retry-After` is taken at its word (a day); the stop is never shorter than the hour. */
 export const RETRY_AFTER_CAP_MS = 24 * 3_600_000;
-export const ARCHIVE_GAP_MS = 1_000;
-export const REPLAY_GAP_MS = 1_000;
-export const CDX_GAP_MS = 2_500;
+/** How the reason of a stop set by hand in the config begins. */
+const BY_HAND = "archive_not_before ";
+export const ARCHIVE_GAP_MS = 10_000;
+export const ARCHIVE_PER_DAY = 1_000;
+export const REPLAY_GAP_MS = ARCHIVE_GAP_MS;
+export const CDX_GAP_MS = ARCHIVE_GAP_MS;
 export const CDX_PER_DAY = 1_000;
 export const CDX_PER_CLAIM = 120;
 /** The longest a request waits for its slot before it is told to ask again (the largest gap, and a margin). */
-export const ASK_WAIT_MS = 6_000;
+export const ASK_WAIT_MS = 12_000;
 const FIVE_XX_IN_A_ROW = 3;
 const CDX_WINDOW = 20;
 const CDX_5XX_IN_WINDOW = 10;
@@ -83,7 +86,7 @@ export function archiveFailure(errorText: string): "refused" | "dropped" | null 
 }
 
 const NO_CAPS = 1_000_000_000;
-const BASE_LIMITS: Limits = { min_interval_ms: ARCHIVE_GAP_MS, jitter_ms: 0, max_per_hour: NO_CAPS, max_per_day: NO_CAPS };
+const BASE_LIMITS: Limits = { min_interval_ms: ARCHIVE_GAP_MS, jitter_ms: 0, max_per_hour: NO_CAPS, max_per_day: ARCHIVE_PER_DAY };
 const KIND_LIMITS: Record<ArchiveKind, Limits> = {
   replay: { min_interval_ms: REPLAY_GAP_MS, jitter_ms: 0, max_per_hour: NO_CAPS, max_per_day: NO_CAPS },
   cdx: { min_interval_ms: CDX_GAP_MS, jitter_ms: 0, max_per_hour: NO_CAPS, max_per_day: CDX_PER_DAY },
@@ -93,6 +96,9 @@ const KIND_LIMITS: Record<ArchiveKind, Limits> = {
 export interface HomeArchiveHost extends PrimaryHost {
   readPause(): { until: number; reason: string } | null;
   writePause(until: number, reason: string, at: number): void;
+  /** The other node's stop set by hand, kept apart from the Archive's own; `until` 0 once it is over. */
+  readHandStop(): { until: number; reason: string } | null;
+  writeHandStop(until: number, reason: string, at: number): void;
   /** Card H3: `home_archive.archive_not_before` as epoch ms, read live; 0 or absent: none. */
   notBefore?(): number;
   /** Card LC6: whether this machine's own line was certainly down at some moment between the two (`OwnLine.downBetween`). Absent: never known to be. */
@@ -106,9 +112,15 @@ export interface ClaimSession {
 
 export type AskReply = { go: true } | { go: false; until: string; why: string };
 
+interface Stop {
+  until: number;
+  reason: string;
+}
+
 export class HomeArchive {
   readonly #host: HomeArchiveHost;
-  #pause: { until: number; reason: string } | null | undefined;
+  #pause: Stop | null | undefined;
+  #hand: Stop | null = null;
   #fiveXx = 0;
   #cdxRecent: boolean[] = [];
 
@@ -133,7 +145,13 @@ export class HomeArchive {
 
   /** Every request's shared gap, and the identity's base count. Always the last lever: it orders the whole decision. */
   base(): Pacer {
-    return this.#made(HOME_ARCHIVE, BASE_LIMITS);
+    const pacer = this.#made(HOME_ARCHIVE, BASE_LIMITS);
+    // Nor within the gap of the last request there was, whoever made it: a pacer made anew after a restart, or one given the other node's counts, has no slot reserved.
+    pacer.setNotBefore((now) => {
+      const last = pacer.timestamps.at(-1) ?? 0;
+      return Math.max(this.pausedUntil(now), last > 0 && last <= now ? last + ARCHIVE_GAP_MS : 0);
+    });
+    return pacer;
   }
 
   kind(kind: ArchiveKind): Pacer {
@@ -147,9 +165,25 @@ export class HomeArchive {
 
   /* ---------- the stop ---------- */
 
-  #loaded(): { until: number; reason: string } | null {
-    if (this.#pause === undefined) this.#pause = this.#host.readPause();
+  /** The Archive's own stop as stored (from its own answers, here or on the other node), open or over. */
+  #loaded(): Stop | null {
+    if (this.#pause === undefined) {
+      this.#pause = this.#host.readPause();
+      this.#hand = this.#host.readHandStop();
+      const now = this.#now();
+      // An older build kept a stop set by hand on the other node in the Archive's own place: it is read as what it is, and the row left as it was.
+      if (this.#pause && this.#pause.reason.startsWith(BY_HAND) && this.#pause.until > now) {
+        // Later than what is kept, one lifted here (0) included: lifting writes over this row, so an older build put back has taken in a new one since.
+        if (this.#hand === null || this.#hand.until < this.#pause.until) this.#keepHand(this.#pause, now);
+        this.#pause = null;
+      }
+    }
     return this.#pause;
+  }
+
+  #keepHand(stop: Stop, now: number): void {
+    this.#hand = stop;
+    this.#host.writeHandStop(stop.until, stop.reason, now);
   }
 
   /** Card H3: `archive_not_before` while it is in the future, else 0. */
@@ -158,24 +192,48 @@ export class HomeArchive {
     return Number.isFinite(at) && at > now ? at : 0;
   }
 
-  /** The stored stop's end, while it is in the future (not `archive_not_before`). */
-  #storedUntil(now: number): number {
-    const pause = this.#loaded();
-    return pause && pause.until > now ? pause.until : 0;
+  /** When this node's own `archive_not_before` names a time that has passed: that time. It is how a stop set by hand is lifted, on each node for itself. */
+  #liftedAt(now: number): number {
+    const at = this.#host.notBefore?.() ?? 0;
+    return Number.isFinite(at) && at > 0 && at <= now ? at : 0;
   }
 
-  /** The epoch ms the stop ends, or 0 when there is none now: the later of the stored stop and `archive_not_before`. */
+  /**
+   * The kept copy of a stop set by hand on the other node, while it is open. Its time come, or lifted here ({@link #liftedAt}), it is over for good, and
+   * remembered as any ended stop is: the first request after it, if it is refused, stops for a day. The Archive's own stop beside it is not touched.
+   */
+  #handStop(now: number): Stop | null {
+    const own = this.#loaded();
+    const hand = this.#hand ?? null;
+    if (hand === null || hand.until <= 0) return null;
+    const lifted = this.#liftedAt(now);
+    if (hand.until > now && lifted === 0) return hand;
+    const ended = hand.until <= now ? hand : { until: lifted, reason: "a stop set by hand, lifted by hand" };
+    if (own === null || own.until < ended.until) {
+      this.#pause = ended;
+      this.#host.writePause(ended.until, ended.reason, now);
+    }
+    this.#keepHand({ until: 0, reason: ended.reason }, now);
+    return null;
+  }
+
+  /** The end of the Archive's own stop, while it is in the future. */
+  #ownUntil(now: number): number {
+    const own = this.#loaded();
+    return own && own.until > now ? own.until : 0;
+  }
+
+  /** The epoch ms the stop ends, or 0 when there is none now: the latest of the Archive's own, the other node's set by hand, and `archive_not_before`. */
   pausedUntil(now: number = this.#now()): number {
-    const pause = this.#loaded();
-    return Math.max(pause && pause.until > now ? pause.until : 0, this.#notBefore(now));
+    return Math.max(this.#handStop(now)?.until ?? 0, this.#ownUntil(now), this.#notBefore(now));
   }
 
   pauseReason(now: number = this.#now()): string | null {
     const until = this.pausedUntil(now);
     if (until <= 0) return null;
-    const pause = this.#loaded();
-    if (pause && pause.until === until) return pause.reason;
-    return `archive_not_before ${new Date(until).toISOString()}`;
+    if (this.#ownUntil(now) === until) return this.#loaded()!.reason;
+    const hand = this.#handStop(now);
+    return hand?.until === until ? hand.reason : `${BY_HAND}${new Date(until).toISOString()}`;
   }
 
   /**
@@ -183,6 +241,7 @@ export class HomeArchive {
    * in the hold as the pause that was open): its end is in the past and not 0 (the end of the stop an answer of another kind {@link ARCHIVE_RECOVERED}).
    */
   #afterStop(now: number): boolean {
+    this.#handStop(now);
     const pause = this.#loaded();
     return pause !== null && pause.until > 0 && pause.until <= now;
   }
@@ -216,8 +275,8 @@ export class HomeArchive {
   /** Stop for `ms` (an hour): kept, said once, and written to the hold document at once. Never shortens an open stop. */
   pause(reason: string, ms: number = ARCHIVE_PAUSE_MS): number {
     const now = this.#now();
-    const until = Math.max(now + ms, this.#storedUntil(now));
-    if (until <= this.#storedUntil(now)) return until;
+    const until = Math.max(now + ms, this.#ownUntil(now));
+    if (until <= this.#ownUntil(now)) return until;
     this.#pause = { until, reason };
     this.#host.writePause(until, reason, now);
     this.#host.record({ level: "warn", type: "home_archive.paused", msg: `home-archive: stopped until ${new Date(until).toISOString()}: ${reason}` });
@@ -228,9 +287,16 @@ export class HomeArchive {
   /** The other node's stop (a takeover's seed, or a standby's published one): only ever the later end. */
   adoptPause(until: number, reason: string): void {
     const now = this.#now();
-    if (!Number.isFinite(until) || until <= now || until <= this.#storedUntil(now)) return;
-    this.#pause = { until, reason };
-    this.#host.writePause(until, reason, now);
+    if (!Number.isFinite(until) || until <= now) return;
+    if (reason.startsWith(BY_HAND)) {
+      // Kept in a place of its own: beside it, a stop of the Archive's own is still there when this one is lifted.
+      if (this.#liftedAt(now) > 0 || until <= (this.#handStop(now)?.until ?? 0)) return;
+      this.#keepHand({ until, reason }, now);
+    } else {
+      if (until <= this.#ownUntil(now)) return;
+      this.#pause = { until, reason };
+      this.#host.writePause(until, reason, now);
+    }
     this.#host.record({ level: "warn", type: "home_archive.pause_adopted", msg: `home-archive: stopped until ${new Date(until).toISOString()} on the other node, and here too: ${reason}` });
   }
 
@@ -303,7 +369,12 @@ export class HomeArchive {
       await acquireAll(levers, ASK_WAIT_MS);
     } catch (error) {
       if (error instanceof PacedError) {
-        const why = error.name === "HeldElsewhereError" ? "held_elsewhere" : error.lever === "home-archive cdx" && error.waitMs > ASK_WAIT_MS && this.kind("cdx").navigationsToday >= CDX_PER_DAY ? "cdx_day_cap" : "gap";
+        const spent = error.name !== "HeldElsewhereError" && error.waitMs > ASK_WAIT_MS;
+        const why =
+          error.name === "HeldElsewhereError" ? "held_elsewhere"
+          : spent && this.base().navigationsToday >= ARCHIVE_PER_DAY ? "day_cap"
+          : spent && error.lever === "home-archive cdx" && this.kind("cdx").navigationsToday >= CDX_PER_DAY ? "cdx_day_cap"
+          : "gap";
         return { go: false, until: error.nextAllowedAt, why };
       }
       throw error;

@@ -347,7 +347,7 @@ describe("repairs after the second reading", () => {
     expect(ids(`sk-${letters(20)}/+${letters(20)}`, 99)).toEqual(["fal"]);
     // It is still a provider an owner can name, and its own check and reading stand.
     expect(providerById("heygen")!.check).not.toBeNull();
-    expect(PROVIDERS.filter((p) => p.shapeKnown === false).map((p) => p.id)).toEqual(["heygen", "tinker"]);
+    expect(PROVIDERS.filter((p) => p.shapeKnown === false).map((p) => p.id)).toEqual(["heygen", "tinker", "fish", "perplexity", "manus", "letta", "moonshot-cn"]);
   });
 
   it("D: a provider the catalog gives a kind publishes the catalog's, so HeyGen is never a model account at bloomwinnow", async () => {

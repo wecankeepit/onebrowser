@@ -3,6 +3,8 @@
 /** The kinds, and the fewest days without a good result that count (the owner's table; the one place these figures are). */
 export const KINDS = {
   "page-source": 3,
+  /** The AI that sorts the pages' stories (card PA1): at the first run it can't be used in, since only its owner can repair that. */
+  "page-model": 0,
   seat: 3,
   /** A level of the owner's table that the site's or the program's own catalog no longer holds: days since that began. */
   level: 3,

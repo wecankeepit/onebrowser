@@ -3,6 +3,7 @@
  * client goes over a real socket, so the headers and the form body are what the Archive would be sent). No archive.org address, no key and no
  * browser is touched: the keys are made-up strings that the tests then look for in every answer and event.
  */
+import { ARCHIVE_GAP_MS } from "../src/home-archive/index.ts";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +13,7 @@ import { Store } from "../src/store/index.ts";
 import { loadEngines } from "../src/engines/index.ts";
 import { PacedError } from "../src/policy/pacing.ts";
 import { SpnClient } from "../src/ia-save/client.ts";
-import { makeIaSaveRoute, memoryLedger, nextLocalMidnight, POLL_GAP_MS, SAVE_GAP_MS, SAVES_PER_DAY, SaveBudget, SaveStopped, URL_PER_DAY, type SaveStep } from "../src/ia-save/route.ts";
+import { POLL_GAP_MS, makeIaSaveRoute, memoryLedger, nextLocalMidnight, SAVE_GAP_MS, SAVES_PER_DAY, SaveBudget, SaveStopped, URL_PER_DAY, type SaveStep } from "../src/ia-save/route.ts";
 import { baseConfig, TEST_QUIET_FILE, yaml } from "./helpers.ts";
 
 await loadEngines();
@@ -342,7 +343,7 @@ describe("what the Archive's answers stop", () => {
 });
 
 describe("the figures, through the real pacers", () => {
-  it("captures start 20 s apart, 300 a day, polls 5 s apart, and the other calls only the base's 1 s", async () => {
+  it("captures start 20 s apart, 300 a day, and every other call waits for the Archive budget's 10 s", async () => {
     const budget = new SaveBudget(registryWith());
     await budget.step("capture", 0);
     at(SAVE_GAP_MS - 1);
@@ -351,14 +352,13 @@ describe("the figures, through the real pacers", () => {
     expect(Date.parse(early.nextAllowedAt)).toBe(BASE + SAVE_GAP_MS);
     at(SAVE_GAP_MS);
     await budget.step("capture", 0);
-    await budget.step("poll", 0).catch(() => {});
-    at(SAVE_GAP_MS + 1_000);
-    await budget.step("poll", 0);
-    at(SAVE_GAP_MS + 1_000 + POLL_GAP_MS - 1);
+    at(SAVE_GAP_MS + ARCHIVE_GAP_MS - 1);
     expect(await budget.step("poll", 0).catch((e) => e)).toBeInstanceOf(PacedError);
-    at(SAVE_GAP_MS + 1_000 + POLL_GAP_MS);
+    at(SAVE_GAP_MS + ARCHIVE_GAP_MS);
+    await budget.step("poll", 0);
+    at(SAVE_GAP_MS + 2 * ARCHIVE_GAP_MS);
     await expect(budget.step("poll", 0)).resolves.toBeUndefined();
-    at(SAVE_GAP_MS + 1_000 + POLL_GAP_MS + 1_000);
+    at(SAVE_GAP_MS + 3 * ARCHIVE_GAP_MS);
     await expect(budget.step("status", 0)).resolves.toBeUndefined();
   });
 
@@ -380,13 +380,13 @@ describe("the figures, through the real pacers", () => {
     const base = registry.homeArchive.base();
     const before = base.navigationsToday;
     await budget.step("status", 0);
-    at(1_000);
+    at(ARCHIVE_GAP_MS);
     await budget.step("capture", 0);
-    at(2_000);
+    at(2 * ARCHIVE_GAP_MS);
     await budget.step("poll", 0);
     expect(base.navigationsToday - before).toBe(3);
     registry.homeArchive.told(429);
-    at(3_000);
+    at(3 * ARCHIVE_GAP_MS);
     const stopped = await budget.step("poll", 0).catch((e) => e);
     expect(stopped).toBeInstanceOf(SaveStopped);
     expect(stopped.until).toBeGreaterThan(Date.now());

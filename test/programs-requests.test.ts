@@ -69,7 +69,7 @@ class FakeStore {
   }
 }
 
-function listening(turn: (r: ProgramRequest) => Promise<TurnResult>, over: { surfaces?: string[]; max?: number; upload?: (id: string, n: number, f: { mime: string; data: Buffer }) => Promise<string>; maySkip?: boolean } = {}) {
+function listening(turn: (r: ProgramRequest) => Promise<TurnResult>, over: { surfaces?: string[]; max?: number; upload?: (id: string, n: number, f: { mime: string; data: Buffer }) => Promise<string>; maySkip?: boolean; answersOnly?: boolean } = {}) {
   const store = new FakeStore();
   const events: { level: string; type: string; msg: string }[] = [];
   const timers: (() => void)[] = [];
@@ -82,6 +82,7 @@ function listening(turn: (r: ProgramRequest) => Promise<TurnResult>, over: { sur
     turn: async (r) => (asked.push(r), turn(r)),
     ...(over.upload ? { upload: over.upload } : {}),
     ...(over.maySkip === undefined ? {} : { maySkipPermissions: () => over.maySkip! }),
+    ...(over.answersOnly === undefined ? {} : { answersOnly: () => over.answersOnly!, lentTools: ["web search", "web fetch"] }),
     record: (e) => events.push(e),
     now: () => NOW,
     setTimeout: (fn) => (timers.push(fn), {}),
@@ -739,6 +740,77 @@ describe("a level that skips permission, asked for from the cloud (card OS1)", (
       expect((await ask(site, level)).asked[0]!.held).toBe(true);
       expect((await ask(site, level, true)).asked[0]!.held).toBeUndefined();
     }
+  });
+
+  async function lent(extra: Record<string, unknown>) {
+    const t = listening(async () => okResult(), { answersOnly: true, maySkip: true });
+    t.store.open("p1", { route: "seat", body: body({ tools: [], permissions: undefined, ...extra }) });
+    await t.requests.poll();
+    await t.settle();
+    return { asked: t.asked, doc: t.store.docs.get(`${REQ}/p1`)!.data };
+  }
+
+  it("takes a question where only answers are lent, and marks it so", async () => {
+    for (const extra of [{}, { tools: ["web search"] }, { tools: ["none"] }, { permissions: "plan" }]) {
+      const t = await lent(extra);
+      expect(t.asked).toHaveLength(1);
+      expect(t.asked[0]).toMatchObject({ answersOnly: true, held: true });
+    }
+    expect((await ask("claude-code", "plan")).asked[0]!.answersOnly).toBeUndefined();
+  });
+
+  it("answers anything more than a question there with a no that names it and the setting, and starts nothing", async () => {
+    const file = { n: 1, name: "a.txt", path: "users/o/a", sha256: "00", bytes: 1 };
+    for (const [extra, word] of [[{ tools: ["web search", "shell"] }, '"shell"'], [{ tools: ["file reads"] }, '"file reads"'], [{ tools: ["mcp:notes"] }, '"mcp:notes"'], [{ tools: ["a tool of tomorrow"] }, '"a tool of tomorrow"'], [{ files: [file] }, "carries files"], [{ permissions: "bypassPermissions" }, '"bypassPermissions"']] as const) {
+      const t = await lent(extra);
+      expect(t.asked).toEqual([]);
+      expect(t.doc).toMatchObject({ status: "error", error: { code: "invalid", message: expect.stringContaining(word) } });
+      expect((t.doc["error"] as { message: string }).message).toContain("programs.cloud_may_use_tools: true");
+    }
+  });
+
+  it("ends what is running at the owner's Disconnect, and sends nothing of it", async () => {
+    let done: (r: TurnResult) => void = () => undefined;
+    let cleaned = false;
+    const t = listening(() => new Promise((r) => (done = r)), { answersOnly: true });
+    t.store.open("p1", { route: "seat", body: body({ tools: [], permissions: undefined }) });
+    await t.requests.poll();
+    await t.settle();
+    expect(t.asked[0]!.cancelled!()).toBe(false);
+    t.requests.end();
+    expect(t.asked[0]!.cancelled!()).toBe(true);
+    const writes = t.store.writes.length;
+    done(okResult({ cleanup: () => (cleaned = true) }));
+    await t.settle();
+    expect(t.store.writes).toHaveLength(writes);
+    expect(cleaned).toBe(true);
+  });
+
+  it("starts nothing for a request that was just being taken at Disconnect", async () => {
+    const t = listening(async () => okResult(), { answersOnly: true });
+    t.store.open("p1", { route: "seat", body: body({ tools: [], permissions: undefined }) });
+    let go: () => void = () => undefined;
+    const patch = t.store.patch.bind(t.store);
+    const held = new Promise<void>((r) => (go = r));
+    t.store.patch = async (...args) => (await held, patch(...args));
+    await t.requests.poll();
+    t.requests.end();
+    go();
+    await t.settle();
+    expect(t.asked).toEqual([]);
+    expect(t.store.writes.map((w) => w.data["status"])).toEqual(["working"]);
+    expect(t.requests.inFlight).toBe(0);
+  });
+
+  it("takes nothing it found by a look that Disconnect came into", async () => {
+    const t = listening(async () => okResult(), { answersOnly: true });
+    t.store.open("p1", { route: "seat", body: body({ tools: [], permissions: undefined }) });
+    const looked = t.requests.poll();
+    t.requests.end();
+    await looked;
+    await t.settle();
+    expect(t.asked).toEqual([]);
+    expect(t.store.writes).toEqual([]);
   });
 
   it("leaves the other levels alone, and a level that is another surface's skip word", async () => {

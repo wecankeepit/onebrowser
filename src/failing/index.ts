@@ -27,7 +27,7 @@ const NAMED = 5;
 /** Tries at one day's notice. A machine that can't send says so once that day; the dashboard has it anyway. */
 const TRIES = 3;
 /** What the owner uses first, first; within a kind what stopped last. */
-const FIRST: readonly FailingKind[] = ["seat", "level", "program", "page-source", "refresh", "sign-in", "account", "account-page", "backup", "seat-reading", "engine"];
+const FIRST: readonly FailingKind[] = ["seat", "level", "program", "page-model", "page-source", "refresh", "sign-in", "account", "account-page", "backup", "seat-reading", "engine"];
 const order = (a: NotWorking, b: NotWorking): number =>
   FIRST.indexOf(a.kind as FailingKind) - FIRST.indexOf(b.kind as FailingKind) || (b.good_at ?? b.first_at ?? "").localeCompare(a.good_at ?? a.first_at ?? "") || a.label.localeCompare(b.label);
 const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
@@ -38,6 +38,8 @@ const min = (a: string | null, b: string | null): string | null => (a === null ?
 /** The thing's line without its name: when it was last good, and why it isn't. */
 export function standing(item: Pick<NotWorking, "kind" | "good_at" | "first_at" | "why" | "unconfirmed">): string {
   const since = item.good_at ?? item.first_at;
+  // Card PA1: its words name the day themselves.
+  if (item.kind === "page-model") return item.why;
   if (item.kind === "level") return `can't be used since ${since ? dayWords(since) : "it was set up"}; ${item.why}`;
   const when = item.unconfirmed
     ? `not confirmed since ${since ? dayWords(since) : "it was set up"}`
@@ -198,7 +200,8 @@ export class Failing {
       if (thing.identity === null || this.#deps.mine(thing.identity, now)) {
         const bad = thing.bad && (row.good_at === null || thing.bad.at > row.good_at) ? thing.bad : null;
         const since = max(thing.trouble ? row.first_at : (row.good_at ?? row.first_at), thing.neutral ?? null);
-        const failing = since !== null && now - Date.parse(row.began_at === null ? max(since, back)! : since) > thing.limitDays * DAY_MS && (bad !== null || !thing.needsBad);
+        // A thing that is given no days fails with its first failure.
+        const failing = since !== null && (thing.limitDays === 0 || now - Date.parse(row.began_at === null ? max(since, back)! : since) > thing.limitDays * DAY_MS) && (bad !== null || !thing.needsBad);
         if (failing) {
           if (row.began_at === null) this.#record("warn", "failing.began", thing, line(thing.label, this.#item(thing, row, bad)));
           row.began_at ??= stamp;
@@ -238,8 +241,10 @@ export class Failing {
     const at = noticeTime(now);
     if (now < at || now >= at + NOTICE_WINDOW_MS || now - this.#triedAt < HOUR_MS || registry.store.quietUntil()) return;
     const by = new Date(at + SETTLE_MS).toISOString();
-    const due = this.#shown().filter(({ item }) => item.said_at === null && item.began_at !== null && item.began_at <= by);
-    if (due.length === 0 || this.#found.some(({ item }) => item.said_at !== null && Date.parse(item.said_at) >= at)) return;
+    const saidToday = this.#found.some(({ item }) => item.said_at !== null && Date.parse(item.said_at) >= at);
+    // Card PA1: the pages' AI doesn't wait for the next day's look, whatever was said today: until it is repaired every run is for nothing.
+    const due = this.#shown().filter(({ item }) => item.said_at === null && item.began_at !== null && (item.kind === "page-model" || (!saidToday && item.began_at <= by)));
+    if (due.length === 0) return;
     // The first try of the day that fails leaves its event; a daemon started after it finds that, and leaves the day be.
     if (this.#tries.at !== at) this.#tries = { at, count: this.#triedBefore(at) ? TRIES : 0 };
     if (this.#tries.count >= TRIES) return;

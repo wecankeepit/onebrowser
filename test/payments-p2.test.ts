@@ -59,7 +59,7 @@ describe("the provider checks", () => {
 
   it("makes no call for a provider with no check", async () => {
     const { calls, fetcher } = script(200);
-    for (const provider of ["other", "other:Acme", "fal", "brave", "exa"]) expect(await checkKey(provider, KEY, fetcher)).toBeNull();
+    for (const provider of ["other", "other:Acme", "brave", "exa"]) expect(await checkKey(provider, KEY, fetcher)).toBeNull();
     expect(calls).toHaveLength(0);
   });
 

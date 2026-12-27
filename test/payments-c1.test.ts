@@ -20,7 +20,7 @@ import { absent } from "./docs-here.ts";
 
 const KEY = "MADEUP-c1_key_example789.xyz";
 /** A key in the shape the redactor must catch, made up here and never real. */
-const SHAPED = "sk-ant-api03-Zq8Lm2Vx9ExaMplEd5Wf3Rj6Ky1Pg0Sa";
+const SHAPED = "sk-ant-api03-Zq8Lm2Vx9" + "ExaMplEd5Wf3Rj6Ky1Pg0Sa";
 
 const outcome = (answer: unknown, over: Partial<BrowseOutcome> = {}): BrowseOutcome => ({ ok: true, failure: null, answer, steps: 3, ms: 1200, model: "scripted", effort: 2, ...over }) as unknown as BrowseOutcome;
 

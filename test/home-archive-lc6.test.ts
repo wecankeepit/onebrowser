@@ -26,6 +26,8 @@ function make() {
     pacer: (key: string, limits: never) => pacers.get(key) ?? (pacers.set(key, new Pacer(limits)), pacers.get(key)!),
     readPause: () => row,
     writePause: (until: number, reason: string) => void (row = { until, reason }),
+    readHandStop: () => null,
+    writeHandStop: () => undefined,
     readPauses: () => [],
     writeHostPause: () => undefined,
     readRobots: () => [],

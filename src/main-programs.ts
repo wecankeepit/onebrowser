@@ -16,6 +16,7 @@ import { cloudLookup } from "./net/cloud-lookup-first.ts";
 import "./net/http1-first.ts";
 import { leftOut } from "./config/left-out.ts";
 import { ContractClone } from "./contract/clone.ts";
+import { ASK_ORDER } from "./ask/order.ts";
 import { DefaultPick } from "./programs/default-pick.ts";
 import { versionOfEvent } from "./programs/current.ts";
 import { startUpdateRounds } from "./programs/update-runtime.ts";
@@ -319,8 +320,11 @@ export async function runPrograms(start: ProgramsStart): Promise<void> {
     underWay: (label) => registry.underWay(label),
     restartWaits: () => registry.restartWaits(),
     maySkipPermissions: () => configStore.current.config.programs?.cloud_may_skip_permissions === true,
+    answersOnly: () => configStore.current.config.programs?.cloud_may_use_tools !== true,
+    lentTools: ASK_ORDER.flatMap((row) => row.tools),
     session: () => bridge.session(),
-    taking: () => configStore.current.config.seats?.bridge?.take_requests ?? false,
+    // This role has no question box, so nothing here holds a program to answers alone (`AskService.fromCloud`): it takes requests only where its tools are lent.
+    taking: () => configStore.current.config.programs?.cloud_may_use_tools === true && (configStore.current.config.seats?.bridge?.take_requests ?? false),
     surfaces: () => programs.surfaces(),
     maxInFlight: () => programs.capacity().total * 2,
     answers: () => programs.answers(),
@@ -335,6 +339,8 @@ export async function runPrograms(start: ProgramsStart): Promise<void> {
   });
   void codexTools.now().catch(() => undefined);
   programRequests.start();
+  if (configStore.current.config.seats?.bridge?.take_requests && configStore.current.config.programs?.cloud_may_use_tools !== true)
+    registry.record({ level: "warn", type: "bridge.takes_nothing", msg: "no request is taken: with role: programs a request gets the programs' own tools, and the settings don't say programs.cloud_may_use_tools: true" });
   new NodeLostSweep({ session: () => bridge.session(), taking: () => configStore.current.config.seats?.bridge?.take_requests ?? false, record: (event) => registry.record(event) }).start();
 
   const app = buildApp({

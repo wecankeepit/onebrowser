@@ -48,6 +48,7 @@ describe("a row of Ask's order", () => {
     const claude = start(row("claude-code"));
     expect(claude.held.holds(claude.argv.map((a) => (a.startsWith("--tools=") ? `${a},Read` : a)), claude.env)).toBe(false);
     expect(claude.held.holds([...claude.argv, "--mcp-config=/x"], claude.env)).toBe(false);
+    expect(claude.held.holds(claude.argv.filter((a) => a !== "--disable-slash-commands"), claude.env)).toBe(false);
     for (const without of [{}, GATE, { ...claude.env, NO_PROXY: "127.0.0.1" }, { ...claude.env, http_proxy: "http://127.0.0.1:1" }, { ...claude.env, HTTPS_PROXY: "" }, { ...claude.env, CLAUDE_CODE_DISABLE_ATTACHMENTS: "" }]) expect(claude.held.holds(claude.argv, without)).toBe(false);
     // The person's own settings file could name another proxy, which would take the gate's place.
     for (const argv of [claude.argv.map((a) => (a === "project,local" ? "user,project,local" : a)), claude.argv.filter((a) => a !== "--setting-sources" && a !== "project,local"), [...claude.argv, "--setting-sources", "user"], [...claude.argv, "--setting-sources=user"], [...claude.argv, "--settings", "{}"]]) {

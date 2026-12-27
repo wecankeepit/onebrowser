@@ -173,3 +173,37 @@ describe("a hold lost while a request waits for its slot (card V5)", () => {
     expect(await acquireAll([{ pacer: bare, label: "anon" }], 1_000)).toBeGreaterThan(0);
   });
 });
+
+describe("a slot given out while another request waits for its own", () => {
+  const timed = () => new Pacer({ min_interval_ms: 200, jitter_ms: 0, max_per_hour: 1000, max_per_day: 1000 });
+  const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+  it("is not given out again when the first one goes: three in a row never start together", async () => {
+    const pacer = timed();
+    const starts: number[] = [];
+    const go = async () => {
+      await pacer.acquire(2_000);
+      starts.push(Date.now());
+      pacer.record(Date.now());
+    };
+    await go();
+    const second = go();
+    await pause(120);
+    const third = go();
+    await pause(120);
+    await Promise.all([second, third, go()]);
+    for (let i = 1; i < starts.length; i++) expect(starts[i]! - starts[i - 1]!, String(i)).toBeGreaterThanOrEqual(190);
+  });
+
+  it("and not used holds the next one back by that slot's own gap and no more: until one gap after it", () => {
+    const pacer = timed();
+    const now = Date.now();
+    pacer.reserve(now + 200); // the first, waiting
+    pacer.reserve(now + 400); // the second, given out and never used
+    pacer.record(now + 200);
+    expect(pacer.nextAllowedAt(now + 200)).toBe(now + 600);
+    // The next one takes its place as usual: nothing adds up.
+    pacer.record(now + 600);
+    expect(pacer.nextAllowedAt(now + 600)).toBe(now + 800);
+  });
+});

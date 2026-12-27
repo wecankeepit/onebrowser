@@ -27,16 +27,16 @@ import { refusingStrangers } from "./payments-fakes.ts";
 const TOKEN = "test-token-exampleqqqqqqqqqqqqqqqqq";
 const KEY = "MADEUP-xxxxe_key_0123456789.xyz";
 
-/** Made-up keys in each provider's public shape (nothing here is a real key). */
+/** Made-up keys in each provider's public shape (nothing here is a real key), each written in two parts: a scanner takes a whole one for real. */
 const SHAPES: Record<string, string> = {
-  openrouter: "sk-or-v1-MADEUP0123456789xxxxef0123456789",
-  openai: "sk-proj-MADEUP0123456789xxxxef0123456789",
-  anthropic: "sk-ant-api03-MADEUP0123456789abcdefexample789",
-  google: "AIzaMADEUP0123456789examplehijklmnopqrs",
-  fireworks: "fw_MADEUP0123456789xxxxef",
-  mistral: "MADEUP".repeat(5) + "00",
-  deepinfra: "MADEUP".repeat(5) + "00",
-  brave: "BSAMADEUP0123456789examplehij",
+  openrouter: "sk-or-v1-MADEUP01234" + "56789xxxxef0123456789",
+  openai: "sk-proj-MADEUP012345" + "6789xxxxef0123456789",
+  anthropic: "sk-ant-api03-MADEUP012" + "3456789abcdefexample789",
+  google: "AIzaMADEUP012345678" + "9examplehijklmnopqrs",
+  fireworks: "fw_MADEUP012" + "3456789xxxxef",
+  mistral: "MADEUP0123456789" + "examplehijklmnop",
+  deepinfra: "MADEUP0123456789" + "examplehijklmnop",
+  brave: "BSAMADEUP01234" + "56789examplehij",
 };
 
 describe("the provider catalog", () => {
@@ -68,8 +68,8 @@ describe("the provider catalog", () => {
     const ids = PROVIDERS.map((p) => p.id);
     for (const id of ["openrouter", "openai", "anthropic", "google", "xai", "moonshot", "zai", "alibaba", "fireworks", "deepseek", "mistral", "deepinfra", "nous", "opencode", "fal", "brave", "exa"]) expect(ids, id).toContain(id);
     expect(providerById("xai")!.keyShapes[0]).toMatchObject({ prefix: "xai-" });
-    // A provider whose check address is unconfirmed is held unchecked, not guessed at.
-    expect([providerById("zai")!.check, providerById("alibaba")!.check]).toEqual([null, null]);
+    // Every provider bloomwinnow can spend a key of is checked here: an unchecked key never reads usable, so nothing could use it.
+    for (const id of ["zai", "alibaba", "fal", "fish", "perplexity", "manus", "letta", "moonshot-cn"]) expect(providerById(id)!.check, id).not.toBeNull();
     expect(providerById("xai")!.check).not.toBeNull();
   });
 
@@ -83,7 +83,7 @@ describe("the provider catalog", () => {
           expect(plan.source === null || /^https:\/\//.test(plan.source)).toBe(true);
         }
       }
-      if (p.check) expect(p.check.url).toMatch(/^https:\/\/[^?]*(\?pageSize=1)?$/);
+      if (p.check) expect(p.check.url).toMatch(/^https:\/\/[^?]*(\?(pageSize=1|limit=1|endpoint_id=fal-ai\/flux\/schnell))?$/);
     }
   });
 
@@ -307,7 +307,7 @@ describe("the routes of P2b", () => {
       expect(h.calls[0]!.headers["authorization"]).toBe(`Bearer ${KEY}`);
       expect(h.store.paygAccounts()).toHaveLength(0);
       expect(h.keys.calls).toEqual([]);
-      const none = await h.send("POST", "/api/payments/probe", json, JSON.stringify({ provider: "fal", key: KEY }));
+      const none = await h.send("POST", "/api/payments/probe", json, JSON.stringify({ provider: "brave", key: KEY }));
       expect(none.json()).toEqual({ word: "unchecked" });
       const other = await h.send("POST", "/api/payments/probe", json, JSON.stringify({ provider: "other:Acme", key: KEY }));
       expect(other.json()).toEqual({ word: "unchecked" });

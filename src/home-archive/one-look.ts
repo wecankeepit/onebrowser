@@ -60,7 +60,10 @@ function sendOnce(url: string): Promise<Answer> {
     const answer: Answer = { status: null, retryAfter: null, body: Buffer.alloc(0), broke: null };
     const parts: Buffer[] = [];
     let size = 0;
+    let over = false;
     const end = (broke: string | null) => {
+      if (over) return;
+      over = true;
       answer.broke = broke;
       answer.body = Buffer.concat(parts).subarray(0, BODY_MAX);
       resolve(answer);
@@ -84,6 +87,11 @@ function sendOnce(url: string): Promise<Answer> {
       response.on("error", failed);
     });
     sent.on("error", failed);
+    // Node closes a connection the other side wants to turn into something else (a 101) without a word: without this the look would never end.
+    sent.on("close", () => {
+      // An answer that has begun says itself how it ends, after this.
+      if (answer.status === null) end("no answer (closed)");
+    });
     sent.end();
   });
 }

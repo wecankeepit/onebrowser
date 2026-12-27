@@ -119,6 +119,8 @@ export function mergeCalendar(local: CalendarDoc & Record<string, unknown>, publ
 
 export interface PublisherDeps {
   page: Pick<FrontPageDeps, "files" | "store" | "block">;
+  /** Card PA1: the one sentence the hosted copy has at its top while the stories can't be sorted; its readers are told no more. */
+  sorting?: () => string | null;
   /** Card NR1: what the page says in place of the reason of a source that refuses this machine (the runner's `refusalNote`), so the published copy says what the page does. */
   refusalNote?: (source: FrontPageSource, run: FrontPageRun | null) => string | null;
   /** The writer, or why the mirror is off (no publish block, switched off, no key file named). */
@@ -447,6 +449,7 @@ export class FrontPagePublisher {
     const today = dayIn(block.timezone, now);
     const unfinished = this.#deps.unfinished?.() ?? new Set<string>();
     const sources = inOrder(block.sources, store.frontPageOrder());
+    const sorting = this.#deps.sorting?.() ?? null;
     const meta: PublishedDoc[] = [
       {
         path: "frontPage/meta",
@@ -457,6 +460,7 @@ export class FrontPagePublisher {
           nextRunAt: nextRunAt(block.hour, block.timezone, now),
           timezone: block.timezone,
           ...(this.#deps.pages ? { pages: this.#deps.pages() } : {}),
+          ...(sorting !== null ? { sorting } : {}),
         },
       },
     ];

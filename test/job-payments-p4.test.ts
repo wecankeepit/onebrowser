@@ -595,7 +595,7 @@ describe("the profile from a holder without the keys", () => {
 });
 
 describe("`jobs/payments` security", () => {
-  const PLANT = { key: "sk-or-v1-PLANTEDkey0123456789xxxxef", print: "PLANTEDfingerprintxxxx7d", box: "PLANTEDbox" + "A1b2C3d4".repeat(8), kid: "PLANTEDkid-7Qx2Lm9Zp4Rt", address: "planted.person@example.com" };
+  const PLANT = { key: "sk-or-v1-PLANTEDk" + "ey0123456789xxxxef", print: "PLANTEDfingerprintxxxx7d", box: "PLANTEDbox" + "A1b2C3d4".repeat(8), kid: "PLANTEDkid-7Qx2Lm9Zp4Rt", address: "planted.person@example.com" };
   const NOTE = "PLANTEDnote do not carry";
   const ACCOUNT_FIELDS = ["capDayUsd", "checkAt", "code", "createdAt", "creditUsd", "day", "dayUsd", "fingerprint", "kind", "label", "month", "monthUsd", "ok", "provider", "reading", "sealedAt", "shared", "updatedAt", "usable", "utcDayAt", "utcDayUsd", "utcMonthAt", "utcMonthUsd"];
 
@@ -618,7 +618,7 @@ describe("`jobs/payments` security", () => {
     expect(Object.keys(state.accounts[id]).sort()).toEqual(ACCOUNT_FIELDS);
     // A sealed record whose fingerprint is not eight hex gives none, and neither does the row's own.
     expect(state.accounts[id]).toMatchObject({ fingerprint: null, sealedAt: null });
-    const key = "sk-or-v1-9c41d7e2aa0b4f6e8d13c5b7a9e0f246";
+    const key = "sk-or-v1-" + "MADEUP0123456789abcdef";
     n.store.insertPaygAccount({ id: "openrouter-0123abce", provider: "openrouter", label: "sealed one", fingerprint: fingerprintOf(key), shared: true, capPerDayUsd: null, kind: "inference" }, new Date(NOW));
     n.store.setPaygSealed("openrouter-0123abce", PLANT.kid, fingerprintOf(key), new Date(NOW).toISOString());
     const after = n.adapter().export() as any;

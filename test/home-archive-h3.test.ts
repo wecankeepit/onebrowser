@@ -294,3 +294,149 @@ describe("both nodes", () => {
     expect(snapshot.pauses[ARCHIVE_PAUSE_KEY]).toMatchObject({ until: BASE + 3 * HOUR });
   });
 });
+
+describe("lifting a stop that was set by hand", () => {
+  const FAR = "2099-01-01T00:00:00.000Z";
+  /** A node that has kept the other's stop, and whose own config then says `own`. */
+  const kept = (own: string | null) => {
+    const store = new Store(":memory:");
+    const before = nodeRegistry(store, "mini", null, FAR);
+    before.homeArchive.adoptPause(Date.parse(FAR), `archive_not_before ${FAR}`);
+    expect(before.homeArchive.pausedUntil()).toBe(Date.parse(FAR));
+    return nodeRegistry(store, "mini", null, own).homeArchive;
+  };
+
+  it("a time that has passed in this node's own config lifts it, and the other node's copy is not taken in again", async () => {
+    const archive = kept(ISO(-HOUR));
+    expect(archive.pausedUntil()).toBe(0);
+    archive.adoptPause(Date.parse(FAR), `archive_not_before ${FAR}`);
+    expect(archive.pausedUntil()).toBe(0);
+    expect(archive.pauseReason()).toBeNull();
+    expect(await archive.ask("replay", { cdx: 0 })).toEqual({ go: true });
+  });
+
+  it("without the line, or with a later time, the kept one stands", () => {
+    expect(kept(null).pausedUntil()).toBe(Date.parse(FAR));
+    expect(kept(ISO(HOUR)).pausedUntil()).toBe(Date.parse(FAR));
+  });
+
+  it("a stop the Archive's own answer made is not lifted by it, here or from the other node", () => {
+    const archive = nodeRegistry(undefined, "mini", null, ISO(-HOUR)).homeArchive;
+    archive.told(429, "replay");
+    expect(archive.pausedUntil()).toBe(BASE + HOUR);
+    archive.adoptPause(BASE + DAY, "429 on a replay");
+    expect(archive.pausedUntil()).toBe(BASE + DAY);
+  });
+
+  it("the first request after it, refused, stops for a day; served, the next stop is an hour again", () => {
+    const refused = kept(ISO(-HOUR));
+    refused.told(429, "replay");
+    expect(refused.pausedUntil()).toBe(BASE + DAY);
+    const served = kept(ISO(-HOUR));
+    served.told(200, "replay");
+    expect(served.pausedUntil()).toBe(0);
+    served.told(429, "replay");
+    expect(served.pausedUntil()).toBe(BASE + HOUR);
+  });
+
+  const HAND = `archive_not_before ${FAR}`;
+  const passed = ISO(-HOUR);
+  /** The same daemon with another line in its config, read live. */
+  const line = (registry: Registry, own: string | null) => {
+    const doc = baseConfig() as any;
+    doc.node = "mini";
+    doc.home_archive = { primary_hosts: [A], ...(own ? { archive_not_before: own } : {}) };
+    registry.updateConfig(parseConfig(yaml(doc)));
+    return registry.homeArchive;
+  };
+  const holdState = (registry: Registry) => new RegistryHoldState({ registry, video: () => null });
+
+  it("the first start of this build finds the other node's 2099 in the Archive's own place, and takes it for what it is", () => {
+    /** Exactly the row an older build left. */
+    const old = () => {
+      const store = new Store(":memory:");
+      store.setHomeArchivePause(Date.parse(FAR), HAND, BASE - DAY);
+      return store;
+    };
+    for (const own of [FAR, null]) {
+      const store = old();
+      expect(nodeRegistry(store, "mini", null, own).homeArchive.pausedUntil(), String(own)).toBe(Date.parse(FAR));
+      expect(store.homeArchiveHandStop()).toEqual({ until: Date.parse(FAR), reason: HAND });
+      // The old row is left for the old build, and a second start reads the same.
+      expect(store.homeArchivePause()).toMatchObject({ until: Date.parse(FAR), reason: HAND });
+      const second = nodeRegistry(store, "mini", null, null).homeArchive;
+      expect(second.pausedUntil()).toBe(Date.parse(FAR));
+      expect(second.pauseReason()).toBe(HAND);
+    }
+    const store = old();
+    expect(nodeRegistry(store, "mini", null, passed).homeArchive.pausedUntil()).toBe(0);
+    // Over, and said so in both places; no row is taken away.
+    expect(store.homeArchiveHandStop()).toMatchObject({ until: 0, reason: expect.stringMatching(/lifted by hand/) });
+    expect(store.homeArchivePause()).toMatchObject({ until: BASE - HOUR, reason: expect.stringMatching(/lifted by hand/) });
+    // The first request after it, refused, is a day, after a restart too.
+    const again = nodeRegistry(store, "mini", null, passed).homeArchive;
+    again.told(429, "replay");
+    expect(again.pausedUntil()).toBe(BASE + DAY);
+  });
+
+  it("the Archive's own stop stands when it is lifted, whichever of the two came first, and through a restart", () => {
+    for (const [name, make, until] of [
+      ["taken in over it", (r: Registry) => (r.homeArchive.told(429, "replay", DAY), r.homeArchive.adoptPause(Date.parse(FAR), HAND)), BASE + DAY],
+      ["a late refusal", (r: Registry) => (r.homeArchive.adoptPause(Date.parse(FAR), HAND), r.homeArchive.told(429, "replay")), BASE + HOUR],
+      ["a late refusal over an older build's row", (r: Registry) => (r.store.setHomeArchivePause(Date.parse(FAR), HAND, BASE), r.homeArchive.told(429, "replay")), BASE + HOUR],
+    ] as const) {
+      const store = new Store(":memory:");
+      const registry = nodeRegistry(store);
+      make(registry);
+      expect(registry.homeArchive.pausedUntil(), name).toBe(Date.parse(FAR));
+      expect(line(registry, passed).pausedUntil(), name).toBe(until);
+      expect(nodeRegistry(store).homeArchive.pausedUntil(), name).toBe(until);
+    }
+  });
+
+  it("one node lifted and refused for a day: the other, not lifted yet, takes the hold over, and keeps that day once it is lifted", () => {
+    const first = kept(passed);
+    first.told(429, "replay");
+    const lifted = nodeRegistry();
+    lifted.homeArchive.adoptPause(first.pausedUntil(), first.pauseReason()!);
+    const second = nodeRegistry(new Store(":memory:"), "mini", null, FAR);
+    second.homeArchive.adoptPause(Date.parse(FAR), HAND);
+    holdState(second).seed(HOME_ARCHIVE, holdState(lifted).snapshot(HOME_ARCHIVE));
+    expect(second.homeArchive.pausedUntil()).toBe(Date.parse(FAR));
+    expect(line(second, passed).pausedUntil()).toBe(BASE + DAY);
+    expect(holdState(second).snapshot(HOME_ARCHIVE).pauses[ARCHIVE_PAUSE_KEY]).toMatchObject({ until: BASE + DAY });
+  });
+
+  it("once lifted, the line can go: the old copy does not come back, and a new stop set by hand on the other node is taken in", () => {
+    const registry = nodeRegistry();
+    registry.homeArchive.adoptPause(Date.parse(FAR), HAND);
+    expect(line(registry, passed).pausedUntil()).toBe(0);
+    // While the passed line is there, the other node's is refused, new or old: they look the same.
+    registry.homeArchive.adoptPause(Date.parse(FAR), HAND);
+    expect(registry.homeArchive.pausedUntil()).toBe(0);
+    expect(line(registry, null).pausedUntil()).toBe(0);
+    registry.homeArchive.adoptPause(Date.parse(FAR), HAND);
+    expect(registry.homeArchive.pausedUntil()).toBe(Date.parse(FAR));
+  });
+
+  it("the gap to the last request is kept through a restart", async () => {
+    const store = new Store(":memory:");
+    nodeRegistry(store).homeArchive.base().record(BASE - 3_000);
+    const next = nodeRegistry(store).homeArchive;
+    expect(next.base().nextAllowedAt(BASE)).toBe(BASE + 7_000);
+    expect(next.pausedUntil()).toBe(0);
+  });
+
+  it("a new one that an older build, put back meanwhile, has kept in the old row stands again; lifted once more, it is over", () => {
+    const store = new Store(":memory:");
+    const until = Date.parse("2099-01-01T00:00:00.000Z");
+    const older = () => store.setHomeArchivePause(until, "archive_not_before 2099-01-01T00:00:00.000Z", BASE);
+    older();
+    expect(nodeRegistry(store, "mini", null, ISO(-HOUR)).homeArchive.pausedUntil()).toBe(0);
+    expect(nodeRegistry(store).homeArchive.pausedUntil()).toBe(0);
+    older();
+    expect(nodeRegistry(store).homeArchive.pausedUntil()).toBe(until);
+    expect(nodeRegistry(store, "mini", null, ISO(-HOUR)).homeArchive.pausedUntil()).toBe(0);
+    expect(nodeRegistry(store).homeArchive.pausedUntil()).toBe(0);
+  });
+});

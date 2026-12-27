@@ -88,6 +88,8 @@ export interface BridgeDeps {
   record: (event: { level: EventLevel; type: string; msg: string }) => void;
   /** The "uid lost, pair again" row: raised with words, cleared with null. */
   noteLost: (detail: string | null) => void;
+  /** The owner pressed Disconnect: what came from the service and still waits or runs ends (`ProgramRequests.end`). */
+  disconnected?: () => void;
   /** Internal: the services' bases, set only by tests. */
   endpoints?: { identity: string; token: string; firestore: string; functions: string; storage?: string };
   fetch?: typeof fetch;
@@ -1061,6 +1063,28 @@ export class Bridge {
     this.#state = "pairing";
     this.#pairingUntil = this.#now() + CLAIM_WAIT_MS;
     await this.#watch(this.#pairing);
+  }
+
+  /**
+   * "Disconnect": this computer takes and answers nothing more from here on, and its account at the service is ended. Whether the service was told. Called once the settings
+   * name the service no more, with what they said before.
+   */
+  async disconnect(config: SeatsBridgeConfig): Promise<boolean> {
+    this.#deps.disconnected?.();
+    const auth = this.#ensureAuth(config);
+    this.#claim = null;
+    this.#before = null;
+    this.#pairing += 1;
+    this.#beating += 1;
+    this.#pairingUntil = null;
+    this.#retrying = null;
+    this.#auth = null;
+    this.#store = null;
+    this.#state = "unpaired";
+    this.#deps.noteLost(null);
+    const told = await auth.end();
+    this.#deps.record({ level: "info", type: "bridge.disconnected", msg: told ? "disconnected from the paired service on the owner's press" : "disconnected here on the owner's press; the paired service couldn't be told" });
+    return told;
   }
 
   #expireClaim(run: number): void {

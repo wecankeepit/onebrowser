@@ -46,19 +46,19 @@ export const QUEUED_READ_MS = 10 * 60_000;
 /**
  * Card AB1g: how long before a request's `deadlineAt` the reading stops with `next`, so that the answer is written in time and the pages already read
  * are not lost to `timeout`. Made of the steps that can still follow the last time the reader looked at the clock:
- *   - the last leaf in hand: one flip's wait for its slot (`PAGE_WAIT_MS` 6 s), the flip and its settling (about 3 s) and the leaf's text-layer wait
- *     (the reader's `LEAF_FILL_MS` 6 s): 15 s;
- *   - the return, when the loan cannot be held (the hour is near): a page step's wait (6 s), the click (about 2 s), the reload and its wait for the page
- *     (the reader's `PAGE_READY_MS` 12 s): 20 s;
+ *   - the last leaf in hand: one flip's wait for its slot (`PAGE_WAIT_MS` 12 s), the flip and its settling (about 3 s) and the leaf's text-layer wait
+ *     (the reader's `LEAF_FILL_MS` 6 s): 21 s;
+ *   - the return, when the loan cannot be held (the hour is near): a page step's wait (12 s), the click (about 2 s), the reload and its wait for the page
+ *     (the reader's `PAGE_READY_MS` 12 s): 26 s;
  *   - the answer's write to the queue and the listener's round trip: 10 s.
  * The clock is the daemon's, `deadlineAt` the writer's (a skew of seconds is inside the margin's own rounding; the contract's 20 minutes are not close).
  */
-export const LAST_LEAF_MS = 15_000;
-export const RETURN_MS = 20_000;
+export const LAST_LEAF_MS = 21_000;
+export const RETURN_MS = 26_000;
 export const ANSWER_WRITE_MS = 10_000;
 export const DEADLINE_MARGIN_MS = LAST_LEAF_MS + RETURN_MS + ANSWER_WRITE_MS;
 /**
- * A new request that has less than the margin plus this before its `deadlineAt` (about three minutes: the contract's "under about 3 minutes", 165 s) takes no
+ * A new request that has less than the margin plus this before its `deadlineAt` (about three minutes: the contract's "under about 3 minutes", 177 s) takes no
  * loan and answers `timeout`, detail `deadline`, as that section says (a loan counted for a book that cannot be read): the 60 s
  * gap between loans waited for (up to 65 s), the page opened (up to 12 s) and the timer read, rounded to two minutes.
  */

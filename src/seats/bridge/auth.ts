@@ -15,7 +15,7 @@
  * The apiKey rides in request addresses, so no address is ever put in an error: errors name the service and the
  * status only (the manager's addition, plan 03558d3). Nothing here logs.
  */
-import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { parseJsonSafely } from "../../config/safe-parse.ts";
 import { failureKind, type FailureKind } from "../../policy/reach.ts";
 import { host } from "../../host/index.ts";
@@ -150,6 +150,28 @@ export class BridgeAuth {
     loseIdentity(this.#options.file);
     this.#identity = null;
     this.#idToken = null;
+  }
+
+  /**
+   * "Disconnect": the account itself is ended (Firebase Auth's `accounts:delete`, which an account may ask for itself), so that nothing that was kept of it anywhere can still
+   * speak for this computer, and the file goes. Whether the service was told; the file goes either way.
+   */
+  async end(): Promise<boolean> {
+    let told = false;
+    try {
+      if (!this.#identity) this.#identity = readIdentity(this.#options.file);
+      if (this.#identity) {
+        await this.#post("identitytoolkit", `${this.#endpoints().identity}/accounts:delete`, JSON.stringify({ idToken: await this.idToken() }), "application/json");
+        told = true;
+      }
+    } catch (error) {
+      // An account that is gone already needs no telling.
+      told = error instanceof BridgeLost || (error instanceof BridgeError && error.code === "USER_NOT_FOUND");
+    }
+    for (const file of [this.#options.file, `${this.#options.file}.lost`]) rmSync(file, { force: true });
+    this.#identity = null;
+    this.#idToken = null;
+    return told;
   }
 
   /** The pairing, written to the file beside the identity. */

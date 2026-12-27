@@ -93,6 +93,12 @@ export const SEALED_PROMPT = "You are given one task with everything it needs. D
 export const PLAN_WORDS =
   "You are in plan mode. Only look and plan: change nothing, on this computer or anywhere else. Run no shell command that writes, installs, deletes or sends anything. End your answer with the plan.";
 
+/**
+ * A prompt whose first character is "/" is one of the program's own commands to it, and those are no tools, so no list of tools holds them (`/config` writes the person's settings;
+ * measured by the second reader on 2.1.355, 27 December 2026). With this switch they do nothing. It goes wherever the tools are a list: a turn that names none has the program whole.
+ */
+const NO_COMMANDS = "--disable-slash-commands";
+
 /** The flags of a turn. The prompt is not among them: it goes on stdin. */
 export function claudeArgs(settings: TurnSettings): string[] {
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--permission-prompts", "none", "--setting-sources", "project,local", "--strict-mcp-config"];
@@ -105,7 +111,7 @@ export function claudeArgs(settings: TurnSettings): string[] {
   // `none` alone: an empty set. `--tools=` with nothing after it is the CLI's "disable all tools" (its --help), and nothing
   // is left for --disallowedTools to switch off.
   if (settings.tools.length === 1 && settings.tools[0] === NONE_TOOL) {
-    args.push("--tools=");
+    args.push("--tools=", NO_COMMANDS);
     if (settings.sealed) args.push("--system-prompt", SEALED_PROMPT);
     return args;
   }
@@ -117,7 +123,7 @@ export function claudeArgs(settings: TurnSettings): string[] {
     const builtin = [...new Set(CLAUDE_TOOLS.filter((t) => named.has(t.label)).flatMap((t) => t.names))];
     const servers = settings.tools.filter((t) => t.startsWith(MCP_PREFIX)).map((t) => t.slice(MCP_PREFIX.length));
     // One argument with `=`: --tools and --allowedTools are variadic and would swallow what followed.
-    args.push(`--tools=${builtin.join(",")}`);
+    args.push(`--tools=${builtin.join(",")}`, NO_COMMANDS);
     if (servers.length) {
       args.push(`--allowedTools=${servers.map((s) => `mcp__${s}__*`).join(",")}`);
       if (settings.mcpFile) args.push(`--mcp-config=${settings.mcpFile}`);
@@ -337,7 +343,7 @@ export const claudeAdapter: Adapter = {
     gate: true,
     holds: (argv, env) => {
       const lists = argv.filter((a) => a.startsWith("--tools"));
-      return gateIn(env) && leavesOwnSettingsOut(argv) && env[NO_CLAUDE_MD] === "1" && Object.entries(MENTIONS_STAY_TEXT).every(([name, value]) => env[name] === value) && lists.length === 1 && ["--tools=WebSearch,WebFetch", "--tools=WebSearch"].includes(lists[0]!) && argv.includes("--strict-mcp-config") && !argv.some((a) => a.startsWith("--mcp-config") || a.startsWith("--allowedTools"));
+      return gateIn(env) && leavesOwnSettingsOut(argv) && argv.includes(NO_COMMANDS) && env[NO_CLAUDE_MD] === "1" && Object.entries(MENTIONS_STAY_TEXT).every(([name, value]) => env[name] === value) && lists.length === 1 && ["--tools=WebSearch,WebFetch", "--tools=WebSearch"].includes(lists[0]!) && argv.includes("--strict-mcp-config") && !argv.some((a) => a.startsWith("--mcp-config") || a.startsWith("--allowedTools"));
     },
   },
   gateFor: ({ tools }) => tools.includes("web fetch") && tools.every((t) => GATED_WITH.has(t)),
@@ -345,7 +351,7 @@ export const claudeAdapter: Adapter = {
     by: "its command line names an empty list of tools and no server of tools",
     holds: (argv, env) => {
       const lists = argv.filter((a) => a.startsWith("--tools"));
-      return leavesOwnSettingsOut(argv) && env[NO_CLAUDE_MD] === "1" && Object.entries(MENTIONS_STAY_TEXT).every(([name, value]) => env[name] === value) && lists.length === 1 && lists[0] === "--tools=" && argv.includes("--strict-mcp-config") && !argv.some((a) => a.startsWith("--mcp-config") || a.startsWith("--allowedTools"));
+      return leavesOwnSettingsOut(argv) && argv.includes(NO_COMMANDS) && env[NO_CLAUDE_MD] === "1" && Object.entries(MENTIONS_STAY_TEXT).every(([name, value]) => env[name] === value) && lists.length === 1 && lists[0] === "--tools=" && argv.includes("--strict-mcp-config") && !argv.some((a) => a.startsWith("--mcp-config") || a.startsWith("--allowedTools"));
     },
   },
   surface: "claude-code",

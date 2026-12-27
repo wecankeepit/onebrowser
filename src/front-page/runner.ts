@@ -28,7 +28,9 @@ import type { FrontPageConfig, FrontPageSource } from "../config/schema.ts";
 import type { SecretResolver } from "../secrets/index.ts";
 import { captureSource, type CaptureState } from "./capture.ts";
 import { reachOf } from "../policy/reach.ts";
+import { accountRefusal } from "../model/refusal.ts";
 import { ModelError, organise } from "./model.ts";
+import { FRONT_AI } from "./sorting-trouble.ts";
 import { NobodySorts, type ProgramSorter } from "./sorter.ts";
 import { YOUTUBE_FRAMING } from "./youtube.ts";
 import { ASK_STAND_MS, AskRefused, AskUncertain, CLAIM_LIMIT_MS, outputFromAnswer, type Answer, type AskState, type FailWhy, type SourceAsker, refusedByRules } from "./source-pair.ts";
@@ -280,6 +282,16 @@ export class FrontPageRunner {
   /** Card NU8: this run found no program that may sort; the sources after it are left with the stories they have, and not visited. */
   #spent: string | null = null;
 
+  /** Card PA1: this run's key can't be used at all, and why, as the row of the source it was met at says it: no other source is sent with it. */
+  #refused: string | null = null;
+  /** The sources this run read after that and left unsorted. */
+  #unsorted = 0;
+
+  /** Card PA1: a source this day left unsorted for the key, whose page is kept here: sorting it opens nothing, so it doesn't matter who may visit the site now. */
+  #kept(block: FrontPageConfig, left: Readonly<Record<string, "read" | "sort">>, source: FrontPageSource, day: string): boolean {
+    return block.api_key !== undefined && left[source.id] === "sort" && source.refuses_here !== true && this.#deps.files.readCapture(day, source.id) !== null;
+  }
+
   #runnable(only: string | undefined): boolean {
     const block = this.#deps.block();
     if (block && this.#sorter(block)?.agreed() === false) return false;
@@ -312,6 +324,8 @@ export class FrontPageRunner {
       const sorter = this.#sorter(block);
       const sorting = new Set<Promise<void>>();
       this.#spent = null;
+      this.#refused = null;
+      this.#unsorted = 0;
       if (block.api_key === undefined) keyProblem = "no key for the model is named in the settings";
       else {
         try {
@@ -334,9 +348,10 @@ export class FrontPageRunner {
       // The catch-up after a stopped run reads only the sources the day has no run of; with none left it only publishes.
       const resume = why === "catch-up" && this.#unfinished[day] === "open";
       // Card NU8: and a Refresh, or a new yes, after a reading nobody could sort to its end goes on with what that one left; from the front only once nothing is left.
-      const left = sorter && whole && why === "refresh" ? this.#deps.files.readLeft(day) : {};
+      // Card PA1: with a key too, after the key or its account could not be used.
+      const left = whole && why === "refresh" ? this.#deps.files.readLeft(day) : {};
       // One that another computer reads is not waited for: it would keep every Refresh of the day from beginning at the front.
-      const goesOn = Boolean(sorter && whole && missing) || sources.some((s) => left[s.id] !== undefined && !this.#blocked(s));
+      const goesOn = Boolean(sorter && whole && missing) || sources.some((s) => left[s.id] !== undefined && (!this.#blocked(s) || this.#kept(block, left, s, day)));
       // Those left come first, then those that failed; a day's sorted ones are not paid for again.
       const inTurn = goesOn ? sources.toSorted((a, b) => Number(left[b.id] !== undefined) - Number(left[a.id] !== undefined)) : sources;
       // Written before the first source is read, so a daemon that stops in the middle finds it.
@@ -363,7 +378,7 @@ export class FrontPageRunner {
         }
         // Card J1a: a source on an identity another node holds is passed over, quietly: no run row, no event, never a failed run.
         let standby: string | null = null;
-        if (this.#blocked(source)) {
+        if (this.#blocked(source) && !this.#kept(block, left, source, day)) {
           // Card LN1: the node that holds it may be reading it for this one: the answer taken if it is in; else the source is passed over and taken later.
           if (asked.has(source.id)) {
             const got = await this.#pairLook(block, source, day, false);
@@ -403,6 +418,7 @@ export class FrontPageRunner {
         const retry = this.#retryDue(source.id, day) ? this.#retries.get(source.id)!.kind : left[source.id] === "sort" ? "sort" : null;
         this.#retries.delete(source.id);
         if (!sorter) {
+          this.#deps.files.setLeft(day, source.id, null);
           this.#set(source.id, await this.#runOne(block, source, day, apiKey, keyProblem, standby, retry));
           continue;
         }
@@ -437,6 +453,10 @@ export class FrontPageRunner {
       }
       // After every read, a single source's Refresh included.
       this.#lateLook(day);
+      if (this.#unsorted > 0) {
+        const sources = `${this.#unsorted} more ${this.#unsorted === 1 ? "source was" : "sources were"}`;
+        this.#deps.registry.record({ level: "warn", type: "front_page.not_sorted", msg: `${this.#deps.page ?? "front"}: the model's key or its account can't be used, so ${sources} read and not sorted, with no further call; a Refresh goes on from what was read` });
+      }
     } finally {
       this.#status = { ...this.#status, running: false, current: null };
       try {
@@ -448,6 +468,15 @@ export class FrontPageRunner {
         if (why === "pair" && this.#deps.jobBlocked?.() != null) this.#ownLate.add(day);
       } catch {
         /* the mirror's problem, said by the mirror; never the run's */
+      }
+      // Card PA1: the list of failing things hears of it now, and as soon as a run sorts again; not at the next hour's look.
+      const { failing } = this.#deps.registry;
+      if (failing && (this.#refused !== null || failing.names("page-model", FRONT_AI))) {
+        try {
+          failing.look();
+        } catch {
+          /* looked at again within the hour */
+        }
       }
     }
     return { started: true };
@@ -939,8 +968,9 @@ export class FrontPageRunner {
     if (mark !== null) {
       registry.record({ level: "info", profile: source.profile, type: "front_page.standby_read", msg: `${source.id}: ${mark}; ${standby} holds ${source.profile}` });
     }
-    const finish = (state: Exclude<CaptureState, "ok">, reason: string, woke: boolean, extra: object = {}): CaptureState => {
+    const finish = (state: Exclude<CaptureState, "ok">, reason: string, woke: boolean, extra: object = {}, quiet = false): CaptureState => {
       registry.store.finishFrontPageRun(id, { state, reason: tag(reason), woke, finished_at: this.#now().toISOString(), ...extra });
+      if (quiet) return state;
       registry.record({
         level: state === "skipped" ? "info" : "warn",
         profile: source.profile,
@@ -968,9 +998,17 @@ export class FrontPageRunner {
     const measured = { input_bytes: capture.bytes };
     const sorter = this.#sorter(block);
     onRead?.();
+    // Card PA1: no key here, or refused for its key or account a moment ago: the page is read and kept, and nobody is asked for it.
+    if (!sorter && this.#refused !== null) {
+      this.#unsorted += 1;
+      files.setLeft(day, source.id, "sort");
+      return finish("failed", this.#refused, captured.woke, measured, true);
+    }
     if (!apiKey && !sorter) {
       const problem = keyProblem ?? "the model's key is not available";
       if (this.#deps.keyOptional?.()) return finish("skipped", `${problem}; read and indexed here, nothing was sent to a model`, captured.woke, measured);
+      this.#refused = problem;
+      files.setLeft(day, source.id, "sort");
       return finish("failed", problem, captured.woke, measured);
     }
 
@@ -1021,6 +1059,10 @@ export class FrontPageRunner {
         return finish("failed", error.message, captured.woke, measured);
       }
       const reason = error instanceof ModelError ? `model: ${error.message}` : `model: ${(error as Error).message}`;
+      if (!sorter && error instanceof ModelError && accountRefusal(error.message) !== null) {
+        this.#refused = reason;
+        files.setLeft(day, source.id, "sort");
+      }
       const state = finish("failed", reason, captured.woke, measured);
       // Card FP1b: a model call that never got out (no name lookup, no network) is made again once, later the same day, from the capture just saved.
       if (error instanceof ModelError && error.reach === "never_reached") this.#planRetry(source, day, "model");

@@ -9,8 +9,10 @@ import type { OpencodeToolCheck } from "../programs/opencode-tools.ts";
 import type { CodexToolCheck } from "../programs/codex-tools.ts";
 import type { CheckState } from "../programs/version-check.ts";
 import type { ProgramService } from "../programs/service.ts";
-import type { Surface } from "../programs/types.ts";
-import { NOT_ASKED, orderFrom, type AskRow } from "./order.ts";
+import { NONE_TOOL } from "../programs/claude-code.ts";
+import type { ProgramRequest, Surface, TurnResult } from "../programs/types.ts";
+import { ASK_ORDER, NOT_ASKED, orderFrom, type AskRow } from "./order.ts";
+import type { SetUpKind, SetUpState, SetUpStep, ProgramSetUp } from "./set-up.ts";
 import type { SignInLook } from "./sign-in.ts";
 
 export const ASK_MAX = 8_000;
@@ -43,9 +45,13 @@ export interface AskNext {
   /** What to do once that has finished. */
   then?: { text: string; command: string };
   link?: string;
+  /** Where the page can do it on a press (src/ask/set-up.ts): `command` is then the other way. */
+  press?: SetUpStep & { name: string; text: string };
 }
 
 export interface AskStatus {
+  /** The step a press started, running or ended. */
+  set_up?: SetUpState;
   /** The program that would answer now, by the name a person knows. */
   ready: string | null;
   looked: AskLook[];
@@ -69,6 +75,8 @@ export interface AskDeps {
   opencodeLook?: Pick<OpencodeToolCheck, "state" | "now">;
   /** Whether somebody is signed in, by the program's own word; absent, only a failed question tells. */
   signIn?: Pick<SignInLook, "state" | "now">;
+  /** The steps the page can do on a press; absent, it shows what to type. */
+  setUp?: Pick<ProgramSetUp, "state" | "start">;
   /** Whether something has proved on this computer, for the version there is, that the program is kept from its files (`AskRow.unproven`); absent, nothing has. */
   proven?: (surface: Surface) => boolean;
   /** Whether a question of this program has been tried with a real sign-in (`AskRow.untried`); absent, none has. Only tests hand it in. */
@@ -172,6 +180,8 @@ export function lookAt(
   });
 }
 
+const CLOUD_STATES: ReadonlySet<AskState> = new Set(["ready", "limit", "checking", "busy", "signed_out"]);
+
 export class AskService {
   readonly #deps: AskDeps;
   constructor(deps: AskDeps) {
@@ -229,7 +239,21 @@ export class AskService {
     const looked = this.#look();
     // One that isn't here and wouldn't be asked if it were isn't named: installing it would help nobody.
     const named = looked.filter((l) => !(l.state === "missing" && l.row.unproven && !l.row.looked && !this.#deps.proven?.(l.row.surface)));
-    return { ready: looked.find((l) => l.state === "ready")?.name ?? null, looked: named.map(({ row: _row, ...look }) => look), not_asked: this.#notAsked(), next: nextStep(looked) };
+    return { ready: looked.find((l) => l.state === "ready")?.name ?? null, looked: named.map(({ row: _row, ...look }) => look), not_asked: this.#notAsked(), next: this.#pressable(nextStep(looked)), ...(this.#deps.setUp?.state() ? { set_up: this.#deps.setUp.state()! } : {}) };
+  }
+
+  /** With the button only where there is something to press it with. */
+  #pressable(next: AskNext | null): AskNext | null {
+    if (!next?.press || (this.#deps.setUp && process.platform !== "win32")) return next;
+    const { press: _press, ...typed } = next;
+    return typed;
+  }
+
+  /** The owner's press on the button of the step the page shows. False where that step isn't the next one any more. */
+  setUp(program: string, kind: SetUpKind): boolean {
+    const step = this.#pressable(nextStep(this.#look()))?.press;
+    const row = this.#look().find((l) => l.program === program)?.row;
+    return step?.program === program && step.kind === kind && row !== undefined && this.#deps.setUp!.start(row, kind);
   }
 
   /** Ask the programs that are ready, in order, until one answers, within the one time limit. */
@@ -240,6 +264,49 @@ export class AskService {
     } finally {
       this.#open -= 1;
     }
+  }
+
+  /**
+   * The programs that answer a request from the cloud where it is lent answers and no tools: those a question typed here could go to, now or once a limit, a check or a sign-in is over.
+   */
+  cloudSurfaces(): Surface[] {
+    return this.#look().filter((l) => CLOUD_STATES.has(l.state)).map((l) => l.program);
+  }
+
+  /**
+   * A request from the cloud, held as a question typed on this computer's page is: the web or nothing, whatever tools, files or level it names, by a program that something other than
+   * words keeps from this computer. `run` starts the turn. What it was told (`input`) goes as it came; the model and effort are its choice.
+   */
+  async fromCloud(request: ProgramRequest, run: (request: ProgramRequest) => Promise<TurnResult>): Promise<TurnResult> {
+    const no = (kind: "unavailable" | "allowance" | "crash", detail: string): TurnResult => ({ ok: false, error: "unavailable", kind, detail, trace: [], by: null });
+    if (request.files.length > 0) return { ok: false, error: "invalid", kind: "file", detail: "this computer answers questions only and takes no files from the paired service", trace: [], by: null };
+    await this.#versions(request.surface);
+    await this.#signIns();
+    const at = () => this.#look().find((l) => l.program === request.surface);
+    const against = (): string | null => {
+      const now = at();
+      return !now ? `${request.surface} isn't asked from the paired service on this computer` : now.state === "ready" || now.again ? null : `${now.name} can't answer from the paired service just now (${now.state})`;
+    };
+    const why = against();
+    const found = at();
+    if (why !== null || !found) return found?.state === "signed_out" ? { ok: false, error: "auth_required", detail: why!, trace: [], by: null } : no(found?.state === "limit" ? "allowance" : "unavailable", why!);
+    const { row } = found;
+    const { files: _files, permission: _permission, tools: named, ...asked } = request;
+    const none = named.length === 1 && named[0] === NONE_TOOL;
+    const less = this.#searchOnly(row) !== null;
+    // Never the owner's own instructions file: their yes to it (`ask.codex_instructions`) was for questions they type themselves, and whoever asks from there could have it read back.
+    return run({
+      ...asked,
+      files: [],
+      ...(none
+        ? { tools: [NONE_TOOL], sealed: true as const }
+        : { tools: less ? ["web search"] : [...row.tools], ...(row.permission ? { permission: row.permission } : {}), webOnly: { ...(this.#deps.config()?.opencode_search ? { searchWith: "tinyfish" as const } : {}) } }),
+      beforeStart: async () => {
+        await this.#versions(row.surface);
+        // An update while it waited: a version nobody has looked at opens no page.
+        return against() ?? (!none && !less && this.#searchOnly(row) !== null ? "its version changed while it waited" : null);
+      },
+    });
   }
 
   #open = 0;
@@ -325,21 +392,28 @@ export class AskService {
     if (stopped !== null) return { ok: false, failure: "failed", message: `${stopped} took the question and came to no answer. Ask again, or ask it another way.`, tried, next: null, ms };
     // What was just found out stands over what the programs had said before.
     const looked = this.#look().map((l) => ({ ...l, state: tried.find((t) => t.program === l.program)?.state ?? l.state, ...(found.has(l.program) ? { why: found.get(l.program)! } : {}) }));
-    return { ok: false, failure: "nobody_ready", message: "No program on this computer can answer just now.", tried, next: nextStep(looked), ms };
+    return { ok: false, failure: "nobody_ready", message: "No program on this computer can answer just now.", tried, next: this.#pressable(nextStep(looked)), ms };
   }
+}
+
+/** A program's catalog as a computer that lends the cloud answers and no tools publishes it: the web, no files and no level to choose. */
+export function answersCatalog<T extends { site: Surface; tools: { label: string }[]; permissions: string[]; takes?: unknown }>(doc: T): T {
+  const web = ASK_ORDER.find((row) => row.surface === doc.site)?.tools ?? [];
+  const { takes: _takes, ...rest } = doc;
+  return { ...rest, tools: doc.tools.filter((t) => t.label === NONE_TOOL || web.includes(t.label)), permissions: [] } as unknown as T;
 }
 
 const timeOf = (iso: string): string => new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 
-/** Nearest to ready first: a sign-in, then a wait, then an installation, then a switch in the settings. Null while one is ready. */
+/** Nearest to ready first: a sign-in, then a wait, then an installation, then a switch in the settings (which an installation's words name too). Null while one is ready. */
 export function nextStep(looked: readonly (AskLook & { row: AskRow })[], words: { again: string; purpose: string; noModel?: (look: AskLook) => string; newTools?: (look: AskLook) => string | null } = { again: "ask again", purpose: "for questions" }): AskNext | null {
   const again = words.again;
   const Again = again[0]!.toUpperCase() + again.slice(1);
   if (looked.some((l) => l.state === "ready")) return null;
   const first = (state: AskState) => looked.find((l) => l.state === state);
   const out = first("signed_out");
-  if (out?.again) return { text: `${out.name} needs you to sign in again. Open a terminal, type the line below and follow it. Then ${again}.`, command: out.row.signIn };
-  if (out) return { text: `${out.name} is on this computer and isn't signed in. Open a terminal, type the line below and follow it.${out.row.signInLook ? " This page notices when you're done." : ` Then ${again}.`}`, command: out.row.signIn };
+  if (out?.again) return { text: `${out.name} needs you to sign in again. Open a terminal, type the line below and follow it. Then ${again}.`, command: out.row.signIn, press: { program: out.program, kind: "sign_in", name: out.name, text: `${out.name} is on this computer and needs your sign-in. Its own page opens in your browser.` } };
+  if (out) return { text: `${out.name} is on this computer and isn't signed in. Open a terminal, type the line below and follow it.${out.row.signInLook ? " This page notices when you're done." : ` Then ${again}.`}`, command: out.row.signIn, press: { program: out.program, kind: "sign_in", name: out.name, text: `${out.name} is on this computer and needs your sign-in. Its own page opens in your browser.` } };
   const busy = first("busy");
   if (busy) return { text: `${busy.name} is busy with other questions. ${Again} in a minute.` };
   const checking = first("checking");
@@ -347,7 +421,10 @@ export function nextStep(looked: readonly (AskLook & { row: AskRow })[], words: 
   const limit = first("limit");
   if (limit) return { text: `${limit.name} has used up its allowance. ${Again} ${limit.until ? `after ${timeOf(limit.until)}` : "later"}.` };
   const search = first("no_search");
-  if (search) return { text: `${search.name} is on this computer and waits for your yes to search the web: your search words go to the search company TinyFish. To allow it, write ask: { ${search.row.needsYes}: true } in the settings.` };
+  const allow = search ? `${search.name} is on this computer and waits for your yes to search the web: your search words go to the search company TinyFish. To allow it, write ask: { ${search.row.needsYes}: true } in the settings.` : "";
+  // A program that a button installs goes before a line in the settings: a person who has only OpenCode would have no button at all.
+  const easy = process.platform !== "win32" && looked.some((l) => l.state === "missing" && !l.row.unproven && l.row.install);
+  if (search && !easy) return { text: allow };
   // A program that is here and isn't asked for want of a proof: why, and that any other one helps.
   const held = first("unproven");
   const because = held ? `${held.name} is on this computer and isn't asked: ${held.why}. Another program can answer. ` : "";
@@ -356,10 +433,11 @@ export function nextStep(looked: readonly (AskLook & { row: AskRow })[], words: 
     const { install, signIn, signInLook, get } = missing.row;
     if (!install || process.platform === "win32") return { text: `${because}Install ${missing.name} on this computer. Then open a terminal, type the line below and follow it.`, command: signIn, link: get };
     return {
-      text: `${because}Install ${missing.name} on this computer. ${install.needs} First, open a terminal, type the line below and wait for it to finish.`,
+      text: `${because}${allow && `${allow} Or another program: `}Install ${missing.name} on this computer. ${install.needs} First, open a terminal, type the line below and wait for it to finish.`,
       command: install.line,
       then: { text: `Second, sign in: type this line in a new terminal window and follow it. ${signInLook ? "This page notices when you're done." : `Then ${again}.`}`, command: signIn },
       link: get,
+      press: { program: missing.program, kind: "install", name: missing.name, text: `${because}Your questions are answered by an AI program you're signed in to, and there is none here yet. ${missing.name} is one. ${install.needs}` },
     };
   }
   const strange = first("new_tools");

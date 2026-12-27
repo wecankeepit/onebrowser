@@ -36,6 +36,35 @@ export function emptyReason(body: EmptyBody): { reason: string; words: string } 
 /** An answer's empty reason as an error says it: "(IMAGE_SAFETY)", or "(STOP): words only, "I can't…"". */
 export const saidEmpty = ({ reason, words }: { reason: string; words: string }): string => `(${reason})${words ? `: words only, "${words.slice(0, 100)}"` : ""}`;
 
+/** Why a key, or the account behind it, can't be used at all: the credit is gone, the key is refused, or the quota of a day or longer is used up. */
+export type AccountRefusal = "credit" | "key" | "limit";
+
+/** Said after the status of a 429 whose whole body names the quota of a day or longer, or a spending cap: the first words of Google's body are the same for a minute's. */
+export const QUOTA_GONE = ", its quota is used up";
+const LONG_QUOTA = /per[_ ]?day|per[_ ]?month|\bdaily\b|\bmonthly\b|spend(?:ing)? (?:cap|limit)/i;
+export const quotaGone = (status: number, body: unknown): boolean => status === 429 && LONG_QUOTA.test(JSON.stringify(body ?? ""));
+
+/**
+ * Whether a call's error says that every further call with this key would be refused too, read from the error's own words. Null for an ordinary 429 (a minute's), a 5xx, a 403 about
+ * what was sent, and whatever else may be one call's bad luck.
+ */
+export function accountRefusal(message: string): AccountRefusal | null {
+  const found = /\bthe model answered HTTP (\d{3})\b(.*)/s.exec(message);
+  if (!found) return null;
+  const [status, said] = [Number(found[1]), found[2]!];
+  if (status === 402) return "credit";
+  if (status === 401) return "key";
+  if (status === 400) return /api[ _]key (?:not valid|expired|invalid)|api_key_invalid/i.test(said) ? "key" : null;
+  if (status === 403) {
+    if (/moderat|flagged|safety/i.test(said)) return null;
+    if (/billing|prepa(?:id|y)|\bcredits?\b/i.test(said)) return "credit";
+    return /\bkey\b|permission|project|account|consumer|credential|denied|disabled|suspended|unregistered/i.test(said) ? "key" : null;
+  }
+  if (status !== 429) return null;
+  if (/prepa(?:id|y)|\bcredits?\b.*\b(?:depleted|exhausted|used up)|insufficient[ _](?:quota|credits?|balance)/i.test(said)) return "credit";
+  return said.startsWith(QUOTA_GONE) || LONG_QUOTA.test(said) ? "limit" : null;
+}
+
 /**
  * The class of a refused or failed call, as a run's tally counts it: its HTTP status when the model answered one,
  * else what kind of nothing came back, with the model's reason when it gave one.

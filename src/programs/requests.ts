@@ -14,6 +14,7 @@ import type { BridgeFirestore, FirestoreDocument } from "../seats/bridge/firesto
 import { ANSWER_WRITE_WAITS_MS, CANCEL_CHECK_MS } from "../seats/bridge/requests.ts";
 import { ERROR_QUIET_MS, POLL_HOT_FOR_MS, POLL_HOT_MS, POLL_IDLE_MS } from "../seats/bridge/index.ts";
 import { readFileSync } from "node:fs";
+import { NONE_TOOL } from "./claude-code.ts";
 import { bodySites, isProgramDocument, PROGRAM_SURFACES } from "./ids.ts";
 import { type Answers, REQUESTS_BEAT_FIELD } from "./others.ts";
 import type { Candidate, ProgramMessage, ProgramFileClaim, ProgramRequest, Surface, TurnResult } from "./types.ts";
@@ -56,6 +57,21 @@ export function skipRefusal(request: Pick<ProgramRequest, "surface" | "candidate
 function skips(body: unknown): boolean {
   const level = (body as { permissions?: unknown } | null | undefined)?.permissions;
   return typeof level === "string" && bodySites(body).some((site) => SKIP_LEVELS[site as Surface]?.includes(level));
+}
+
+/** What a request names beyond a question with the web, in words, or null: a tool that isn't lent, a file, a level that skips a program's checks. A list of what may come in, not of what may not. */
+function beyondAnswers(body: unknown, lent: readonly string[]): string | null {
+  const b = (body ?? {}) as { tools?: unknown; files?: unknown };
+  const tools = (Array.isArray(b.tools) ? b.tools : []).filter((t) => typeof t !== "string" || (t !== NONE_TOOL && !lent.includes(t)));
+  if (tools.length > 0) return `names ${tools.slice(0, 5).map((t) => `"${String(t).slice(0, 60)}"`).join(", ")}`;
+  if (Array.isArray(b.files) && b.files.length > 0) return "carries files";
+  return skips(body) ? `names the permission level "${String((body as { permissions: unknown }).permissions)}"` : null;
+}
+
+/** The answer to such a request where only answers are lent: said by name, never quietly cut. */
+export function answersOnlyRefusal(body: unknown, lent: readonly string[]): string | null {
+  const beyond = beyondAnswers(body, lent);
+  return beyond === null ? null : `this computer answers questions with the web and nothing else, and this request ${beyond}; it runs such a request only where its settings have programs.cloud_may_use_tools: true`;
 }
 
 /** The candidates of a body (card F2), or the words saying why they are not one list of program surfaces. */
@@ -148,6 +164,10 @@ export interface ProgramRequestDeps {
   restartWaits?: () => boolean;
   /** Card OS1: `programs.cloud_may_skip_permissions`, read live. Absent, false. */
   maySkipPermissions?: () => boolean;
+  /** This computer lends the cloud answers and no tools (`programs.cloud_may_use_tools` isn't true), read live. Absent, it lends them. */
+  answersOnly?: () => boolean;
+  /** The tools a question may still name there: the web's. Absent, none. */
+  lentTools?: readonly string[];
   session: () => { store: BridgeFirestore; owner: string } | null;
   /** seats.bridge.take_requests, and the surfaces on. */
   taking: () => boolean;
@@ -189,6 +209,18 @@ export class ProgramRequests {
     return this.#inFlight;
   }
 
+  /** Counts the owner's presses on Disconnect: a request taken before one is over. */
+  #ends = 0;
+  /** The owner disconnected this computer: what came from there and waits or runs ends where it can, and no answer goes out. */
+  end(): void {
+    this.#ends += 1;
+    this.#left.clear();
+  }
+
+  #disconnected(): void {
+    this.#deps.record({ level: "info", type: "bridge.request_closed", msg: "a program request ended when this computer was disconnected; nothing of it was sent" });
+  }
+
   start(): void {
     if (this.#started) return;
     this.#started = true;
@@ -204,6 +236,8 @@ export class ProgramRequests {
     if (!this.#deps.taking() || !this.#deps.surfaces().length) return;
     const session = this.#deps.session();
     if (!session) return;
+    // Before the first wait: a Disconnect during any of them ends what this look found.
+    const ends = this.#ends;
     let open: FirestoreDocument[];
     try {
       open = await session.store.where(`users/${session.owner}/bridge/v1`, "requests", "status", "open", POLL_LOOK);
@@ -219,15 +253,16 @@ export class ProgramRequests {
       // A request is left where it is while none of the surfaces it names is on (a candidate on one that is off is passed over, `missing`).
       if (!bodySites(doc.data["body"]).some((site) => this.#deps.surfaces().includes(site))) continue;
       if (this.#deps.others && (await this.#forAnother(doc))) continue;
+      if (ends !== this.#ends) return;
       this.#inFlight++;
-      void this.#take(session.store, doc);
+      void this.#take(session.store, doc, ends);
     }
   }
 
-  async #take(store: BridgeFirestore, doc: FirestoreDocument): Promise<void> {
+  async #take(store: BridgeFirestore, doc: FirestoreDocument, ends: number): Promise<void> {
     const ended = this.#deps.underWay?.("program request");
     try {
-      await this.#run(store, doc);
+      await this.#run(store, doc, ends);
     } catch (error) {
       this.#error(error instanceof Error ? `a program request failed: ${error.message.slice(0, 120)}` : "a program request failed");
     } finally {
@@ -268,11 +303,12 @@ export class ProgramRequests {
     const sites = bodySites(doc.data["body"]);
     const skip = skips(doc.data["body"]);
     const here = answers?.() ?? this.#deps.surfaces();
-    const unable = !sites.some((site) => here.includes(site)) ? "its program isn't installed or signed in here" : skip && this.#deps.maySkipPermissions?.() !== true ? "its permission level isn't allowed here" : null;
+    const beyond = beyondAnswers(doc.data["body"], this.#deps.lentTools ?? []) !== null;
+    const unable = !sites.some((site) => here.includes(site)) ? "its program isn't installed or signed in here" : beyond && this.#deps.answersOnly?.() === true ? "this computer lends no tools" : skip && this.#deps.maySkipPermissions?.() !== true ? "its permission level isn't allowed here" : null;
     const full = this.#inFlight >= (atOnce?.() ?? Infinity);
     // One that names this computer, or that no other may take, is this one's whatever it can do.
     if ((unable === null && !full && takesLast?.() !== true) || (this.#deps.leases?.others(doc.data) ?? "any") !== "any") return this.#keep(doc);
-    const able = (await others().catch(() => [])).filter((one) => sites.some((site) => one.takes.includes(site)) && (!skip || one.skips));
+    const able = (await others().catch(() => [])).filter((one) => sites.some((site) => one.takes.includes(site)) && (!skip || one.skips) && (!beyond || one.tools));
     const room = able.some((one) => one.room > 0);
     // Better an answer late than a no at once: with every computer that can answer full, one that can't leaves it be, and its time doesn't run.
     if (unable !== null && able.length > 0 && !room) {
@@ -301,14 +337,14 @@ export class ProgramRequests {
 
   /** What this computer's own heartbeat says of the requests it takes, for the others' `#forAnother`; nothing while it takes none. */
   heartbeat(): Record<string, unknown> {
-    const { taking, answers, surfaces, atOnce, maySkipPermissions, restartWaits } = this.#deps;
+    const { taking, answers, surfaces, atOnce, maySkipPermissions, answersOnly, restartWaits } = this.#deps;
     if (!taking() || restartWaits?.() === true) return {};
     const takes = [...(answers?.() ?? surfaces())];
     if (takes.length === 0) return {};
-    return { [REQUESTS_BEAT_FIELD]: { takes, skips: maySkipPermissions?.() === true, room: Math.max(0, (atOnce?.() ?? this.#deps.maxInFlight()) - this.#inFlight) } satisfies Answers };
+    return { [REQUESTS_BEAT_FIELD]: { takes, skips: maySkipPermissions?.() === true && answersOnly?.() !== true, tools: answersOnly?.() !== true, room: Math.max(0, (atOnce?.() ?? this.#deps.maxInFlight()) - this.#inFlight) } satisfies Answers };
   }
 
-  async #run(store: BridgeFirestore, doc: FirestoreDocument): Promise<void> {
+  async #run(store: BridgeFirestore, doc: FirestoreDocument, ends: number): Promise<void> {
     const id = doc.path.split("/").at(-1) ?? "";
     const startedAt = new Date(this.#now());
     let taken: FirestoreDocument | null;
@@ -324,10 +360,17 @@ export class ProgramRequests {
       this.#deps.record({ level: "info", type: "bridge.request_skipped", msg: "an open request changed before it was taken; it is left" });
       return;
     }
+    if (ends !== this.#ends) {
+      this.#disconnected();
+      return;
+    }
     this.#hotUntil = this.#now() + POLL_HOT_FOR_MS;
     const read = doc.data["route"] !== "seat" ? 'a request\'s "route" must be "seat"' : programRequestFrom(doc.data["body"], id, this.#now());
     // Card OS1: whoever can write a request is not at this computer, so the levels that skip its checks need its owner's setting.
-    const request = typeof read !== "string" && this.#deps.maySkipPermissions?.() !== true ? (skipRefusal(read) ?? { ...read, held: true as const }) : read;
+    // Where only answers are lent, a request for more is answered with a no that names what it was and which setting it is.
+    const answersOnly = this.#deps.answersOnly?.() === true;
+    const held = answersOnly || this.#deps.maySkipPermissions?.() !== true;
+    const request = typeof read !== "string" && held ? ((answersOnly ? answersOnlyRefusal(doc.data["body"], this.#deps.lentTools ?? []) : skipRefusal(read)) ?? { ...read, held: true as const, ...(answersOnly ? { answersOnly: true as const } : {}) }) : read;
     if (typeof request === "string") {
       this.#deps.record({ level: "warn", type: "bridge.request_invalid", msg: `a program request was answered invalid: ${request}` });
       await this.#finish(store, doc.path, "error", { error: { code: "invalid", message: request } }, lease);
@@ -337,6 +380,7 @@ export class ProgramRequests {
 
     let closed: string | null = null;
     let watching = true;
+    const over = () => closed !== null || ends !== this.#ends;
     // Card N1: what the loss event says this surface's turn did (hermes's agent runs in the host's gateway and may finish there).
     if (lease && request.surface === "hermes") lease.words = "hermes: stopped waiting, result discarded (its agent may finish in the gateway)";
     else if (lease && "candidates" in request && request.candidates) lease.words = "the turn was stopped where it can be (hermes, if placed there: stopped waiting) and its result discarded";
@@ -358,7 +402,7 @@ export class ProgramRequests {
     this.#schedule(() => void watch(), CANCEL_CHECK_MS);
     let result: TurnResult;
     try {
-      result = await this.#deps.turn({ ...request, cancelled: () => closed !== null || (lease?.lost() ?? null) !== null });
+      result = await this.#deps.turn({ ...request, cancelled: () => over() || (lease?.lost() ?? null) !== null });
     } catch (error) {
       watching = false;
       throw error;
@@ -374,6 +418,12 @@ export class ProgramRequests {
     if (closed) {
       if (result.ok) result.cleanup();
       closedHere();
+      return;
+    }
+    if (ends !== this.#ends) {
+      watching = false;
+      if (result.ok) result.cleanup();
+      this.#disconnected();
       return;
     }
     if (result.ok) {

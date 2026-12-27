@@ -1,11 +1,13 @@
 /**
  * The bloomwinnow bridge's routes (card t1, commit 2): `GET /api/seats/bridge`, its state (never its uid, its token or
- * a code), and `POST /api/seats/bridge/pair`, a one-time code for the owner's page, answered there alone. 503
+ * a code), `POST /api/seats/bridge/connect` and `…/disconnect`, which write the service into the settings and take it out, and `POST /api/seats/bridge/pair`, a one-time code for the owner's page, answered there alone. 503
  * not_configured without `seats.bridge`; a failure of bloomwinnow's services is 502 with the service and its status.
  */
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { refusal, untilGone, type PressHere } from "./press.ts";
 import { BridgeError, PairRefused } from "../seats/bridge/auth.ts";
+import type { SeatsBridgeConfig } from "../config/schema.ts";
+import type { ServiceConfig } from "../seats/bridge/connect.ts";
 import { NoSuchClaim, type Bridge } from "../seats/bridge/index.ts";
 
 export type OperatorHere = (request: FastifyRequest) => Promise<boolean>;
@@ -24,6 +26,14 @@ export interface OnlyComputer {
   another: () => Promise<void>;
 }
 
+/** What "Connect" and "Disconnect" do to the settings; `read` asks the service for its public configuration. */
+export interface ServiceSettings {
+  read: () => Promise<ServiceConfig>;
+  write: (service: ServiceConfig) => Promise<void>;
+  remove: () => Promise<void>;
+  current: () => SeatsBridgeConfig | null;
+}
+
 export const SAY_FIRST = {
   error: "another_computer",
   message: 'say first whether onebrowser already runs on another computer with this account, so that two computers don\'t do the same work: {"another": true} or {"another": false}',
@@ -39,6 +49,8 @@ export function registerBridgeRoutes(
   only?: OnlyComputer,
   /** What the pairing code and the yes take besides (press.ts); absent on a node that runs programs only, which has no page to press on. */
   press?: PressHere,
+  /** Absent on a node that runs programs only: its settings are written by hand. */
+  service?: ServiceSettings,
 ): void {
   const notConfigured = { error: "not_configured", message: "the bridge is not configured (no seats.bridge in the config)" };
 
@@ -50,6 +62,56 @@ export function registerBridgeRoutes(
     const { account: _account, ...claim } = status.claim;
     return reply.code(200).send({ ...status, claim });
   });
+
+  /**
+   * "Connect" and "Disconnect". Both change the settings file, so both take the owner in person and JSON, as the yes below does. Connecting asks the service's page for its public
+   * configuration and calls nothing else; the code is asked for after it, with `pair`.
+   */
+  const refuse = (reply: FastifyReply, code: number, body: object): false => {
+    void reply.code(code).send(body);
+    return false;
+  };
+  const inPerson = async (request: FastifyRequest, reply: FastifyReply): Promise<boolean> => {
+    if (!(await operatorHere(request))) return refuse(reply, 403, NOT_HERE);
+    if (!/^application\/json\s*(;|$)/i.test(request.headers["content-type"] ?? "")) return refuse(reply, 415, { error: "unsupported_media_type", message: "the body must be JSON" });
+    const pressed = press ? await press(request, null) : null;
+    if (pressed && !pressed.ok) return refuse(reply, 403, refusal(pressed.why));
+    return true;
+  };
+  if (service) {
+    app.post("/api/seats/bridge/connect", async (request, reply) => {
+      if (!(await inPerson(request, reply))) return reply;
+      if (service.current()) return reply.code(409).send({ error: "connected", message: "a paired service is set up on this computer already" });
+      let found: ServiceConfig;
+      try {
+        found = await service.read();
+      } catch (error) {
+        return reply.code(502).send({ error: "bridge_failed", message: error instanceof BridgeError ? error.message : "its page could not be read" });
+      }
+      try {
+        await service.write(found);
+      } catch {
+        // The reason can quote the settings file, so it isn't passed on.
+        return reply.code(500).send({ error: "settings", message: "the settings file couldn't be changed, so nothing is connected" });
+      }
+      if (!service.current()) return reply.code(500).send({ error: "settings", message: "the settings were written but not taken; look at the message on this page" });
+      return reply.code(200).header("cache-control", "no-store").send(bridge.status());
+    });
+
+    app.post("/api/seats/bridge/disconnect", async (request, reply) => {
+      if (!(await inPerson(request, reply))) return reply;
+      const before = service.current();
+      if (!before) return reply.code(503).send(notConfigured);
+      try {
+        await service.remove();
+      } catch {
+        // Other settings may need the service (`holds`); then nothing is given up.
+        return reply.code(500).send({ error: "settings", message: "the settings file couldn't be changed, so nothing was disconnected: another setting in it may need the paired service" });
+      }
+      if (service.current()) return reply.code(500).send({ error: "settings", message: "the settings were written but not taken; look at the message on this page" });
+      return reply.code(200).header("cache-control", "no-store").send({ disconnected: true, told: await bridge.disconnect(before) });
+    });
+  }
 
   app.post("/api/seats/bridge/pair", async (request, reply) => {
     if (!(await operatorHere(request))) return reply.code(403).send(NOT_HERE);

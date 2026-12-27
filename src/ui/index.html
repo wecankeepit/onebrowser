@@ -9,13 +9,13 @@
     <link rel="stylesheet" href="./style.css" />
     <!-- Card u1: the bloomwinnow panel's own few rules, beside the page's stylesheet. -->
     <style>
-      #seats-section .seats-line { display: flex; align-items: center; gap: 8px; margin: 0; }
-      #seats-section .seats-sub { margin: 4px 0 0; color: var(--muted, #666); }
-      #seats-section .seats-actions button, #seats-claim button { width: 100%; min-height: 44px; margin-top: 10px; }
+      :is(#connect-section, #seats-section) .seats-line { display: flex; align-items: center; gap: 8px; margin: 0; }
+      :is(#connect-section, #seats-section) .seats-sub { margin: 4px 0 0; color: var(--muted, #666); }
+      :is(#connect-section, #seats-section) .seats-actions button, #seats-claim button { width: 100%; min-height: 44px; margin-top: 10px; }
       #seats-claim p { margin: 0; padding: 0 0.85rem; }
       #seats-claim .seats-actions { padding: 0 0.85rem 0.6rem; }
-      #seats-section .seats-code { margin-top: 12px; }
-      #seats-section .seats-code-value { font: 600 2.5rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.15em; overflow-wrap: anywhere; user-select: all; margin: 0; }
+      :is(#connect-section, #seats-section) .seats-code { margin-top: 12px; }
+      :is(#connect-section, #seats-section) .seats-code-value { font: 600 2.5rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.15em; overflow-wrap: anywhere; user-select: all; margin: 0; }
       #seats-section .seats-sites li button { min-height: 44px; margin-top: 6px; }
     </style>
     <!-- Card NU1: the question box's own few rules. -->
@@ -36,6 +36,8 @@
       #ask-section p { margin: 8px 0 0; }
       #ask-who, #ask-by { color: var(--ink-dim); }
       #ask-say { margin-left: 10px; }
+      #ask-next details { margin-top: 10px; }
+      #ask-next summary { color: var(--ink-dim); }
       #ask-next code { overflow-wrap: anywhere; }
       #ask-answer { white-space: pre-wrap; overflow-wrap: anywhere; }
       #ask-links { margin: 8px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
@@ -46,7 +48,10 @@
       #computers-section button { display: block; min-height: 44px; margin-top: 6px; }
       #computers-section button[hidden] { display: none; }
       #computers-say { margin: 8px 0 0; }
-      #phone-section .card { padding: 14px; }
+      #phone-section .card, #connect-section .card { padding: 14px; }
+      #connect p, #connect ul { margin: 8px 0 0; }
+      #connect ul { padding-left: 1.2em; }
+      #connect li { margin: 4px 0; }
       #phone-section button { min-height: 44px; }
       #phone-section p { margin: 8px 0 0; }
       #ts-text, #ts-address, #home-who, #home-page, #home-message { overflow-wrap: anywhere; }
@@ -99,7 +104,7 @@
     <main>
       <!-- What needs the person comes first, never inside "Details": each shows only while there is something. -->
       <section class="card attention seats-claim" id="seats-claim" hidden>
-        <h2>Paired service</h2>
+        <h2>Continue with onebrowser</h2>
         <p id="seats-claim-words"></p>
         <div class="seats-actions"><button type="button" id="seats-allow">It was me: allow</button><button type="button" id="seats-refuse">Refuse</button></div>
       </section>
@@ -117,7 +122,7 @@
 
       <!-- Card QF1: no button; a line goes when the thing is good again or is switched off. -->
       <section class="card attention" id="not-working-section" hidden>
-        <h2>Not working for days</h2>
+        <h2>Not working</h2>
         <ul class="rows" id="not-working-rows"></ul>
       </section>
 
@@ -208,6 +213,42 @@
         </div>
       </section>
 
+      <!--
+        The paired service (bloomwinnow): connected or not, the last heartbeat, Pair with its one-time code. What connecting allows is said before the button. app.js fills it from
+        /api/seats/bridge.
+      -->
+      <section id="connect-section" hidden>
+        <h2>Continue with onebrowser</h2>
+        <div class="card">
+          <p class="seats-line"><span class="dot" id="seats-dot" data-state="unknown"></span><span id="seats-state">reading…</span></p>
+          <p class="seats-sub" id="seats-heartbeat" hidden></p>
+          <div id="connect" hidden>
+            <p>Some websites offer “Continue with onebrowser”. Connect this computer to <a href="https://bloomwinnow.com" target="_blank" rel="noopener noreferrer">bloomwinnow</a>, and what you ask there is answered here, by the AI program you're signed in to, on the plan you already pay for.</p>
+            <p>What connecting allows:</p>
+            <ul>
+              <li>Anyone signed in to the bloomwinnow account you connect can send this computer questions, and each one uses your plan.</li>
+              <li>Your questions and the answers pass through bloomwinnow's servers. Whoever runs or breaks into those could read them, and send questions too.</li>
+              <li id="connect-lends">The program can search the web and nothing else. It gets none of your files, runs no command, and uses no site you're signed in to here.</li>
+            </ul>
+            <p>Nothing is connected until you press this and then allow your account here. You can disconnect at any time, and everything else works without it.</p>
+            <div class="seats-actions"><button type="button" id="connect-press">Connect to bloomwinnow</button></div>
+          </div>
+          <div class="seats-actions"><button type="button" id="seats-pair" hidden>Show a code</button><button type="button" id="connect-end" hidden>Disconnect</button></div>
+          <p class="seats-sub" id="seats-keys" hidden></p>
+          <div class="seats-claim" id="seats-another" hidden>
+            <p>Does onebrowser already run on another computer with this account?</p>
+            <div class="seats-actions"><button type="button" id="seats-another-yes">Yes, on another one too</button><button type="button" id="seats-another-no">No, only on this one</button></div>
+            <p class="seats-sub">asked so that two computers don't do the same work twice</p>
+          </div>
+          <div class="seats-code" id="seats-code" hidden>
+            <p class="seats-code-value" id="seats-code-value"></p>
+            <p class="seats-sub" id="seats-code-expiry" aria-live="polite"></p>
+            <p class="seats-sub">Sign in and type this in the window the website opened, or at <a href="https://bloomwinnow.com" target="_blank" rel="noopener noreferrer">bloomwinnow.com</a>, in its settings. Then come back here to allow it. Whoever you allow can send this computer requests.</p>
+          </div>
+          <p class="seats-sub" id="seats-note" role="status" hidden></p>
+        </div>
+      </section>
+
       <!-- Everything a first visit doesn't need, closed until opened; app.js remembers which, in this browser. -->
       <details id="details">
         <summary>Details</summary>
@@ -236,30 +277,9 @@
         <div class="profiles" id="profiles"></div>
       </section>
 
-      <!--
-        Card u1: the owner's ChatGPT, Gemini and Claude seats for bloomwinnow. The bridge (paired or not, the
-        last heartbeat, Pair with its one-time code) and each site's catalog (read when, drivable, a refused
-        reading to accept), beside the profiles the seats drive. app.js fills it from /api/seats/*.
-      -->
+      <!-- Card u1: what each of the owner's ChatGPT, Gemini and Claude sites offers (read when, drivable, a refused reading to accept), beside the profiles the seats drive. app.js fills it from /api/seats/catalog. -->
       <section id="seats-section">
-        <h2>Paired service</h2>
-        <div class="card">
-          <p class="seats-line"><span class="dot" id="seats-dot" data-state="unknown"></span><span id="seats-state">reading…</span></p>
-          <p class="seats-sub" id="seats-heartbeat" hidden></p>
-          <div class="seats-actions"><button type="button" id="seats-pair" hidden>Pair</button></div>
-          <p class="seats-sub" id="seats-keys" hidden></p>
-          <div class="seats-claim" id="seats-another" hidden>
-            <p>Does onebrowser already run on another computer with this account?</p>
-            <div class="seats-actions"><button type="button" id="seats-another-yes">Yes, on another one too</button><button type="button" id="seats-another-no">No, only on this one</button></div>
-            <p class="seats-sub">asked so that two computers don't do the same work twice</p>
-          </div>
-          <div class="seats-code" id="seats-code" hidden>
-            <p class="seats-code-value" id="seats-code-value"></p>
-            <p class="seats-sub" id="seats-code-expiry" aria-live="polite"></p>
-            <p class="seats-sub">type this on the paired service's keys screen, then allow it here; whoever you allow can send this computer requests</p>
-          </div>
-          <p class="seats-sub" id="seats-note" role="status" hidden></p>
-        </div>
+        <h2>Sites for the paired service</h2>
         <div class="card"><ul class="rows seats-sites" id="seats-sites"></ul></div>
       </section>
 

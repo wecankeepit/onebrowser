@@ -17,12 +17,15 @@ import { dayBefore, dayIn, nextRunAt, type Capture, type FrontPageFiles, type Ou
 import type { FrontPageRunner, RunQueue } from "../front-page/runner.ts";
 import { bitsinOpenFor } from "../via/bitsin.ts";
 import { LANGUAGE_NAMES } from "../front-page/model.ts";
+import { notSortedNote, type PageSorting } from "../front-page/sorting-trouble.ts";
 import { PAGE_SIZE, type OnePage, type OnePageEditor } from "../front-page/one-page.ts";
 
 export interface FrontPageDeps {
   /** Card NU8: who sorts where the block names no key, and how many turns a day that is. */
   sorter?: Pick<ProgramSorter, "status" | "agree" | "withdraw" | "fresh">;
   turnsADay?: () => number;
+  /** Card PA1: what the page says at its top while the AI that sorts the stories can't be used; null while it can. */
+  sorting?: () => PageSorting | null;
   runner: Pick<FrontPageRunner, "runAll" | "status"> & Partial<Pick<FrontPageRunner, "pairNote" | "refusalNote">>;
   files: FrontPageFiles;
   store: Pick<
@@ -161,7 +164,7 @@ export function frontSource(
     state = "ok";
   } else {
     state = run.state === "ok" ? "failed" : run.state;
-    reason = run.reason ?? "no reason recorded";
+    reason = notSortedNote(run) ?? run.reason ?? "no reason recorded";
   }
   // Card NR1: in place of the reason, never of a source that is read (`ok`, `running`).
   if (refusalNote !== null && state !== "ok" && state !== "running") reason = refusalNote;
@@ -494,6 +497,7 @@ function registerPageRoutes(
     const sources = frontPageSources(deps, block, shown, reference);
     const sorter = block.api_key === undefined ? deps.sorter : undefined;
     if (sorter && shown === today) await sorter.fresh();
+    const sorting = shown === today ? (deps.sorting?.() ?? null) : null;
     return reply.send(withPages(deps, {
       day: shown,
       today,
@@ -505,6 +509,8 @@ function registerPageRoutes(
       running: deps.runner.status.running,
       queued: deps.runner.status.queued ?? false,
       sources,
+      // Card PA1: only while it lasts.
+      ...(sorting ? { sorting } : {}),
       // Card NU8: only where the block names no key; a page with one is told nothing of it.
       ...(sorter ? { sorter: { ...sorter.status(), ...turnsOf(deps.turnsADay?.() ?? block.sources.length + 1) } } : {}),
       ...(deps.onePage ? { onePage: onePageView(deps.files.readOnePage<OnePage>(shown), sources, deps.onePage.busy) } : {}),

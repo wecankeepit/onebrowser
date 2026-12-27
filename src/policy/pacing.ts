@@ -241,7 +241,10 @@ export class Pacer {
   record(now: number = Date.now()): void {
     this.#history.push(now);
     this.#trim(now);
+    // Never earlier than a slot already given out: while one request waits for its slot, another may hold the one after it, and a third must not get that one too.
+    const given = this.#nextEarliest;
     this.reserve(now);
+    this.#nextEarliest = Math.max(given, this.#nextEarliest);
     this.#onRecord?.(now);
   }
 

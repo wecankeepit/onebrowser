@@ -174,6 +174,12 @@ describe("not working for days (card QF1)", () => {
     expect(section.querySelectorAll("button")).toHaveLength(0);
   });
 
+  it("the pages' AI is said in its own words, which name the day (card PA1)", async () => {
+    const why = "its prepaid credit at Google is used up; no stories were sorted on 26 December. Add credit there, then press Refresh on the page";
+    const document = await renderDashboard({ ...status, not_working: [{ ...item, kind: "page-model", name: "front_page", label: "The front page's AI", good_at: null, first_at: new Date().toISOString(), challenge: null, why }] });
+    expect(document.querySelector("#not-working-section li")!.textContent).toBe(`The front page's AI${why}.`);
+  });
+
   it("an older daemon's answer without the list shows nothing", async () => {
     const { not_working: _gone, ...older } = status;
     const document = await renderDashboard(older as StatusDocument);
@@ -537,7 +543,7 @@ describe("the dashboard's quiet control", () => {
 
     expect(top.hidden).toBe(false);
     expect(top.closest("details")).toBeNull();
-    expect(top.querySelector("#quiet-label")!.textContent).toMatch(/^Quiet until \d/);
+    expect(top.querySelector("#quiet-label")!.textContent).toMatch(/^Quiet until (?:[A-Z][a-z]{2} \d{1,2}, )?\d{1,2}:\d\d/); // with the day, where 42 minutes from now is tomorrow
     expect(top.querySelector("#quiet-end")!.textContent).toBe("End quiet");
     // Nothing to switch on while it is on.
     expect((document.querySelector("#quiet") as HTMLElement).hidden).toBe(true);
@@ -1005,9 +1011,9 @@ describe("the first page's two parts (card w1-first-page)", () => {
   it("keeps what needs the person outside Details, and everything else inside, closed", async () => {
     const document = await renderDashboard(status);
     expect(details(document).open).toBe(false);
-    for (const id of ["link-front", "link-payments", "link-keys", "quiet-on", "seats-claim", "attention-section", "accounts-section", "not-working-section", "signed-out-count", "banner", "stale", "ask-section", "places-section", "phone-section"])
+    for (const id of ["link-front", "link-payments", "link-keys", "quiet-on", "seats-claim", "attention-section", "accounts-section", "not-working-section", "signed-out-count", "banner", "stale", "ask-section", "places-section", "phone-section", "connect-section", "seats-pair"])
       expect(details(document).contains(document.getElementById(id)), id).toBe(false);
-    for (const id of ["service-bind", "service-home-ip", "quiet", "remember-reading", "profiles", "seats-pair", "feeds-section", "events", "config-text"])
+    for (const id of ["service-bind", "service-home-ip", "quiet", "remember-reading", "profiles", "seats-section", "feeds-section", "events", "config-text"])
       expect(details(document).contains(document.getElementById(id)), id).toBe(true);
   });
 

@@ -490,7 +490,7 @@ function sourceOf(over: Partial<FrontSource> = {}): FrontSource {
 const NEXT_RUN_AT = new Date(Date.now() + 6 * 3_600_000).toISOString();
 
 async function open(
-  page: { sources: FrontSource[]; enabled?: boolean; openModes?: { bitsin: boolean }; onePage?: unknown; sorter?: unknown },
+  page: { sources: FrontSource[]; enabled?: boolean; openModes?: { bitsin: boolean }; onePage?: unknown; sorter?: unknown; sorting?: unknown },
   refresh: { status: number; body: unknown } = { status: 202, body: { started: true } },
   storage: Record<string, string> = {},
   /** The hosted mirror's page (M34): its own HTML, and front.js's calls answered through frontPageBackend. */
@@ -545,6 +545,7 @@ async function open(
           ...(page.openModes ? { openModes: page.openModes } : {}),
           ...(page.onePage !== undefined ? { onePage: page.onePage } : {}),
           ...(page.sorter !== undefined ? { sorter: page.sorter } : {}),
+          ...(page.sorting !== undefined ? { sorting: page.sorting } : {}),
           sources: page.sources,
         }),
       };
@@ -561,6 +562,29 @@ async function open(
   return window;
 }
 afterEach(() => dom?.window.close());
+
+describe("the AI that can't sort (card PA1)", () => {
+  const sorting = { since: "2026-10-04T09:00:00.000Z", lines: ["The AI can't be used: no credit.", "No stories were sorted.", "Add credit, then press Refresh."], link: { text: "Open the page for this key", url: "https://pay.example.test/key" } };
+
+  it("is said at the top, with the one link, and is gone with the trouble", async () => {
+    const at = (await open({ sources: [sourceOf({ state: "failed", stale: true, reason: "not sorted today: the AI that sorts the stories couldn't be used" })], sorting })).document;
+    const top = at.getElementById("sorting") as HTMLElement;
+    expect(top.hidden).toBe(false);
+    expect([...top.querySelectorAll("p")].map((p) => p.textContent)).toEqual([...sorting.lines, "Open the page for this key"]);
+    expect(top.querySelector("a")!.getAttribute("href")).toBe("https://pay.example.test/key");
+    expect(top.compareDocumentPosition(at.getElementById("sources")!) & 4).toBe(4);
+    expect(at.body.textContent).toContain("not sorted today: the AI that sorts the stories couldn't be used");
+    expect(at.body.textContent).not.toContain("not read today");
+    expect(((await open({ sources: [sourceOf()] })).document.getElementById("sorting") as HTMLElement).hidden).toBe(true);
+  });
+
+  it("follows no address that isn't https, and is one line on the hosted copy", async () => {
+    const odd = (await open({ sources: [sourceOf()], sorting: { ...sorting, link: { text: "x", url: "javascript:1" } } })).document;
+    expect(odd.querySelector("#sorting a")).toBeNull();
+    const hosted = (await open({ sources: [sourceOf()], sorting: { lines: ["No stories were sorted."], link: null } }, undefined, {}, true)).document;
+    expect(hosted.getElementById("sorting")!.textContent).toBe("No stories were sorted.");
+  });
+});
 
 describe("the yes for sorting (card NU8)", () => {
   const programs = [{ program: "claude-code", name: "Claude Code", company: "Anthropic", model: "m-1" }, { program: "codex", name: "Codex", company: "OpenAI", model: "m-2" }];

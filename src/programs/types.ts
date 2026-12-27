@@ -81,6 +81,8 @@ export interface ProgramRequest {
   permission?: string;
   /** Card OS1 (contract program-seats §32), set by requests.ts alone: it came through the bridge to a computer that doesn't allow the levels that skip permission, so a program whose questions the daemon answers gets `plan`'s answers. */
   held?: true;
+  /** Set by requests.ts alone: it came through the bridge to a computer that lends the cloud no tools, so it is run as `AskService.fromCloud` says and not as it asks. */
+  answersOnly?: true;
   /** Card NU1, Ask's turns only (no route or bridge parses it): the web and nothing of this computer, where the program can be held to that by its command line. */
   webOnly?: WebOnly;
   /** Card NU8, the front page's sorting only (no route or bridge parses it): no tool of any kind, not the web either; it answers from what it's given. With `tools: ["none"]`. */

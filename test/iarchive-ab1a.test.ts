@@ -9,8 +9,8 @@ import { Registry } from "../src/registry/index.ts";
 import { Store } from "../src/store/index.ts";
 import { loadEngines } from "../src/engines/index.ts";
 import { acquireAll, PacedError } from "../src/policy/pacing.ts";
-import { ARCHIVE_PAUSE_MS, HOME_ARCHIVE, RETRY_AFTER_CAP_MS, retryAfterMs } from "../src/home-archive/index.ts";
-import { IArchiveBudget, IArchiveStopped, LOAN_GAP_MS, LOANS_PER_DAY, PAGE_GAP_MS, parseIaBorrowRequest } from "../src/iarchive/index.ts";
+import { ARCHIVE_GAP_MS, ARCHIVE_PAUSE_MS, HOME_ARCHIVE, RETRY_AFTER_CAP_MS, retryAfterMs } from "../src/home-archive/index.ts";
+import { IArchiveBudget, IArchiveStopped, LOAN_GAP_MS, LOANS_PER_DAY, parseIaBorrowRequest } from "../src/iarchive/index.ts";
 import { identitiesFor } from "../src/holds/gate.ts";
 import { makeHandler } from "../src/consumers/googlong/index.ts";
 import { NavigationWatcher } from "../src/policy/navigation-watch.ts";
@@ -48,7 +48,7 @@ const refused = async (levers: Parameters<typeof acquireAll>[0]) => {
   }
 };
 
-describe("the reader's figures: 60 s between loans, 20 loans a day, 5 s between pages", () => {
+describe("the reader's figures: 60 s between loans, 20 loans a day, and a page waits for the Archive budget's 10 s", () => {
   it("a second loan inside 60 s is refused until the minute is up, and the day holds 20", async () => {
     const budget = new IArchiveBudget(registryWith().registry);
     await budget.step("loan", 0);
@@ -67,14 +67,14 @@ describe("the reader's figures: 60 s between loans, 20 loans a day, 5 s between 
     expect(Date.parse(spent.nextAllowedAt)).toBeGreaterThan(BASE + 3_600_000);
   });
 
-  it("pages are 5 s apart", async () => {
+  it("pages are 10 s apart, the one budget's gap", async () => {
     const budget = new IArchiveBudget(registryWith().registry);
     await budget.step("page", 0);
-    at(PAGE_GAP_MS - 1);
+    at(ARCHIVE_GAP_MS - 1);
     const early = await budget.step("page", 0).catch((e) => e);
     expect(early).toBeInstanceOf(PacedError);
-    expect(Date.parse(early.nextAllowedAt)).toBe(BASE + PAGE_GAP_MS);
-    at(PAGE_GAP_MS);
+    expect(Date.parse(early.nextAllowedAt)).toBe(BASE + ARCHIVE_GAP_MS);
+    at(ARCHIVE_GAP_MS);
     await expect(budget.step("page", 0)).resolves.toBe(0);
   });
 });
@@ -87,7 +87,7 @@ describe("the one budget: a page step is not a navigation, and still counts agai
     const where = await refused(registry.leversFor("anon", ARCHIVE));
     expect(where).toBeInstanceOf(PacedError);
     expect(where!.message).toContain(HOME_ARCHIVE);
-    at(1_000);
+    at(ARCHIVE_GAP_MS);
     expect(await refused(registry.leversFor("anon", ARCHIVE))).toBeNull();
   });
 
@@ -96,14 +96,14 @@ describe("the one budget: a page step is not a navigation, and still counts agai
     const { registry, config } = registryWith(withIarchive, store);
     const budget = new IArchiveBudget(registry);
     await budget.step("loan", 0);
-    at(1_000);
+    at(ARCHIVE_GAP_MS);
     await budget.step("page", 0);
     registry.updateConfig(config);
     // Counted, and kept across the reload: the day's use is on both the reader's pacers and the one budget's base.
     expect(budget.pacer("loan").navigationsToday).toBe(1);
     expect(budget.pacer("page").navigationsToday).toBe(1);
     expect(registry.homeArchive.base().navigationsToday).toBe(2);
-    at(2_000);
+    at(2 * ARCHIVE_GAP_MS);
     const early = await budget.step("loan", 0).catch((e) => e);
     expect(early).toBeInstanceOf(PacedError);
   });
@@ -119,7 +119,7 @@ describe("the one budget: a page step is not a navigation, and still counts agai
     // The stop lifted: the very first page step is not made to wait for the one that was refused.
     at(ARCHIVE_PAUSE_MS + 1);
     await expect(budget.step("page", 0)).resolves.toBe(0);
-    at(ARCHIVE_PAUSE_MS + 1_001);
+    at(ARCHIVE_PAUSE_MS + 1 + ARCHIVE_GAP_MS);
     await expect(budget.step("loan", 0)).resolves.toBe(0);
   });
 

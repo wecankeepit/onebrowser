@@ -5,6 +5,7 @@ DIRTY_OK=0
 FORCE=0
 HUNG=0
 NEW_TOKEN=0
+COMPARE=0
 WAIT=300
 NEW_CONFIG=""
 KEEP_CONFIG=""
@@ -14,6 +15,7 @@ while [ "$#" -gt 0 ]; do
     --force) FORCE=1 ;;
     --hung) HUNG=1 ;;
     --new-token) NEW_TOKEN=1 ;;
+    --compare-packages) COMPARE=1 ;;
     --config | --keep)
       if [ -z "${2:-}" ]; then
         echo "$1 needs a path; NOT restarting, nothing was changed."
@@ -259,7 +261,7 @@ health_uptime() { health_field 's/.*"uptime_s":\([0-9]*\).*/\1/p'; }
 # old ones, crash at import and show only as exit 4 after 90 s. Stop before anything changes; installing is not this script's work.
 # Where the installed modules are already HEAD's (the copy pnpm keeps of the lockfile it installed from is HEAD's, byte for byte, as src/dependencies.ts compares it), the
 # difference from the running build is no reason to stop: that is how a change of packages gets through (scripts/go-live.mjs installs them first).
-installed_is_head() { git -C "$TREE" show HEAD:pnpm-lock.yaml 2>/dev/null | cmp -s - "$TREE/node_modules/.pnpm/lock.yaml"; }
+installed_is_head() { [ "$COMPARE" -eq 1 ] || git -C "$TREE" show HEAD:pnpm-lock.yaml 2>/dev/null | cmp -s - "$TREE/node_modules/.pnpm/lock.yaml"; }
 # What decides which modules are installed is the lockfile and package.json outside its `scripts`, `description` and `version` (a test command, a sentence and a release's number
 # are no dependencies): the lockfile is compared as it is,
 # package.json as JSON without those three, both commits read by `git show` and parsed by node (which this script needs anyway). One that cannot be read as JSON stops, as a difference does.
@@ -309,6 +311,11 @@ deps_check() {
     fi
   fi
 }
+
+if [ "$COMPARE" -eq 1 ]; then
+  deps_check
+  exit 0
+fi
 
 # Card TM1: the config is read the way the daemon about to start reads it, by that tree's own code, before anything is waited for or stopped. A file it refuses (a
 # missing `node:` line, an older backup put back) would stop the running daemon and start none. A tree without the check, or a machine without the file, is not asked.

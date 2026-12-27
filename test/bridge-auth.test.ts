@@ -36,6 +36,7 @@ beforeAll(async () => {
         return response.end(JSON.stringify({ error: { code: refuse.status, message: refuse.message } }));
       }
       if (url.pathname === "/identity/accounts:signUp") return response.end(JSON.stringify({ localId: "anonUID1234", idToken: `id-${++counter}`, refreshToken: "refresh-0", expiresIn: "3600" }));
+      if (url.pathname === "/identity/accounts:delete") return response.end("{}");
       if (url.pathname === "/token/token") {
         const given = new URLSearchParams(body).get("refresh_token");
         return response.end(JSON.stringify({ user_id: "anonUID1234", id_token: `id-${++counter}`, refresh_token: rotate ? `${given}+` : given, expires_in: "3600" }));
@@ -152,5 +153,24 @@ describe("the bridge's identity", () => {
   it("takes the seats.bridge block, with its defaults", () => {
     expect(seatsSchema.parse({ bridge: { project_id: "bloomwinnow", api_key: KEY } }).bridge).toEqual({ project_id: "bloomwinnow", api_key: KEY, functions_region: "us-central1", heartbeat_s: 30, take_requests: false });
     expect(() => seatsSchema.parse({ bridge: { project_id: "Bloom Winnow", api_key: KEY } })).toThrow();
+  });
+
+  it("is ended on \"Disconnect\": the account there and the file here, and the file also where the service can't be told", async () => {
+    const one = auth();
+    await one.signIn();
+    expect(await one.end()).toBe(true);
+    expect(seen.at(-1)!.path).toBe("/identity/accounts:delete");
+    expect(readdirSync(dir)).toEqual([]);
+    // Nothing kept: the next sign-in is a new account's.
+    seen.length = 0;
+    await one.signIn();
+    expect(seen.map((s) => s.path)).toEqual(["/identity/accounts:signUp"]);
+    refuse = { status: 503, message: "UNAVAILABLE" };
+    expect(await one.end()).toBe(false);
+    expect(readdirSync(dir)).toEqual([]);
+    // Never signed in: nobody is told of anything.
+    seen.length = 0;
+    await auth().end();
+    expect(seen).toEqual([]);
   });
 });

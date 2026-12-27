@@ -41,10 +41,12 @@ import { ConfigError } from "./config/errors.ts";
 import { firstConfigText, lostConfig } from "./config/first.ts";
 import { ProgramSorter, SORT_ROWS, sorterBy } from "./front-page/sorter.ts";
 import { leftOut } from "./config/left-out.ts";
-import { AskService } from "./ask/index.ts";
+import { answersCatalog, AskService } from "./ask/index.ts";
+import { ASK_ORDER } from "./ask/order.ts";
 import { HomeService } from "./home/service.ts";
 import { TailscaleSetup } from "./tailscale/setup.ts";
 import { writeOwner } from "./config/set-owner.ts";
+import { ProgramSetUp, runStep } from "./ask/set-up.ts";
 import { exitCode, SignInLook } from "./ask/sign-in.ts";
 import { ClaudeGateCheck, readClaudeGate } from "./programs/claude-gate-look.ts";
 import { boxWay } from "./programs/codex-box.ts";
@@ -1190,6 +1192,10 @@ async function main(): Promise<void> {
   });
   // Made further down, once there are turns to give it; the heartbeat says what it takes (src/programs/others.ts).
   let programRequests: ProgramRequests | null = null;
+  // What this computer lends the paired service: answers alone, by the programs a question typed on its page could go to, unless `programs.cloud_may_use_tools` says more.
+  const answersOnly = (): boolean => configStore.current.config.programs?.cloud_may_use_tools !== true;
+  let asker: AskService | null = null;
+  const lentSurfaces = (): ProgramSurface[] => (answersOnly() ? (asker?.cloudSurfaces() ?? []) : programs.surfaces());
   const bridge: Bridge = new Bridge({
     // Card LC6: a Firestore call that reached nobody says our own line was down; the Archive's stop asks for it.
     callFailed: (error) => registry.ownLine.failed(error),
@@ -1210,11 +1216,13 @@ async function main(): Promise<void> {
     // Card P2 step 5: the profile document, only while payments.publish is on.
     profile: paymentsProfile,
     config: () => configStore.current.config.seats?.bridge ?? null,
-    programs: { heartbeat: () => programs.heartbeat(), catalogs: () => programs.catalogs(), accountParallel: (site) => programs.accountParallel(site), waiting: () => programs.waitingShares() },
+    disconnected: () => programRequests?.end(),
+    programs: { heartbeat: () => Object.fromEntries(Object.entries(programs.heartbeat()).filter(([surface]) => lentSurfaces().some((lent) => lent === surface))), catalogs: () => (answersOnly() ? programs.catalogs().filter((doc) => lentSurfaces().includes(doc.site)).map(answersCatalog) : programs.catalogs()), accountParallel: (site) => programs.accountParallel(site), waiting: () => programs.waitingShares() },
     // Card K1 (contract program-seats §28): the limits bloomwinnow reads, each with how it is known; the program total follows the config at every beat.
     concurrency: () => ({ webTotal: { value: WEB_PARALLEL, basis: "structural" }, ...(programs.surfaces().length ? { programTotal: programs.totalLimit() } : {}), downloadTotal: { value: VIDEO_CONCURRENT, basis: "rule" } }),
     // Front door card F3: the three web sites' driver and allowance, keyed by the full site string.
-    webSurfaces: (running, at) => webHeartbeat({ store, runner: seatRunner, elsewhere: seatElsewhere, windows: (site, now) => surfaceWindows({ store, allowances: planAllowances }, site, now) }, running, at),
+    // Where only answers are lent, none is there for the service (contract program-seats §34).
+    webSurfaces: (running, at) => (answersOnly() ? {} : webHeartbeat({ store, runner: seatRunner, elsewhere: seatElsewhere, windows: (site, now) => surfaceWindows({ store, allowances: planAllowances }, site, now) }, running, at)),
     limits: seatLimits,
     publish: seatPublish,
     file: BRIDGE_AUTH_FILE,
@@ -1222,7 +1230,7 @@ async function main(): Promise<void> {
     noteLost: (detail) => registry.noteBridgeLost(detail),
     catalogs: () => store.seatCatalogs(),
     // Card P1c: only the holder of a site lists it drivable.
-    drivable: (stored) => seatDrivable(stored) && !(stored && seatElsewhere(stored.site)),
+    drivable: (stored) => !answersOnly() && seatDrivable(stored) && !(stored && seatElsewhere(stored.site)),
     // Card GR1: a restarted node says nothing of its web seats (a few seconds) until it has read its own holds, not "not drivable".
     holdsDecided: () => Object.values(SEAT_IDENTITY).every((identity) => registry.holds?.decided(identity) ?? true),
     // Busy while a seat turn or a make holds the browser (our heartbeat entry, contract 1f4df0b).
@@ -1498,7 +1506,8 @@ async function main(): Promise<void> {
     elsewhere: seatElsewhere,
     peerHolds: seatPeerHolds,
     session: () => bridge.session(),
-    taking: () => configStore.current.config.seats?.bridge?.take_requests ?? false,
+    // The web sites signed in to in the person's own Chrome are theirs: lent only with the tools.
+    taking: () => !answersOnly() && (configStore.current.config.seats?.bridge?.take_requests ?? false),
     chromeRunning,
     turn: (request) => (request.candidates ? seatPlacement.place(request) : seatRunner.turn(request)),
     // Card EA1: the page is put back after an answer that has gone out; nothing more is taken until the runner is free.
@@ -1519,9 +1528,9 @@ async function main(): Promise<void> {
   seatRequests.start();
   // Front door card F2: a request with candidates is placed (src/programs/placement.ts); every turn is counted by surface at this one door.
   const programLoad = new SurfaceLoad();
-  const programTurn = (request: ProgramRequest) => programLoad.track(request.surface, () => programs.turn(request));
+  const programTurn = (request: ProgramRequest) => programLoad.track(request.surface, () => (request.answersOnly ? ask.fromCloud(request, (held) => programs.turn(held)) : programs.turn(request)));
   const placement = new Placement({
-    on: (site) => (programs.surfaces() as string[]).includes(site),
+    on: (site) => (lentSurfaces() as string[]).includes(site),
     state: (site) => programs.heartbeat()[site] ?? null,
     catalog: (site) => programs.catalog(site as ProgramSurface),
     busy: (site) => programLoad.busy(site, programs.catalog(site as ProgramSurface)?.parallel ?? 2, programs.capacity().total),
@@ -1542,9 +1551,11 @@ async function main(): Promise<void> {
     maySkipPermissions: () => configStore.current.config.programs?.cloud_may_skip_permissions === true,
     session: () => bridge.session(),
     taking: () => configStore.current.config.seats?.bridge?.take_requests ?? false,
-    surfaces: () => programs.surfaces(),
+    answersOnly,
+    lentTools: ASK_ORDER.flatMap((row) => row.tools),
+    surfaces: () => lentSurfaces(),
     maxInFlight: () => programs.capacity().total * 2,
-    answers: () => programs.answersRequests(),
+    answers: () => programs.answersRequests().filter((surface) => lentSurfaces().includes(surface)),
     atOnce: () => programs.capacity().total,
     takesLast: () => configStore.current.config.programs?.take_last === true,
     others: () => others.list(),
@@ -1622,7 +1633,21 @@ async function main(): Promise<void> {
     },
     run: (binary, args, surface) => exitCode(binary, args, { source: process.env, configDirNames: CONFIG_DIR_NAMES[surface as keyof typeof CONFIG_DIR_NAMES] ?? [], cwd: join(DATA_DIR, "program-work") }),
   });
-  const ask = new AskService({ config: () => configStore.current.config.ask, programs, codexTools, claudeGate, opencodeLook, signIn });
+  // The two steps before a first answer, for somebody who opens no terminal: on their press, by the lines the page would have them type.
+  const setUp = new ProgramSetUp({
+    binary: (surface) => {
+      const binary = programs.binary(surface);
+      return existsSync(binary) ? binary : null;
+    },
+    run: (file, args, step, timeoutMs) => runStep(file, args, timeoutMs, { source: process.env, configDirNames: CONFIG_DIR_NAMES[step.program as keyof typeof CONFIG_DIR_NAMES] ?? [], cwd: join(DATA_DIR, "program-work") }),
+    after: (surface) => {
+      signIn.forget(surface);
+      versions();
+    },
+    record: (event) => registry.record(event),
+  });
+  const ask = new AskService({ config: () => configStore.current.config.ask, programs, codexTools, claudeGate, opencodeLook, signIn, setUp });
+  asker = ask;
   const sorter = new ProgramSorter({
     ask: () => configStore.current.config.ask,
     block: () => configStore.current.config.front_page ?? null,
@@ -2142,7 +2167,7 @@ async function main(): Promise<void> {
   new VideoRequests({
     underWay: (label) => registry.underWay(label),
     session: () => bridge.session(),
-    taking: () => configStore.current.config.seats?.bridge?.take_requests ?? false,
+    taking: () => !answersOnly() && (configStore.current.config.seats?.bridge?.take_requests ?? false),
     elsewhere: videoElsewhere,
     route: videoRoute,
     record: (event) => registry.record(event),
@@ -2442,6 +2467,7 @@ async function main(): Promise<void> {
         // Card lw-restart-turns: who waits for a turn that this stop cuts is told now, beside the other last writes and before anything ends the turn.
         const told = Promise.allSettled([leases.leave(), consumers?.leave()]);
         clearInterval(homeIpTimer);
+        setUp.stop();
         loopWatch.stop();
         crashSweep.stop();
         windowKeeper?.stop();

@@ -1469,6 +1469,8 @@ export const seatsSchema = z.strictObject({
     })
     .optional(),
   bridge: seatsBridgeSchema.optional(),
+  /** The address of the service "Connect" on this computer's page connects to; absent, `PAIRED_SERVICE`. For somebody who runs a copy of it. Read when the button is pressed. */
+  service_page: z.url({ protocol: /^https$/ }).optional(),
   /**
    * How much a call may carry, by site, each mode's own winning field by field (card e1; contract 1ab40f2): published on
    * the catalog (withLimits), never stored with a reading; an input over its `input_chars` is refused `too_large`.
@@ -1574,6 +1576,12 @@ export const programsSchema = z
      * opencode's ordinary level isn't measured. Read live.
      */
     cloud_may_skip_permissions: z.boolean().optional(),
+    /**
+     * Whether a request that arrives from the cloud may use a program's own tools (its shell, this computer's files) and the web sites signed in here. Absent or false, it is answered
+     * as a question typed on this computer's page is: from the web and what it was sent, by a program that something other than words keeps from this computer
+     * (`AskService.fromCloud`). A person who connects their computer hasn't thought of whoever gets into that account later. Read live.
+     */
+    cloud_may_use_tools: z.boolean().optional(),
     parallel: z.number().int().min(1).max(PROGRAM_PARALLEL_MAX).default(2),
     /**
      * Card NU1: look for each program where installers put them (the PATH first), where neither `binary` nor its usual place has it. Off unless set, so a machine whose paths are
@@ -1866,7 +1874,9 @@ export const configSchema = z.strictObject({
       /**
        * Card H3 (23 December 2026): until this time (ISO, with a zone) the Archive counts as stopped, on every path that asks its budget (the
        * child, `fetch` and `resolve` of archive.org, `ia_scholar`, `ia_save`, `ia_borrow`); listed primary hosts are unaffected. The end of a stop is
-       * the later of this and the stored one. Read live. Only ever stricter: its absence is today's behaviour.
+       * the later of this and the stored one. Read live. To lift a stop set this way, name a time that has passed, on each node: this node's kept
+       * copy of the other's is then over for good, and a stop the Archive's own answer made still stands. While such a line is there, no stop set by hand on another
+       * node is taken in; so once every node is lifted, take the line out everywhere. Taking it out without that lifts only this node's own, not a copy it has kept.
        */
       archive_not_before: z
         .string()

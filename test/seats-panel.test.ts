@@ -87,12 +87,50 @@ describe("seat parts that are not set up (card NU3)", () => {
     const window = await open({ "GET /api/seats/catalog": () => CATALOG([]) }, true, "catalog");
     expect(asked()).toEqual(["/api/seats/catalog"]);
     expect(shown(window, "seats-section")).toBe(true);
-    expect(text(window, "seats-state")).toBe("not set up");
+    expect(text(window, "seats-state")).toBe("not connected");
   });
 
   it("asks for both where both are", async () => {
     await open({ "GET /api/seats/bridge": () => BRIDGE(), "GET /api/seats/catalog": () => CATALOG([]) }, true, "bridge catalog");
     expect(asked().sort()).toEqual(["/api/seats/bridge", "/api/seats/catalog"]);
+  });
+});
+
+describe("connecting where nothing is set up", () => {
+  const until = () => new Date(Date.now() + 600_000).toISOString();
+  it("says what it allows, connects and shows the code on one press; and disconnects", async () => {
+    const window = await open({
+      "GET /api/seats/bridge": () => BRIDGE(),
+      "POST /api/seats/bridge/connect": () => BRIDGE(),
+      "POST /api/seats/bridge/pair": () => ({ status: 200, body: { code: CODE, expiresAt: until() } }),
+      "POST /api/seats/bridge/disconnect": () => ({ status: 200, body: { disconnected: true, told: true } }),
+    }, true, "");
+    expect(text(window, "seats-state")).toBe("not connected");
+    expect(text(window, "connect")).toMatch(/uses your plan[\s\S]*none of your files, runs no command[\s\S]*Nothing is connected until you press this/);
+    expect(shown(window, "connect-end")).toBe(false);
+    window.document.getElementById("connect-press")!.click();
+    await settle(window);
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual(["/api/seats/bridge/connect", "/api/seats/bridge/pair"]);
+    expect(text(window, "seats-code-value")).toBe(CODE);
+    expect(shown(window, "connect")).toBe(false);
+    window.document.getElementById("connect-end")!.click();
+    await settle(window);
+    expect(confirms).toHaveLength(1);
+    expect(shown(window, "seats-code")).toBe(false);
+    expect(shown(window, "connect")).toBe(true);
+    expect(text(window, "seats-note")).toMatch(/^Disconnected\./);
+  });
+
+  it("says why where it couldn't, and stays unconnected", async () => {
+    const window = await open({ "POST /api/seats/bridge/connect": () => ({ status: 502, body: { error: "bridge_failed", message: "its page could not be read" } }) }, true, "");
+    window.document.getElementById("connect-press")!.click();
+    await settle(window);
+    expect(text(window, "seats-note")).toBe("bloomwinnow did not answer: its page could not be read");
+    expect(shown(window, "connect")).toBe(true);
+  });
+
+  it("says so where the settings lend the programs' tools", async () => {
+    expect(text(await open({}, true, "lends-tools"), "connect-lends")).toContain("read this computer's files and run commands");
   });
 });
 
@@ -145,8 +183,8 @@ describe("the bloomwinnow panel (card u1)", () => {
     const window = await open({ "GET /api/seats/bridge": () => ({ status: 503, body: { error: "not_configured" } }), "GET /api/seats/catalog": () => ({ status: 503, body: { error: "not_configured" } }) });
     const doc = window.document;
     expect(doc.getElementById("profiles-section")!.nextElementSibling!.id).toBe("seats-section");
-    expect(doc.querySelector("#seats-section h2")!.textContent).toBe("Paired service");
-    expect(text(window, "seats-state")).toBe("not set up");
+    expect(doc.querySelector("#connect-section h2")!.textContent).toBe("Continue with onebrowser");
+    expect(text(window, "seats-state")).toBe("not connected");
     expect(doc.getElementById("seats-dot")!.dataset.state).toBe("stopped");
     expect(shown(window, "seats-pair")).toBe(false);
     expect(shown(window, "seats-heartbeat")).toBe(false);
@@ -155,14 +193,14 @@ describe("the bloomwinnow panel (card u1)", () => {
 
   it("says the bridge's state, since when, and its last heartbeat only when given", async () => {
     const paired = await open({ "GET /api/seats/bridge": () => BRIDGE({ state: "paired", paired: true, pairedAt: "2026-11-11T17:20:00.000Z", heartbeatAt: new Date(Date.now() - 12_000).toISOString() }), "GET /api/seats/catalog": () => CATALOG([]) });
-    expect(text(paired, "seats-state")).toMatch(/^paired since /);
+    expect(text(paired, "seats-state")).toMatch(/^connected since /);
     expect(paired.document.getElementById("seats-dot")!.dataset.state).toBe("running");
     expect(text(paired, "seats-heartbeat")).toMatch(/^last heartbeat 1[2-3] s ago$/);
-    expect(text(paired, "seats-pair")).toBe("Pair again");
+    expect(text(paired, "seats-pair")).toBe("Show a new code");
     const cases: [Record<string, unknown>, string | RegExp, string][] = [
-      [{ state: "unpaired" }, "not paired", "starting"],
-      [{ state: "pairing", pairingUntil: "2026-11-11T17:25:00.000Z" }, /^pairing \(a code is out until .+\)$/, "starting"],
-      [{ state: "lost" }, "lost: this computer's identity was refused; pair again", "crashed"],
+      [{ state: "unpaired" }, "not connected yet", "starting"],
+      [{ state: "pairing", pairingUntil: "2026-11-11T17:25:00.000Z" }, /^waiting for you to type the code \(until .+\)$/, "starting"],
+      [{ state: "lost" }, "the connection was lost; press Show a code to connect again", "crashed"],
     ];
     for (const [over, said, dot] of cases) {
       const window = await open({ "GET /api/seats/bridge": () => BRIDGE(over), "GET /api/seats/catalog": () => CATALOG([]) });
@@ -170,7 +208,7 @@ describe("the bloomwinnow panel (card u1)", () => {
       expect(window.document.getElementById("seats-dot")!.dataset.state).toBe(dot);
       // No heartbeat field (or null): no line.
       expect(shown(window, "seats-heartbeat")).toBe(false);
-      expect(text(window, "seats-pair")).toBe("Pair");
+      expect(text(window, "seats-pair")).toBe("Show a code");
     }
     // A bridge that says it is not configured offers no Pair.
     const unconfigured = await open({ "GET /api/seats/bridge": () => BRIDGE({ configured: false }), "GET /api/seats/catalog": () => CATALOG([]) });
@@ -243,7 +281,7 @@ describe("the bloomwinnow panel (card u1)", () => {
     expect(shown(window, "seats-code")).toBe(true);
     expect(text(window, "seats-code-value")).toBe(CODE);
     expect(text(window, "seats-code-expiry")).toMatch(/^expires in [45]:\d\d$/);
-    expect(doc.getElementById("seats-code")!.textContent).toContain("type this on the paired service's keys screen, then allow it here; whoever you allow can send this computer requests");
+    expect(doc.getElementById("seats-code")!.textContent).toContain("Whoever you allow can send this computer requests.");
     const nowhere = () => {
       const stored = [window.localStorage, window.sessionStorage].flatMap((s) => Object.keys(s).map((k) => `${k}=${s.getItem(k)}`)).join(" ");
       expect(stored).not.toContain(CODE);
@@ -252,19 +290,19 @@ describe("the bloomwinnow panel (card u1)", () => {
       expect(JSON.stringify(logged)).not.toContain(CODE);
     };
     nowhere();
-    expect(text(window, "seats-state")).toMatch(/^pairing/);
+    expect(text(window, "seats-state")).toMatch(/^waiting for you to type the code/);
     // Typed on bloomwinnow: the next 3 s read of the bridge says paired, and the code is gone.
     state = "paired";
     await settle(window, 3_200);
     expect(shown(window, "seats-code")).toBe(false);
     expect(doc.body.textContent).not.toContain(CODE);
-    expect(text(window, "seats-note")).toBe("Paired.");
-    expect(text(window, "seats-state")).toMatch(/^paired since /);
+    expect(text(window, "seats-note")).toBe("Connected. You can go back to the website you came from.");
+    expect(text(window, "seats-state")).toMatch(/^connected since /);
     nowhere();
   }, 10_000);
 
   it("shows a claim with its two buttons, and each sends its answer (card OS1)", async () => {
-    for (const [button, allow, said] of [["seats-allow", true, "Paired."], ["seats-refuse", false, "Refused. This computer is not paired; pair again to connect it."]] as const) {
+    for (const [button, allow, said] of [["seats-allow", true, "Connected. You can go back to the website you came from."], ["seats-refuse", false, "Refused, so nothing is connected. If you want to connect, press Show a code."]] as const) {
       const claim = { at: new Date().toISOString(), until: new Date(Date.now() + 600_000).toISOString() };
       let state = "claimed";
       const window = await open({
@@ -273,7 +311,7 @@ describe("the bloomwinnow panel (card u1)", () => {
         "POST /api/seats/bridge/confirm": () => ((state = allow ? "paired" : "unpaired"), { status: 200, body: {} }),
       });
       expect(shown(window, "seats-claim")).toBe(true);
-      expect(text(window, "seats-claim-words")).toContain("An account used your pairing code");
+      expect(text(window, "seats-claim-words")).toContain("An account used your code");
     expect(text(window, "seats-claim-words")).toContain("Allow it only if that was you");
       expect(text(window, "seats-state")).toBe("waiting for your yes");
       // Card W5: the yes is asked once more by the browser itself, and a no there sends nothing; refusing needs no second question.
@@ -310,7 +348,7 @@ describe("the bloomwinnow panel (card u1)", () => {
     await settle(expiring, 2_400);
     expect(shown(expiring, "seats-code")).toBe(false);
     expect(expiring.document.body.textContent).not.toContain(CODE);
-    expect(text(expiring, "seats-note")).toBe("The code expired; press Pair for another.");
+    expect(text(expiring, "seats-note")).toBe("The code expired; press Show a code for another.");
     // The bridge cannot be read while a code is out, or its block is gone: the code goes.
     for (const failure of [{ status: 500, body: {} }, { status: 503, body: { error: "not_configured" } }]) {
       let broken = false;
@@ -327,19 +365,19 @@ describe("the bloomwinnow panel (card u1)", () => {
       expect(shown(failing, "seats-code")).toBe(false);
       expect(failing.document.body.textContent).not.toContain(CODE);
     }
-    // Paired already: "Pair again" asks first, and a no sends nothing.
+    // Paired already: "Show a new code" asks first, and a no sends nothing.
     const paired = await open({ "GET /api/seats/bridge": () => BRIDGE({ state: "paired", pairedAt: "2026-11-11T17:20:00.000Z" }), "GET /api/seats/catalog": () => CATALOG([]) }, false);
     (paired.document.getElementById("seats-pair") as HTMLButtonElement).click();
     await settle(paired);
-    expect(confirms).toEqual(["Pair again? The current pairing ends as soon as the new code is used, even before anyone says yes here. After a no, or no answer, this computer has to be paired anew."]);
+    expect(confirms).toEqual(["Show a new code? The current connection ends as soon as the code is used, even before anyone says yes here. After a no, or no answer, this computer has to be connected anew."]);
     expect(calls.filter((c) => c.method === "POST")).toEqual([]);
   }, 20_000);
 
   it("says why a pairing did not go: not from here, bloomwinnow silent, or not set up; no code shown", async () => {
     for (const [answer, said] of [
-      [{ status: 403, body: { error: "forbidden" } }, "Pairing is only from the owner's own login or on this computer itself."],
-      [{ status: 502, body: { error: "bridge_failed", message: "bridgeHello answered 500" } }, "The paired service did not answer: bridgeHello answered 500"],
-      [{ status: 503, body: { error: "not_configured" } }, "No paired service is set up on this computer."],
+      [{ status: 403, body: { error: "forbidden" } }, "Asking for a code is only from the owner's own login or on this computer itself."],
+      [{ status: 502, body: { error: "bridge_failed", message: "bridgeHello answered 500" } }, "bloomwinnow did not answer: bridgeHello answered 500"],
+      [{ status: 503, body: { error: "not_configured" } }, "This computer isn't connected to anything."],
       [{ status: 200, body: { code: CODE, expiresAt: "not a time" } }, "The daemon answered no code."],
     ] as const) {
       const window = await open({ "GET /api/seats/bridge": () => BRIDGE(), "GET /api/seats/catalog": () => CATALOG([]), "POST /api/seats/bridge/pair": () => answer });

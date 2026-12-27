@@ -18,6 +18,8 @@ export const OTHERS_KEPT_MS = 15_000;
 export interface Answers {
   takes: readonly string[];
   skips: boolean;
+  /** Whether it takes a request that names tools, files or a level of its own. A computer that doesn't say takes them, as every version before this word did. */
+  tools: boolean;
   room: number;
 }
 
@@ -26,9 +28,9 @@ export function answersOf(heartbeat: Record<string, unknown> | null, now: number
   const seen = heartbeat?.["lastSeen"];
   const at = typeof seen === "string" || seen instanceof Date ? new Date(seen).getTime() : Number.NaN;
   if (!(now - at < NODE_ALIVE_MS)) return null;
-  const said = heartbeat?.[REQUESTS_BEAT_FIELD] as { takes?: unknown; skips?: unknown; room?: unknown } | null | undefined;
+  const said = heartbeat?.[REQUESTS_BEAT_FIELD] as { takes?: unknown; skips?: unknown; tools?: unknown; room?: unknown } | null | undefined;
   if (!said || typeof said !== "object" || !Array.isArray(said.takes)) return null;
-  return { takes: said.takes.filter((site): site is string => typeof site === "string"), skips: said.skips === true, room: Number.isInteger(said.room) ? Math.max(0, said.room as number) : 0 };
+  return { takes: said.takes.filter((site): site is string => typeof site === "string"), skips: said.skips === true, tools: said.tools !== false, room: Number.isInteger(said.room) ? Math.max(0, said.room as number) : 0 };
 }
 
 /** The other computers the settings name: in `holds.peers`, and wherever a program's turns are split. */

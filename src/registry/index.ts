@@ -1193,6 +1193,8 @@ export class Registry {
         return row ? { until: row.until, reason: row.reason } : null;
       },
       writePause: (until, reason, at) => this.store.setHomeArchivePause(until, reason, at),
+      readHandStop: () => this.store.homeArchiveHandStop(),
+      writeHandStop: (until, reason, at) => this.store.setHomeArchiveHandStop(until, reason, at),
       notBefore: () => {
         const text = this.config.home_archive?.archive_not_before;
         const at = text ? Date.parse(text) : Number.NaN;
@@ -4184,7 +4186,7 @@ export class Registry {
      */
     for (const health of this.store.allEngineHealth()) {
       if (!health.broken_since) continue;
-      // Card QF1: the block "Not working for days" says it, and can't be read away.
+      // Card QF1: the block "Not working" says it, and can't be read away.
       if (this.failing?.names("engine", health.engine)) continue;
       // Read and gone, until it breaks again. See `acknowledgeAttention`.
       if (this.#acknowledgedEngines.get(health.engine) === health.broken_since) continue;

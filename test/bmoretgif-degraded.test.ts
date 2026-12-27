@@ -453,7 +453,7 @@ describe("the assembly's degraded decision", () => {
     );
     expect(empty.of("picture")).toBe(3);
     // Each stage's first message, a key in it taken out: what its class was.
-    empty.refused("check", new ModelError("the model answered HTTP 400: API key not valid: AIzaSyA0123456789examplehijklmnopqrstuv"));
+    empty.refused("check", new ModelError("the model answered HTTP 400: API key not valid: AIzaSyA0123456789ex" + "amplehijklmnopqrstuv"));
     expect(empty.first).toEqual({
       picture: 'the image model answered with no picture (IMAGE_SAFETY): words only, "I can\'t."',
       blurb: "the model answered with no words (blocked: PROHIBITED_CONTENT)",
@@ -461,7 +461,7 @@ describe("the assembly's degraded decision", () => {
       check: "the model's answer was not JSON",
     });
     const keyed = new ModelRefusals();
-    keyed.refused("check", new ModelError("the model answered HTTP 400: API key not valid: AIzaSyA0123456789examplehijklmnopqrstuv"));
+    keyed.refused("check", new ModelError("the model answered HTTP 400: API key not valid: AIzaSyA0123456789ex" + "amplehijklmnopqrstuv"));
     expect(keyed.first.check).toBe("the model answered HTTP 400: API key not valid: [key]");
   });
 

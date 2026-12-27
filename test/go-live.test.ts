@@ -129,6 +129,26 @@ describe("go-live", () => {
     expect(current()).toBe(before);
   }, 30_000);
 
+  it("--check says so where the restart is certain to refuse, and the go-live stops there too, before the store is copied", async () => {
+    // As the running build but for what no install settles: safe-restart.sh stops at it.
+    writeFileSync(join(tree, "pnpm-lock.yaml"), "lock: 1\n");
+    writeFileSync(join(tree, "package.json"), '{"name":"x","dependencies":{},"engines":{"node":">=26"}}\n');
+    commit("another Node");
+    for (const args of [["--check"], []]) {
+      const run = await goLive(args);
+      expect(run.status).toBe(1);
+      expect(run.out).toContain("safe-restart.sh would not restart: dependency files differ");
+      expect(run.out).not.toContain("checks passed");
+      expect(run.out).not.toContain("KICKED");
+    }
+    expect(existsSync(join(data, "backups"))).toBe(false);
+    expect(current()).toBe(before);
+    // A sentence alone stops neither.
+    writeFileSync(join(tree, "package.json"), '{"name":"x","dependencies":{},"description":"new words"}\n');
+    commit("words");
+    expect((await goLive(["--check"])).out).toContain("checks passed");
+  }, 60_000);
+
   it("stops with nothing changed where a package is not in the local store, or the new code refuses the settings", async () => {
     const missing = await goLive([], { STUB_MISSING: "1" });
     expect(missing.status).toBe(1);

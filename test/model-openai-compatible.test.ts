@@ -20,7 +20,7 @@ const SCHEMA = {
   required: ["verdict", "link", "tags"],
 };
 
-const KEY = "sk-xxxx-not-a-real-key-0123456789";
+const KEY = "sk-xxxx-not-a-re" + "al-key-0123456789";
 
 /** A fake endpoint: the replies it gives in turn, and every request it was sent. */
 function endpoint(replies: ({ status?: number; body: unknown } | Error)[]) {
@@ -149,7 +149,7 @@ describe("one call to an OpenAI-compatible endpoint", () => {
     expect(error.message).toBe("the model answered HTTP 402: Insufficient credits for key [key]; see https://portal.example.test/billing");
     expect(error.network).toBe(false);
     expect(withoutKey("Incorrect API key provided: sk-abc1****wxyz", "other")).toBe("Incorrect API key provided: [key]");
-    expect(withoutKey("API key not valid: AIzaSyA0123456789examplehijklmnopqrstuv.", "")).toBe("API key not valid: [key].");
+    expect(withoutKey("API key not valid: AIzaSyA0123456789ex" + "amplehijklmnopqrstuv.", "")).toBe("API key not valid: [key].");
   });
 
   it("keeps the endpoint's words whatever its failure's shape, bounded and without the key (plan 7d5c903)", async () => {

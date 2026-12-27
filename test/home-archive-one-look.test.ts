@@ -84,6 +84,17 @@ describe("one request past the stop", () => {
     expect(asked).toHaveLength(2);
   });
 
+  it("comes to an end where the answer wants the connection for something else (101), and only once however an answer ends", async () => {
+    reply = (response) => void response.socket!.write("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n");
+    const go = look({ lookedSince: () => false, now: () => Date.now() + 2 * LOOK_AGAIN_MS });
+    expect(await go()).toMatchObject({ sent: true, status: null, said: "no answer (closed)" });
+    expect(asked).toHaveLength(1);
+    // More than is read of a page: cut there, and not called broken off for it.
+    reply = says(200, "x".repeat(300_000));
+    expect(await look({ lookedSince: () => false, now: () => Date.now() + 4 * LOOK_AGAIN_MS })()).toMatchObject({ sent: true, status: 200, said: null, bytes: 200_000 });
+    expect(asked).toHaveLength(2);
+  });
+
   it("gives a refusal's words without anybody's address, and its Retry-After", async () => {
     const page = "<style>x{}</style><h1>Too Many Requests</h1><p>From 203.0.113.9 or 2001:db8::7, write to info@example.test at 12:08</p>";
     reply = says(429, page, { "retry-after": "120" });

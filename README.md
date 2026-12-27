@@ -8,9 +8,15 @@ Asking works as soon as it starts. On its page, under Places, you can add a site
 
 ## Starting
 
-You need a Mac or a Linux computer, and one AI program you're signed in to: Claude Code, or OpenCode once you've switched on its web search. Codex isn't asked yet. onebrowser doesn't install them or sign in for you. Windows is in the works.
+You need a Mac or a Linux computer, and one AI program you're signed in to: Claude Code, or OpenCode once you've switched on its web search. Codex isn't asked yet. If you have none, onebrowser's page has a button that runs Claude Code's own installer and one that opens its sign-in page; Claude Code needs a paid Claude plan or a Console account with credit. onebrowser never sees that sign-in. Windows is in the works.
 
-**With one line in Terminal.** Where a release has a ready download, its page shows the line. Paste it into Terminal: it fetches the download, checks it against the checksum written in the line, and only then unpacks it and sets it up. It asks for no administrator password, starts when you log in, and opens its page already signed in. To open the page again later, open onebrowser among your applications, or run `~/.local/bin/onebrowser open`. To update, paste the newer line; a version whose files you've changed is moved to a `set-aside` folder, not deleted.
+**The easy way, step by step with pictures:** [wecankeepit.org/onebrowser/start](https://wecankeepit.org/onebrowser/start). It comes down to pasting one line into Terminal:
+
+```bash
+curl -fsSL https://wecankeepit.org/onebrowser/install.sh | bash
+```
+
+It finds the download for your computer among this project's releases, checks it against the checksum it carries, and only then unpacks it and sets it up. It asks for no administrator password, starts when you log in, and opens its page already signed in. To open the page again later, open onebrowser among your applications, or run `~/.local/bin/onebrowser open`. To update, paste the line again; a version whose files you've changed is moved to a `set-aside` folder, not deleted.
 
 **From the source.** You need git and Node 24 or newer (from nodejs.org). In Terminal:
 
@@ -44,12 +50,28 @@ Your data stays, and so does a version whose files you had changed. Add `--remov
 
 Under "Ask from your phone too" on the computer's page, with Tailscale: your phone reaches your computer directly over your own Tailscale network; you install Tailscale on both, and the page walks you through it. Tailscale is a company with its own account and sees which devices you have.
 
+## On websites that offer "Continue with onebrowser"
+
+Some websites let you ask with the AI you already pay for. Your computer reaches them through [bloomwinnow](https://bloomwinnow.com), another project of ours. It's off until you turn it on, and everything else here works without it.
+
+1. On onebrowser's own page, under "Continue with onebrowser", press **Connect to bloomwinnow**. It shows a code.
+2. Sign in to bloomwinnow with a Google account, in the window the website opened or at bloomwinnow.com, and type the code there.
+3. Back on onebrowser's page, press **It was me: allow**.
+
+Your computer has to be on, with onebrowser running, to answer.
+
+**What connecting allows.** Anyone signed in to that Google account's bloomwinnow can send this computer questions, and each uses your plan; so can whoever runs bloomwinnow or breaks into it. Questions and answers pass through its servers and could be read there. The program that answers can search the web and open public pages, and nothing else: it gets none of your files, runs no command and uses no site you're signed in to here. A setting, `programs.cloud_may_use_tools: true`, lends the programs' own tools as well, so that a question can read files and run commands on this computer. Leave it out unless that's what you want.
+
+**Disconnecting.** Press **Disconnect** in the same place. Your computer takes nothing more from that moment, and its account at bloomwinnow is deleted. If bloomwinnow still lists the computer, unpair it there too.
+
+Nothing calls bloomwinnow before you press Connect. If you run your own copy of it, put its address in the settings as `seats.service_page` before you press.
+
 ## What stays private
 
 - **Nothing is sent to us.** onebrowser has no usage reporting.
 - **Your sign-ins to AI programs are theirs.** onebrowser starts the program you installed and doesn't read or pass on its sign-in.
 - **Your sign-ins to places stay on your computer.** You sign in yourself, in onebrowser's Chrome. For a few places it can also sign in again on its own, if you choose to put that name and password in a file on your computer.
-- **What does leave your computer** is what the work needs: your question goes to the company whose program answers it, the text of the pages a routine sorts, also of pages you're signed in to, goes to the company of the program that sorts them (with OpenCode to two, OpenCode and Anthropic) or, with a Gemini key, to Google, and pages are fetched from their own sites. A service you set up later, such as phone notifications or a model with your own key, is sent what it needs.
+- **What does leave your computer** is what the work needs: your question goes to the company whose program answers it, the text of the pages a routine sorts, also of pages you're signed in to, goes to the company of the program that sorts them (with OpenCode to two, OpenCode and Anthropic) or, with a Gemini key, to Google, and pages are fetched from their own sites. A service you set up later, such as bloomwinnow, phone notifications or a model with your own key, is sent what it needs.
 
 ## Changing it
 

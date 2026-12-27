@@ -1,5 +1,5 @@
 /** Card NU1: the question box. An answer is somebody else's text: it is written as text, never as markup, and only web addresses become links. */
-import { byWords, failWords, safeHref, whoWords } from "./ask-view.js";
+import { byWords, failWords, pressWords, safeHref, whoWords } from "./ask-view.js";
 
 const $ = (id) => document.getElementById(id);
 const section = $("ask-section");
@@ -16,9 +16,9 @@ function token() {
   }
 }
 
-async function call(body) {
+async function call(body, path = "/api/ask") {
   const held = token();
-  const response = await fetch("/api/ask", {
+  const response = await fetch(path, {
     method: body ? "POST" : "GET",
     cache: "no-store",
     headers: { ...(held ? { authorization: `Bearer ${held}` } : {}), ...(body ? { "content-type": "application/json" } : {}) },
@@ -39,35 +39,67 @@ function linkTo(url, words) {
 }
 
 let shownStep = "";
-function showNext(step) {
+function showNext(step, setUp) {
   // Looked at every few seconds while it stands: only a new step is written, so a marked word or a pressed button stays.
-  const now = JSON.stringify(step ?? null);
+  const now = JSON.stringify([step ?? null, setUp ?? null]);
   if (now === shownStep) return;
   shownStep = now;
   next.replaceChildren();
   next.hidden = !step;
   if (!step) return;
-  next.append(step.text);
-  if (step.link) next.append(" ", linkTo(step.link, "Open its page"));
-  if (step.command) typed(step.command);
+  let into = next;
+  if (step.press) {
+    const words = pressWords(step.press, setUp);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "primary";
+    button.textContent = words.button;
+    button.disabled = words.busy;
+    button.addEventListener("click", () => void press(step.press, button));
+    next.append(step.press.text, document.createElement("br"), button);
+    if (words.say) next.append(document.createElement("br"), words.say);
+    // The other way, for somebody who would rather type it.
+    into = document.createElement("details");
+    into.open = setUp?.state === "failed";
+    const summary = document.createElement("summary");
+    summary.textContent = "Or type it in a terminal";
+    into.append(summary);
+    next.append(into);
+  }
+  into.append(step.text);
+  if (step.link) into.append(" ", linkTo(step.link, "Open its page"));
+  if (step.command) typed(into, step.command);
   if (step.then) {
-    next.append(document.createElement("br"), step.then.text);
-    typed(step.then.command);
+    into.append(document.createElement("br"), step.then.text);
+    typed(into, step.then.command);
   }
 }
 
+async function press({ program, kind }, button) {
+  button.disabled = true;
+  let answer;
+  try {
+    answer = await call({ program, kind }, "/api/ask/set-up");
+  } catch {
+    answer = { status: 0, body: null };
+  }
+  button.disabled = false;
+  if (answer.status !== 202) say.textContent = failWords(answer.status === 403 ? 0 : answer.status, answer.status === 403 ? { message: answer.body?.message ?? "This can only be pressed on this computer's own page." } : answer.body);
+  await look();
+}
+
 /** A line to type in a terminal, with a button that copies it. */
-function typed(command) {
+function typed(into, command) {
   const code = document.createElement("code");
   code.textContent = command;
-  next.append(document.createElement("br"), code);
+  into.append(document.createElement("br"), code);
   if (!navigator.clipboard) return;
   const copy = document.createElement("button");
   copy.type = "button";
   copy.textContent = "Copy";
   copy.setAttribute("aria-label", `Copy ${command}`);
   copy.addEventListener("click", () => void navigator.clipboard.writeText(command).then(() => (copy.textContent = "Copied"), () => (copy.textContent = "Mark it and copy it by hand")));
-  next.append(" ", copy);
+  into.append(" ", copy);
 }
 
 /** Who would answer now. `shown` once the page has been told, `refused` where the same request would be refused again, `failed` where it is worth another try. */
@@ -78,7 +110,7 @@ async function look() {
     if (status !== 200 || !body) return "failed";
     const words = whoWords(body);
     if (who.textContent !== words) who.textContent = words;
-    showNext(body.next);
+    showNext(body.next, body.set_up);
     if (body.ready && say.textContent === NOBODY) say.textContent = "Ready now: press Ask.";
     section.hidden = false;
     return "shown";

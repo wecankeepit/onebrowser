@@ -16,6 +16,7 @@
  * the model), a 120 s timeout, no retry: a failed call is "not read today" with
  * yesterday's page kept, and tomorrow is another day.
  */
+import { QUOTA_GONE, quotaGone } from "../model/refusal.ts";
 import { reachOf, type Reach } from "../policy/reach.ts";
 import type { Capture, NarrativeLint, NarrativeSegment, Output } from "./files.ts";
 import { scrubEmails } from "./extract.ts";
@@ -371,7 +372,7 @@ export async function callGemini(call: ModelCall): Promise<ModelAnswer> {
   const body = (await response.json().catch(() => null)) as GeminiResponse | null;
   if (!response.ok) {
     const said = body?.error?.message ? `: ${body.error.message.slice(0, 200)}` : "";
-    throw new ModelError(`the model answered HTTP ${response.status}${said}`);
+    throw new ModelError(`the model answered HTTP ${response.status}${quotaGone(response.status, body?.error) ? QUOTA_GONE : ""}${said}`);
   }
   const candidate = body?.candidates?.[0];
   if (!candidate) throw new ModelError(`the model returned no answer${body?.promptFeedback?.blockReason ? ` (${body.promptFeedback.blockReason})` : ""}`);

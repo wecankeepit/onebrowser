@@ -1717,6 +1717,18 @@ export class Store {
       .run(until, reason, at);
   }
 
+  /** The copy of a stop on archive.org that was set by hand on another node; `until` 0 once it is over. */
+  homeArchiveHandStop(): { until: number; reason: string } | null {
+    const row = this.#db.prepare("SELECT until, reason FROM home_archive_hand_stop WHERE id = 1").get() as { until: number; reason: string } | undefined;
+    return row ? { until: row.until, reason: row.reason } : null;
+  }
+
+  setHomeArchiveHandStop(until: number, reason: string, at: number): void {
+    this.#db
+      .prepare("INSERT INTO home_archive_hand_stop (id, until, reason, set_at) VALUES (1, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET until = excluded.until, reason = excluded.reason, set_at = excluded.set_at")
+      .run(until, reason, at);
+  }
+
   /** Card H2: every stop on a primary host that was ever set (an elapsed one is still a row). */
   homePrimaryPauses(): Array<{ host: string; until: number; reason: string; setAt: number }> {
     const rows = this.#db.prepare("SELECT host, until, reason, set_at FROM home_primary_pause ORDER BY host").all() as Array<{ host: string; until: number; reason: string; set_at: number }>;
@@ -3597,10 +3609,10 @@ export class Store {
   }
 
   /** A page source's runs since `since`, newest first: what the source's last good read is found from. */
-  frontPageRunsSince(source: string, since: string): { at: string; state: string; reason: string | null }[] {
+  frontPageRunsSince(source: string, since: string): { at: string; day: string; state: string; reason: string | null }[] {
     return this.#db
-      .prepare("SELECT COALESCE(finished_at, started_at) AS at, state, reason FROM front_page_runs WHERE source = ? AND state <> 'running' AND started_at >= ? ORDER BY id DESC")
-      .all(source, since) as { at: string; state: string; reason: string | null }[];
+      .prepare("SELECT COALESCE(finished_at, started_at) AS at, day, state, reason FROM front_page_runs WHERE source = ? AND state <> 'running' AND started_at >= ? ORDER BY id DESC")
+      .all(source, since) as { at: string; day: string; state: string; reason: string | null }[];
   }
 
   /** A web seat's newest finished turn with (or without) an `ok` outcome. */

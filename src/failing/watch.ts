@@ -7,6 +7,7 @@
 import type { ResolvedConfig } from "../config/load.ts";
 import { engineFor, engineIds } from "../engines/index.ts";
 import { pagesOf } from "../front-page/pages.ts";
+import { FRONT_AI, sortingFault, sortingOf, troubleWords } from "../front-page/sorting-trouble.ts";
 import { jobIdentity, pageJobName } from "../holds/jobs.ts";
 import { PAYMENTS_JOB } from "../holds/payments-job.ts";
 import { SEAT_IDENTITY, SEATS_READING_JOB } from "../holds/seats-reading-job.ts";
@@ -135,13 +136,25 @@ export function watched(deps: WatchDeps): Watched[] {
   const floor = new Date(deps.now - 120 * DAY_MS).toISOString();
   const since = (kind: FailingKind, name: string): string => known(kind, name) ?? floor;
 
-  for (const page of pagesOf(config)) {
-    if (!page.block.enabled) continue;
-    for (const source of page.block.sources) {
-      // Card NR1: a source whose site refuses this machine is never read here; the page says so at its place, and it is not a failing thing of this machine.
-      if (source.refuses_here === true) continue;
-      const name = `${page.id}:${source.id}`;
-      const runs = store.frontPageRunsSince(source.id, since("page-source", name).slice(0, 10));
+  const pages = pagesOf(config).filter((page) => page.block.enabled);
+  // Card NR1: a source whose site refuses this machine is never read here; the page says so at its place, and it is not a failing thing of this machine.
+  const read = pages.flatMap((page) => page.block.sources.filter((source) => source.refuses_here !== true).map((source) => {
+    const name = `${page.id}:${source.id}`;
+    return { page, source, name, runs: store.frontPageRunsSince(source.id, since("page-source", name).slice(0, 10)) };
+  }));
+  // Card PA1: the AI that sorts the stories is one thing for all the pages, which share the front page's settings; it goes with the first page's job.
+  // A row is kept of it from its first trouble on.
+  const sorting = sortingOf(read.map(({ runs }) => runs), deps.now, known("page-model", FRONT_AI));
+  if (pages[0] && (sorting.trouble || kept("page-model", FRONT_AI))) {
+    const { good, trouble } = sorting;
+    const thing = { kind: "page-model" as const, name: FRONT_AI, label: "The front page's AI", identity: jobIdentity(pageJobName(pages[0].id)), limitDays: KINDS["page-model"], needsBad: true, trouble: true };
+    const before = known("page-model", FRONT_AI);
+    if (trouble) out.push({ ...thing, good, first: trouble.first, bad: { at: trouble.last, why: troubleWords(trouble) } });
+    // No news from this machine's own runs: what another machine left of it stays as it is.
+    else out.push({ ...thing, good, first: null, bad: null, ...(good === null || (before !== null && good <= before) ? { unknown: true } : {}) });
+  }
+  for (const page of pages) {
+    for (const { source, name, runs } of read.filter((one) => one.page === page)) {
       let good: string | null = null;
       let bad: { at: string; why: string } | null = null;
       let neutral: string | null = null;
@@ -149,7 +162,8 @@ export function watched(deps: WatchDeps): Watched[] {
         // A day the other machine read well is a good one: the page had it.
         const other = RAN_ELSEWHERE.exec(run.reason ?? "");
         // Read here, and no model asked for want of a key on this machine (card J1c), or left out by a run that stopped: neither good nor bad.
-        if (!other && run.state === "skipped") {
+        // Card PA1: nor where the AI couldn't be used at all: the site was read, and the AI's own line says it.
+        if (!other && (run.state === "skipped" || sortingFault(run, sorting.trouble))) {
           neutral = later(neutral, run.at);
           continue;
         }

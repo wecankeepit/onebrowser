@@ -127,6 +127,8 @@ async function poll() {
     lastStatus = status;
     showBanner(null);
     render(status);
+    // Signed in only after the page came: what it could not ask for then.
+    if (!seatsAsked) void loadSeats();
     if (!configLoaded) await loadConfig();
   } catch (error) {
     if (error.unauthorized) {
@@ -561,7 +563,8 @@ function notWorkingRow(item) {
   // Card PS1: a program on this machine, signed out or with no good answer.
   const program = item.kind === "program";
   const when = program ? (item.why === "signed out" ? "signed out since" : "asked since") : item.kind === "level" ? "can't be used since" : item.unconfirmed ? "not confirmed since" : item.good_at ? "last good" : item.kind === "engine" ? "broken since" : "never good since";
-  sub.textContent = program ? `${when} ${formatTime(since)}, ${days} ${days === 1 ? "day" : "days"} ago${item.why === "signed out" ? "" : ": no good answer"}` : `${when} ${formatTime(since)}, ${days} ${days === 1 ? "day" : "days"} ago: ${item.why}${item.challenge ? ". Its card is under Attention" : ""}`;
+  // Card PA1: the words about the pages' AI name the day themselves.
+  sub.textContent = item.kind === "page-model" ? `${item.why}.` : program ? `${when} ${formatTime(since)}, ${days} ${days === 1 ? "day" : "days"} ago${item.why === "signed out" ? "" : ": no good answer"}` : `${when} ${formatTime(since)}, ${days} ${days === 1 ? "day" : "days"} ago: ${item.why}${item.challenge ? ". Its card is under Attention" : ""}`;
   li.append(title, sub);
   return li;
 }
@@ -1152,6 +1155,10 @@ const seats = {
   state: el("seats-state"),
   heartbeat: el("seats-heartbeat"),
   pair: el("seats-pair"),
+  connect: el("connect"),
+  lends: el("connect-lends"),
+  press: el("connect-press"),
+  end: el("connect-end"),
   keys: el("seats-keys"),
   code: el("seats-code"),
   codeValue: el("seats-code-value"),
@@ -1170,6 +1177,7 @@ const seats = {
 let pairing = null;
 let pairingTimers = [];
 let lastBridge = null;
+let seatsAsked = false;
 
 /** A seat route's answer as its status and body: the panel says a 503, a 403 and a 502 each its own way. */
 async function seatsCall(path, options = {}) {
@@ -1203,8 +1211,8 @@ function seatsNote(text) {
 function seatsRefusal(answer, what) {
   if (answer.status === 403 && answer.body?.no) return `${what} did not go: ${answer.body.message}`;
   if (answer.status === 403) return `${what} is only from the owner's own login or on this computer itself.`;
-  if (answer.status === 503) return "No paired service is set up on this computer.";
-  if (answer.status === 502) return `The paired service did not answer${answer.body && answer.body.message ? `: ${answer.body.message}` : "."}`;
+  if (answer.status === 503) return "This computer isn't connected to anything.";
+  if (answer.status === 502) return `bloomwinnow did not answer${answer.body && answer.body.message ? `: ${answer.body.message}` : "."}`;
   if (answer.status === 0) return `${what} did not reach the daemon.`;
   return `${what} did not go: ${(answer.body && answer.body.message) || `the daemon answered ${answer.status}`}`;
 }
@@ -1237,7 +1245,7 @@ function showCode(code, expiresAt) {
     const left = pairing ? Math.ceil((pairing.until - Date.now()) / 1000) : 0;
     if (left <= 0) {
       clearCode();
-      seatsNote("The code expired; press Pair for another.");
+      seatsNote("The code expired; press Show a code for another.");
       return;
     }
     seats.codeExpiry.textContent = `expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
@@ -1246,15 +1254,20 @@ function showCode(code, expiresAt) {
   pairingTimers = [setInterval(tick, 1000), setInterval(() => void loadBridge(), SEATS_PAIRING_MS)];
 }
 
+const CONNECTED = "Connected. You can go back to the website you came from.";
+
 function renderBridge(answer) {
   lastBridge = answer;
   const b = answer.body || {};
   seats.heartbeat.hidden = true;
   seats.claim.hidden = true;
+  seats.connect.hidden = answer.status !== 503;
+  seats.end.hidden = answer.status !== 200;
+  if (b.lends === "tools") seats.lends.textContent = "Your settings lend the programs' own tools (programs.cloud_may_use_tools), so a question can read this computer's files and run commands.";
   if (answer.status === 503) {
     clearCode();
     seats.dot.dataset.state = "stopped";
-    seats.state.textContent = "not set up";
+    seats.state.textContent = "not connected";
     seats.pair.hidden = true;
     return;
   }
@@ -1270,7 +1283,7 @@ function renderBridge(answer) {
     // Card OS1: the code has been used; nothing is stored or taken until the press.
     clearCode();
     const who = typeof b.claim.account === "string" && b.claim.account ? `The account ${b.claim.account}` : "An account";
-    seats.claimWords.textContent = `${who} used your pairing code at ${formatTime(b.claim.at)}. Allow it only if that was you, just now. Without an answer by ${formatTime(b.claim.until)} it is refused.`;
+    seats.claimWords.textContent = `${who} used your code at ${formatTime(b.claim.at)}. Allow it only if that was you, just now. Without an answer by ${formatTime(b.claim.until)} it is refused.`;
     seats.claim.hidden = false;
   }
   if (pairing && state === "pairing") pairing.sawPairing = true;
@@ -1278,25 +1291,25 @@ function renderBridge(answer) {
   // Used: the bridge turned paired after this code was asked for.
   if (pairing && state === "paired" && (pairing.sawPairing || (!Number.isNaN(pairedAt) && pairedAt >= pairing.askedAt - 60_000))) {
     clearCode();
-    seatsNote("Paired.");
+    seatsNote(CONNECTED);
   }
   seats.dot.dataset.state = state === "paired" ? "running" : state === "lost" ? "crashed" : "starting";
   seats.state.textContent =
     state === "paired"
-      ? `paired${b.pairedAt ? ` since ${formatTime(b.pairedAt)}` : ""}`
+      ? `connected${b.pairedAt ? ` since ${formatTime(b.pairedAt)}` : ""}`
       : state === "claimed"
         ? "waiting for your yes"
         : state === "pairing"
-        ? `pairing${b.pairingUntil ? ` (a code is out until ${formatTime(b.pairingUntil)})` : ""}`
+        ? `waiting for you to type the code${b.pairingUntil ? ` (until ${formatTime(b.pairingUntil)})` : ""}`
         : state === "lost"
-          ? "lost: this computer's identity was refused; pair again"
-          : "not paired";
+          ? "the connection was lost; press Show a code to connect again"
+          : "not connected yet";
   if (typeof b.heartbeatAt === "string" && b.heartbeatAt) {
     seats.heartbeat.textContent = `last heartbeat ${agoOf(b.heartbeatAt)}`;
     seats.heartbeat.hidden = false;
   }
   seats.pair.hidden = b.configured === false;
-  seats.pair.textContent = state === "paired" ? "Pair again" : "Pair";
+  seats.pair.textContent = state === "paired" ? "Show a new code" : "Show a code";
   if (state !== "paired" && !seats.pair.hidden) void sayWhetherKeysCanGo();
 }
 
@@ -1371,15 +1384,22 @@ for (const [id, part] of [["link-front", "front"], ["link-payments", "payments"]
   if (link) link.hidden = !seatsHas(part);
 }
 const seatsSection = el("seats-section");
-if (seatsSection) seatsSection.hidden = !seatsHas("bridge") && !seatsHas("catalog");
+if (seatsSection) seatsSection.hidden = !seatsHas("catalog");
+el("connect-section").hidden = false;
+
+/** Whether the service is in the settings: as the page came, and then as "Connect" and "Disconnect" left it. */
+let serviceSetUp = seatsHas("bridge");
+/** Not set up, it is asked for no more than a part that isn't: `renderBridge` reads it as the daemon's own 503. */
+const bridgeNow = () => (serviceSetUp ? seatsCall("/api/seats/bridge") : Promise.resolve({ status: 503, body: { lends: partsStamp && seatsHas("lends-tools") ? "tools" : "answers" } }));
 
 async function loadBridge() {
-  renderBridge(await seatsPart("bridge", "/api/seats/bridge"));
+  renderBridge(await bridgeNow());
 }
 
 async function loadSeats() {
   if (window.onebrowserCanAsk?.() === false) return;
-  const [bridge, catalog] = await Promise.all([seatsPart("bridge", "/api/seats/bridge"), seatsPart("catalog", "/api/seats/catalog")]);
+  seatsAsked = true;
+  const [bridge, catalog] = await Promise.all([bridgeNow(), seatsPart("catalog", "/api/seats/catalog")]);
   renderBridge(bridge);
   renderCatalog(catalog);
 }
@@ -1397,7 +1417,7 @@ async function answerClaim(allow, at) {
   if (allow) seatsNote("If a small window opens on this computer's screen, answer it there. It waits for a minute.");
   const answer = await seatsCall("/api/seats/bridge/confirm", { method: "POST", body: allow ? { allow, at } : { allow } });
   seats.allow.disabled = seats.refuse.disabled = false;
-  seatsNote(answer.status === 200 ? (allow ? "Paired." : "Refused. This computer is not paired; pair again to connect it.") : seatsRefusal(answer, allow ? "Allowing" : "Refusing"));
+  seatsNote(answer.status === 200 ? (allow ? CONNECTED : "Refused, so nothing is connected. If you want to connect, press Show a code.") : seatsRefusal(answer, allow ? "Allowing" : "Refusing"));
   await loadBridge();
 }
 seats.allow.addEventListener("click", () => {
@@ -1405,9 +1425,36 @@ seats.allow.addEventListener("click", () => {
   if (!claim) return;
   const who = typeof claim.account === "string" && claim.account ? `the account ${claim.account}` : "an account that gave no name";
   // Card W5: asked by the browser itself, with the account as the daemon gave it.
-  if (agreed(`Pair this computer with ${who}, which used your pairing code at ${formatTime(claim.at)}? It can then use this computer's seats. Press OK only if that was you, just now.`)) void answerClaim(true, claim.at);
+  if (agreed(`Connect this computer to ${who}, which used your code at ${formatTime(claim.at)}? It can then send this computer questions, on your plan. Press OK only if that was you, just now.`)) void answerClaim(true, claim.at);
 });
 seats.refuse.addEventListener("click", () => void answerClaim(false));
+
+/** Connect: the service goes into the settings, and the first code is asked for at once. */
+seats.press.addEventListener("click", async () => {
+  seats.press.disabled = true;
+  seatsNote("");
+  const answer = await seatsCall("/api/seats/bridge/connect", { method: "POST", body: {} });
+  seats.press.disabled = false;
+  // Connected from another window meanwhile: go on with what is there.
+  if (answer.status !== 200 && answer.body?.error !== "connected") return seatsNote(seatsRefusal(answer, "Connecting"));
+  serviceSetUp = true;
+  await loadBridge();
+  if (answer.status === 200) await askForCode();
+});
+
+/** Disconnect: the settings forget the service, and this computer's account there is ended. */
+seats.end.addEventListener("click", async () => {
+  if (!agreed("Disconnect this computer? Websites can't ask it any more, until you connect it again.")) return;
+  seats.end.disabled = true;
+  clearCode();
+  const answer = await seatsCall("/api/seats/bridge/disconnect", { method: "POST", body: {} });
+  seats.end.disabled = false;
+  if (answer.status !== 200) return seatsNote(seatsRefusal(answer, "Disconnecting"));
+  serviceSetUp = false;
+  seats.another.hidden = true;
+  await loadBridge();
+  seatsNote(`Disconnected. bloomwinnow may still list this computer${answer.body?.told ? "" : ", and couldn't be told just now"}: you can unpair it in its settings.`);
+});
 
 /** Ask for a code; `another` is the answer to the question the daemon asks before the first one, and is left out until it is given. */
 async function askForCode(another) {
@@ -1419,16 +1466,17 @@ async function askForCode(another) {
   for (const button of buttons) button.disabled = false;
   const ask = answer.status === 409 && answer.body?.error === "another_computer";
   seats.another.hidden = !ask;
+  seats.pair.hidden = ask;
   if (ask) return seats.anotherYes.focus();
   const code = answer.body && typeof answer.body.code === "string" ? answer.body.code : "";
   const until = answer.body ? Date.parse(answer.body.expiresAt) : NaN;
   if (answer.status === 200 && code && !Number.isNaN(until) && until > Date.now()) showCode(code, until);
-  else seatsNote(answer.status === 200 ? "The daemon answered no code." : seatsRefusal(answer, "Pairing"));
+  else seatsNote(answer.status === 200 ? "The daemon answered no code." : seatsRefusal(answer, "Asking for a code"));
   await loadBridge();
 }
 seats.pair.addEventListener("click", () => {
   const paired = lastBridge && lastBridge.body && lastBridge.body.state === "paired";
-  if (paired && !agreed("Pair again? The current pairing ends as soon as the new code is used, even before anyone says yes here. After a no, or no answer, this computer has to be paired anew.")) return;
+  if (paired && !agreed("Show a new code? The current connection ends as soon as the code is used, even before anyone says yes here. After a no, or no answer, this computer has to be connected anew.")) return;
   void askForCode();
 });
 seats.anotherYes.addEventListener("click", () => void askForCode(true));

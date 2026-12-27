@@ -2154,4 +2154,17 @@ export const MIGRATIONS: readonly Migration[] = [
     UPDATE sign_in_attempts SET recipe_identity = NULL;
   `,
   },
+  {
+    name: "100-home-archive-hand-stop",
+    sql: `
+    -- 27 December 2026: a stop on archive.org set by hand on another node (\`archive_not_before\`), kept beside the Archive's own (\`home_archive_pause\`) and no longer in its place: lifting
+    -- the one must not end the other. One row; \`until\` 0 once it is over. A copy an older build kept in \`home_archive_pause\` is read from there and written here at the first use.
+    CREATE TABLE home_archive_hand_stop (
+      id     INTEGER PRIMARY KEY CHECK (id = 1),
+      until  INTEGER NOT NULL,
+      reason TEXT    NOT NULL,
+      set_at INTEGER NOT NULL
+    );
+  `,
+  },
 ];

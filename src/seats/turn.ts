@@ -402,6 +402,54 @@ export const MARK_RETEST_MS = 6 * 3_600_000;
 /** Card n2: the steps and the time the sign-in check may take: one code run. */
 export const SIGN_STEPS = 3;
 export const SIGN_MS = 60_000;
+/** Card GS1: phase 1's steps over again, from the page's opening to the selection, granted where a turn goes on past a sign-in its page did not show. */
+export const GO_ON_STEPS = 16;
+/** What the driver's one line may name as standing in the way, each a stop (`#stopped`). */
+const SIGN_WORDS = /\b(sign(ed)?[- ]?in|log(ged)?[- ]?in)\b/i;
+const CHECK_WORDS = /\b(verif|(?:re|h)?captcha|human|security check)/i;
+const LIMIT_WORDS = /\b(limit|too many|try again later)\b/i;
+const DIALOG_WORDS = /\b(consent|terms|upgrade|payment|subscribe)\b/i;
+/**
+ * Card GS1: words of a check, a consent or a payment that `#stopped` has no rule for: beside a sign-in they keep a turn from going on, no more.
+ * So a word too many costs only that ("code" stands in our own messages too). No such list is whole: what decides is our reading of the page.
+ */
+const ALSO_WORDS =
+  /\b(?:robot|unusual|suspicious|blocked|denied|challenge|puzzle|cloudflare|passkey|password|passcode|code|(?:two|2)[- ]step|choose an account|pay|billing|quota|cookie|privacy|notice|agree|accept)s?\b/i;
+
+/**
+ * Card GS1 (turns 418, 419, 423, 424: the driver's words were kept nowhere): what a line that names a sign-in is, never the line:
+ * the word that matched, the line's length, how it reads, and whether it names another stop too.
+ */
+export interface SignClaim {
+  word: string;
+  chars: number;
+  /** `well`: the account is said to be signed in. `none`: no sign-in page is said to have shown. `asks`: a sign-in is wanted. `unclear`: none of these. For the record: it decides nothing. */
+  reads: "well" | "none" | "asks" | "unclear";
+  others: boolean;
+}
+
+/** The two ways of saying that nothing is wrong, as whole phrases. */
+const SIGNED_IN_WELL = /(?:\b(?:is|are|was|were|am|already|still)|['\u2019](?:s|re))\s+(?:(?:already|still|currently|now)\s+)?(?:signed|logged)[- ]?in\b/gi;
+const NO_SIGN_IN = /\bno (?:sign|log)[- ]?in (?:page|screen|dialog|wall)\b/gi;
+/** Any of these beside such a phrase may turn it ("until you are signed in", "is signed in to another account", "I stopped"), so it then says no such thing. */
+const TURNS_IT =
+  /\b(?:no|not|never|none|nobody|neither|nor|without|cannot|unable|unless|until|if|whether|once|when|before|after|must|needs?|needed|requires?|required|asks?|asked|asking|prompt(?:s|ed|ing)?(?! box)|wants?|please|again|expired|session|another|different|wrong|fail(?:s|ed)?|error|stop(?:s|ped)?|sign(?:ed)?[- ]?out|log(?:ged)?[- ]?out)\b|n['\u2019]t\b/i;
+const ASKS_IT = /\b(?:page|screen|dialog|button|prompt(?:s|ed|ing)?|asks?|asked|asking|needs?|needed|requires?|required|must|wants?|please|not signed|not logged|to (?:sign|log)[- ]?in)\b/i;
+
+/** What a driver's line says of a sign-in; null where it names none, or says DONE. */
+export function signClaimOf(said: string): SignClaim | null {
+  if (/^\s*DONE\b/.test(said)) return null;
+  const word = SIGN_WORDS.exec(said)?.[0].toLowerCase();
+  if (word === undefined) return null;
+  const rest = said.replace(SIGNED_IN_WELL, " ").replace(NO_SIGN_IN, " ");
+  const fine = !SIGN_WORDS.test(rest) && !TURNS_IT.test(rest);
+  return {
+    word,
+    chars: said.trim().length,
+    reads: fine ? (said.search(SIGNED_IN_WELL) >= 0 ? "well" : "none") : ASKS_IT.test(said) ? "asks" : "unclear",
+    others: CHECK_WORDS.test(said) || LIMIT_WORDS.test(said) || DIALOG_WORDS.test(said) || ALSO_WORDS.test(said),
+  };
+}
 /** The copy's steps (card r2): find, the click, and spare, granted before it. */
 export const COPY_STEPS = 4;
 /** How long a copy that read empty is given before the pasteboard is read once more. */
@@ -2351,6 +2399,8 @@ interface TurnResult {
   said: string;
   ended: "result" | "violation" | "exit" | "timeout" | "steps" | "cancelled";
 }
+/** Card n2: our code's reading of the tab where the driver named a sign-in. */
+type SignRead = Extract<SnippetResult, { seat: "sign" }>;
 
 class Session {
   readonly #deps: SeatRunnerDeps;
@@ -2793,7 +2843,11 @@ class Session {
   /** What the tools menu showed on, once read (card x7). */
   #tools: ToolsRead | null = null;
   /** Card n2: the stop came from the driver's answer naming a sign-in, which our code checks before it stands. */
-  #signClaim = false;
+  #signClaim: SignClaim | null = null;
+  /** Card GS1: our reading of the tab for the claim that stands, so one stop reads it once; undefined when not read. */
+  #signSaw: SignRead | null | undefined = undefined;
+  /** Card GS1: the session went on past a claimed sign-in once; never a second time. */
+  #signWentOn = false;
   #snippets: ReturnType<typeof snippetsFor>;
   #allowed: Set<string>;
   #phase = 1;
@@ -3217,18 +3271,21 @@ class Session {
       "2. Unless that browser is already in use, call select_browser with its deviceId, alone, and wait for its result before calling any other tool. Never select or switch to any other browser.",
       TAB_GROUP_STEP,
       `4. Open pages only on ${d.site} and its subdomains.`,
+    ];
+    // Card GS1: each step apart, so a turn that goes on past a sign-in its page did not show is given the steps it has left.
+    const open = [
       `5. Open ${d.home} with navigate. Then call javascript_tool with exactly this code, which sets up the page's code (the setup code): ${s.boot}`,
       `   Then ${this.#readWords(true)}`,
     ];
-    const rest = [
+    const chat = (again: boolean) =>
       this.#ordinary
         ? `6. Stay in this ordinary chat: do not turn on the temporary chat. Then ${merged ? `run this code: ${s.found}` : this.#readWords()}`
-        : `6. Turn on the temporary chat: the control labelled "${d.temporary.label}". Then ${merged ? `run this code: ${s.found}` : this.#readWords()}`,
+        : `6. Turn on the temporary chat: the control labelled "${d.temporary.label}"${again ? "; if it is on already, leave it on" : ""}. Then ${merged ? `run this code: ${s.found}` : this.#readWords()}`;
+    const select = (look: boolean) =>
       this.#selection.asFound
         ? // Contract §16: as found. Only the mode is selected, by its switch; the model picker and the effort control are not clicked.
-          `7. ${merged ? `Open ${d.picker!.open}, choosing nothing yet;${d.picker!.effortSub ? ` hover its ${d.picker!.effortSub} entry, without clicking, so that its list shows, and wait two seconds;` : ""} run this code: ${s.picked}; then close it with Escape, choosing nothing. Then ` : ""}${clicks ? `${merged ? "choose" : "Choose"} only in the mode switch, in order: ${clicks}. Do not open the model picker and do not change the effort control. Then run this code again: ${s.found}` : `${merged ? "leave" : "Leave"} the model and the effort exactly as the page shows them, choosing nothing. Run this code again: ${s.found}`}`
-        : `7. ${merged ? `Open ${d.picker!.open}, choosing nothing yet;${d.picker!.effortSub ? ` hover its ${d.picker!.effortSub} entry, without clicking, so that its list shows, and wait two seconds;` : ""} run this code: ${s.picked}. Then, from that open picker, make` : "Make"} this selection, choosing each in its menu or switch, in order: ${clicks}${this.#selection.effort ? `; then set the effort control to ${ladderPlace(this.#selection.effort, this.#ownMode()) ?? effortPlace(this.#selection.effort, this.#effortValues)}` : ""}. Close each menu after choosing. Then run this code again: ${s.found}`,
-    ];
+          `7. ${look ? `Open ${d.picker!.open}, choosing nothing yet;${d.picker!.effortSub ? ` hover its ${d.picker!.effortSub} entry, without clicking, so that its list shows, and wait two seconds;` : ""} run this code: ${s.picked}; then close it with Escape, choosing nothing. Then ` : ""}${clicks ? `${look ? "choose" : "Choose"} only in the mode switch, in order: ${clicks}. Do not open the model picker and do not change the effort control. Then run this code again: ${s.found}` : `${look ? "leave" : "Leave"} the model and the effort exactly as the page shows them, choosing nothing. Run this code again: ${s.found}`}`
+        : `7. ${look ? `Open ${d.picker!.open}, choosing nothing yet;${d.picker!.effortSub ? ` hover its ${d.picker!.effortSub} entry, without clicking, so that its list shows, and wait two seconds;` : ""} run this code: ${s.picked}. Then, from that open picker, make` : "Make"} this selection, choosing each in its menu or switch, in order: ${clicks}${this.#selection.effort ? `; then set the effort control to ${ladderPlace(this.#selection.effort, this.#ownMode()) ?? effortPlace(this.#selection.effort, this.#effortValues)}` : ""}. Close each menu after choosing. Then run this code again: ${s.found}`;
     const rules = [
       ONLY_GIVEN,
       "Type nothing into the prompt box and send nothing. Change no setting, open no past conversation. If a sign-in page, a verification check, a terms or consent dialog, a payment or upgrade prompt, or a usage-limit message appears, stop there, accept nothing, and say which.",
@@ -3243,9 +3300,12 @@ class Session {
     // The reading our code took the page as found from, there: the selection's message never stands in for it.
     let checked: { found: Extract<SnippetResult, { seat: "found" }>; label: string | null; by: "button" | "picker" } | undefined;
     if (split) {
-      const opened = await this.#say([...head, ...rules].join("\n"), this.#left());
+      // Card GS1: where the as-found was read already, it is read once more; the last reading is the one taken.
+      const { turn: opened, stop: stop0 } = await this.#pastSignIn(await this.#say([...head, ...open, ...rules].join("\n"), this.#left()), (results) => ({
+        kept: results,
+        steps: [...(this.#labelled(results).at(-1)?.label ? [`Choose nothing. Now ${this.#readWords()}`] : open), ...rules],
+      }));
       phase1.push(...opened.results);
-      const stop0 = this.#stopped(opened);
       if (stop0) return fail(stop0.error, stop0.detail);
       checked = this.#labelled(opened.results).at(-1);
       if (!checked?.label) {
@@ -3263,19 +3323,29 @@ class Session {
         }
       }
     }
-    const one = await this.#say([...(split ? ["Go on in the same tab, from step 6."] : head), ...rest, ...rules].join("\n"), this.#left());
+    // Card GS1: the steps left by the readings our code has: the page as found (step 5), the turn's chat (step 6), and step 7 in any case, whose own
+    // reading, where it had one, is dropped on an ordinary turn, which tells its readings apart by place alone.
+    const left = (results: readonly SnippetResult[]) => {
+      const drawn = results.flatMap((r, i) => (r.seat === "found" && r.model !== null ? [{ at: i, temporary: r.temporary }] : []));
+      const before = split ? 0 : 1;
+      const inChat = this.#ordinary ? drawn[before] : drawn.find((r) => r.temporary);
+      const kept = this.#ordinary && drawn[before + 1] ? results.slice(0, drawn[before + 1]!.at) : [...results];
+      // The picker as step 7 finds it is read before anything is chosen in it, never after.
+      const looked = !!inChat && results.slice(inChat.at).some((r) => r.seat === "picked");
+      return { kept, steps: [...(split || drawn.length ? [] : open), ...(inChat ? [] : [chat(true)]), select(merged && !looked), ...rules] };
+    };
+    const { turn: one, stop } = await this.#pastSignIn(await this.#say([...(split ? ["Go on in the same tab, from step 6."] : [...head, ...open]), chat(false), select(merged), ...rules].join("\n"), this.#left()), left);
     phase1.push(...one.results);
     this.#timings["open"] = this.#now() - started;
-    const stop = this.#stopped(one);
+    // Card ph1: phase 1's readings counted, every message's. Card GS1: a stopped phase 1's too, so its record says how far it came.
+    this.#timings["phase1Found"] = phase1.filter((r) => r.seat === "found").length;
+    this.#timings["phase1Picked"] = phase1.filter((r) => r.seat === "picked").length;
     // Card C5 (turn 362: a snippet miscopy at step 5's setup code was said as "the page as found was not read; check the model"):
     // the selection counts as sent once its message ran through, or, where it was stopped, once a reading shows step 7 was reached
     // (the picker's own read, or the page read twice, as found and in the turn's chat, which comes before any model click). A stop
     // before that clicked no model and no effort.
     this.#selectionSent = !stop || one.results.some((r) => r.seat === "picked") || one.results.filter((r) => r.seat === "found").length >= 2;
     if (stop) return fail(stop.error, stop.detail);
-    // Card ph1: phase 1's readings counted, every message's.
-    this.#timings["phase1Found"] = phase1.filter((r) => r.seat === "found").length;
-    this.#timings["phase1Picked"] = phase1.filter((r) => r.seat === "picked").length;
     // Card SE3: the picker as found is phase 1's first reading of it (the selection's message reads it before it clicks anything).
     this.#asPicked = phase1.find((r): r is Extract<SnippetResult, { seat: "picked" }> => r.seat === "picked") ?? null;
     // Card ph2 (the review rv1, part 2): phase 1's readings paired by what they show, never by their place. The driver
@@ -4749,13 +4819,15 @@ class Session {
     if (/^\s*STANDING\b/.test(turn.said)) return null;
     // The model's one line: the runner maps it to its own words, never passing page text on.
     if (/owner's Chrome is not open/i.test(turn.said)) return { error: "unavailable", detail: "the owner's Chrome is not open, or not connected" };
-    if (/\b(sign(ed)?[- ]?in|log(ged)?[- ]?in)\b/i.test(turn.said) && !/^\s*DONE\b/.test(turn.said)) {
-      this.#signClaim = true;
+    const claim = signClaimOf(turn.said);
+    if (claim) {
+      this.#signClaim = claim;
+      this.#signSaw = undefined;
       return { error: "auth_required", detail: `${this.#driver.site} asked to sign in` };
     }
-    if (/\b(verif|captcha|human|security check)/i.test(turn.said) && !/^\s*DONE\b/.test(turn.said)) return { error: "challenge", detail: `${this.#driver.site} showed a verification check` };
-    if (/\b(limit|too many|try again later)\b/i.test(turn.said) && !/^\s*DONE\b/.test(turn.said)) return { error: "rate_limited", detail: `${this.#driver.site} showed a usage limit` };
-    if (/\b(consent|terms|upgrade|payment|subscribe)\b/i.test(turn.said) && !/^\s*DONE\b/.test(turn.said)) {
+    if (CHECK_WORDS.test(turn.said) && !/^\s*DONE\b/.test(turn.said)) return { error: "challenge", detail: `${this.#driver.site} showed a verification check` };
+    if (LIMIT_WORDS.test(turn.said) && !/^\s*DONE\b/.test(turn.said)) return { error: "rate_limited", detail: `${this.#driver.site} showed a usage limit` };
+    if (DIALOG_WORDS.test(turn.said) && !/^\s*DONE\b/.test(turn.said)) {
       this.#dialogSeen = true;
       return { error: "failed", detail: `${this.#driver.site} showed a dialog the turn may not accept` };
     }
@@ -4769,21 +4841,83 @@ class Session {
    * text); where the code could not run, `auth_required` as before, saying the host was not read.
    */
   async #signChecked(): Promise<{ error: SeatError; detail: string }> {
-    this.#signClaim = false;
+    const claim = this.#signClaim!;
+    const sign = this.#signSaw !== undefined ? this.#signSaw : await this.#readSign();
+    this.#signClaim = null;
+    this.#signSaw = undefined;
     const site = this.#driver.site;
-    const unread = { error: "auth_required" as SeatError, detail: `${site} asked to sign in (the tab's host could not be read)` };
-    if (this.#exited || this.#violation) return unread;
+    this.#noteSignClaim(claim, `the turn stopped; ${this.#signSeen(sign)}`);
+    if (!sign) return { error: "auth_required", detail: `${site} asked to sign in (the tab's host could not be read)` };
+    const host = sign.host.slice(0, 80);
+    if (this.#onOwnPage(sign)) {
+      const unsent = this.#phase < 3 && this.#sentAt === null;
+      // Card GS1: gemini signed out keeps its prompt box, so a sign-in control beside the box is said, never "did not show".
+      const shown = sign.ask ? `the driver named a sign-in, and ${site}'s page shows a sign-in control beside its prompt box (the tab was on ${host})` : `the driver named a sign-in that ${site}'s page did not show (the tab was on ${host}, its prompt box there)`;
+      return { error: "failed", detail: `${shown}${unsent ? "; nothing was sent" : ""}` };
+    }
+    return { error: "auth_required", detail: `${site} asked to sign in (the tab was on ${host}${sign.box === true ? "" : ", with no prompt box"})` };
+  }
+
+  #onOwnPage(sign: SignRead): boolean {
+    return sign.host === new URL(this.#driver.home).host && sign.box === true;
+  }
+
+  /** Card n2: the tab's host and what stands on its page, by our code; null where it could not run. */
+  async #readSign(): Promise<SignRead | null> {
+    if (this.#exited || this.#violation) return null;
     this.#reader?.grant(SIGN_STEPS);
     const before = this.#results.length;
     const said = await this.#say([`Run this code: ${this.#snippets.signCode}`, "Click nothing, type nothing.", ONLY_GIVEN, "Answer DONE."].join("\n"), Math.min(Math.max(this.#left(), 1_000), SIGN_MS)).catch(() => null);
-    const sign = [...(said?.results ?? []), ...this.#results.slice(before)].find((r): r is Extract<SnippetResult, { seat: "sign" }> => r.seat === "sign");
-    if (!sign || typeof sign.host !== "string") return unread;
-    const host = sign.host.slice(0, 80);
-    if (host === new URL(this.#driver.home).host && sign.box === true) {
-      const unsent = this.#phase < 3 && this.#sentAt === null;
-      return { error: "failed", detail: `the driver named a sign-in that ${site}'s page did not show (the tab was on ${host}, its prompt box there)${unsent ? "; nothing was sent" : ""}` };
-    }
-    return { error: "auth_required", detail: `${site} asked to sign in (the tab was on ${host}${sign.box === true ? "" : ", with no prompt box"})` };
+    const sign = [...(said?.results ?? []), ...this.#results.slice(before)].find((r): r is SignRead => r.seat === "sign");
+    return sign && typeof sign.host === "string" ? sign : null;
+  }
+
+  /**
+   * Card GS1 (turns 418, 419, 423, 424: phase 1 ended on a sign-in the page did not show, twice a request): a phase 1 message that stopped on a named
+   * sign-in goes on in the same session, once, where our code reads the site's own page, its prompt box there and no sign-in control, dialog or check on
+   * it. Only while nothing is typed or sent, and never where the driver's line names another stop as well. Any other stop is as it was.
+   */
+  async #pastSignIn(turn: TurnResult, left: (results: readonly SnippetResult[]) => { kept: readonly SnippetResult[]; steps: string[] }): Promise<{ turn: TurnResult; stop: { error: SeatError; detail: string } | null }> {
+    const stop = this.#stopped(turn);
+    const claim = this.#signClaim;
+    if (!stop || !claim || claim.others || this.#signWentOn || this.#phase !== 1 || this.#sentAt !== null) return { turn, stop };
+    const sign = await this.#readSign();
+    this.#signSaw = sign;
+    // A reading without one of these is not a clear one.
+    if (!sign || !this.#onOwnPage(sign) || sign.ask !== false || sign.dlg !== false || sign.chk !== false) return { turn, stop };
+    this.#signWentOn = true;
+    this.#signClaim = null;
+    this.#signSaw = undefined;
+    this.#timings["signWentOn"] = 1;
+    this.#noteSignClaim(claim, `the turn went on; ${this.#signSeen(sign)}`);
+    const { kept, steps } = left(turn.results);
+    this.#reader!.grant(GO_ON_STEPS);
+    const more = await this.#say(
+      [
+        `Our own code has just read this tab: it is on ${this.#driver.site}, its prompt box is there, and it shows no sign-in page. So go on in the same tab, with only these steps, which are the ones left. Never click a sign-in control.`,
+        ...steps,
+      ].join("\n"),
+      this.#left(),
+    );
+    const whole = { ...more, results: [...kept, ...more.results] };
+    return { turn: whole, stop: this.#stopped(whole) };
+  }
+
+  /** Card GS1: what our code read, in our words: the host only where it is the site's own. */
+  #signSeen(sign: SignRead | null): string {
+    if (!sign) return "our code could not read the tab";
+    const yes = (v: boolean | undefined) => (v === undefined ? "not read" : v ? "yes" : "no");
+    return `our code read ${sign.host === new URL(this.#driver.home).host ? "the site's own page" : "another site's page"}, prompt box ${yes(sign.box)}, sign-in control ${yes(sign.ask)}, dialog ${yes(sign.dlg)}, check ${yes(sign.chk)}`;
+  }
+
+  /** Card GS1: a line that named a sign-in, on the record: our own words and counts, never the line (it may hold a name or an address). */
+  #noteSignClaim(claim: SignClaim, then: string): void {
+    this.#timings["signClaims"] = (this.#timings["signClaims"] ?? 0) + 1;
+    this.#timings["signChars"] = claim.chars;
+    // 1 says it is signed in, 2 says none showed, 3 asks for one, 0 unclear.
+    this.#timings["signReads"] = { unclear: 0, well: 1, none: 2, asks: 3 }[claim.reads];
+    const reads = { well: "says the account is signed in", none: "says no sign-in page showed", asks: "reads as a sign-in wanted", unclear: "is unclear" }[claim.reads];
+    this.#deps.record({ level: "info", type: "seat.sign_claim", msg: `${this.#driver.site}: in phase ${this.#phase} the driver's line of ${claim.chars} characters named "${claim.word}" and ${reads}${claim.others ? ", beside another stop" : ""}; ${then}` });
   }
 
   /** The refused code measured against the runner's snippets: its length, the nearest one and where they part. */

@@ -15,7 +15,7 @@ import type { Places } from "../places/service.ts";
 import { registerBrowseRoutes } from "./browse.ts";
 import { registerSeatRoutes, type SeatRouteDeps } from "./seats.ts";
 import { HANDOFF_PATH, registerHandoffRoute, type Handoffs } from "../seats/handoff.ts";
-import { registerBridgeRoutes } from "./bridge.ts";
+import { registerBridgeRoutes, type ServiceSettings } from "./bridge.ts";
 import { registerPaymentsRoutes } from "./payments.ts";
 import { registerComputersRoutes, type ComputersTurns } from "./computers.ts";
 import { registerNodeKeysRoutes } from "./node-keys.ts";
@@ -48,7 +48,8 @@ import fastifyWebsocket from "@fastify/websocket";
 import type { WebSocket } from "ws";
 import { z } from "zod";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
-import { writeAnotherComputer } from "../config/set-owner.ts";
+import { writeAnotherComputer, writeService, writeWithoutService } from "../config/set-owner.ts";
+import { PAIRED_SERVICE, readService } from "../seats/bridge/connect.ts";
 import type { ConfigStore } from "../config/store.ts";
 import type { Logger } from "../logging.ts";
 import { HANDED_OFF_REASON, type Registry } from "../registry/index.ts";
@@ -251,7 +252,7 @@ export interface ServerOptions {
   /** `POST /api/browse`, agentic browsing through the owner's Chrome (30 October 2026). */
   browse?: BrowseRunner;
   /** Card NU1: the question box of the machine's own owner. */
-  ask?: Pick<AskService, "status" | "ask" | "fresh">;
+  ask?: Pick<AskService, "status" | "ask" | "fresh"> & Partial<Pick<AskService, "setUp">>;
   /** Card NU5: the box for the shared page's code. */
   home?: Pick<HomeService, "status" | "enter" | "answer" | "leave" | "removeBrowser">;
   /** Card TS1: setting up Tailscale from this computer's page. */
@@ -409,6 +410,16 @@ const sessionBodySchema = z.strictObject({
   profile: z.string().optional(),
 });
 
+/** "Connect" and "Disconnect" (src/seats/bridge/connect.ts) on this computer's settings file. */
+function pairedService(store: ConfigStore): ServiceSettings {
+  return {
+    read: () => readService(store.current.config.seats?.service_page ?? PAIRED_SERVICE.page),
+    write: (service) => writeService(store, service),
+    remove: () => writeWithoutService(store),
+    current: () => store.current.config.seats?.bridge ?? null,
+  };
+}
+
 export function buildApp(options: ServerOptions) {
   /**
    * The pages carry the build they were served with.
@@ -425,7 +436,7 @@ export function buildApp(options: ServerOptions) {
   const pageParts = (): string => {
     const config = options.configStore.current?.config;
     const home = config?.home?.page;
-    return [config?.seats?.bridge ? "bridge" : "", config?.seats ? "catalog" : "", config?.front_page ? "front" : "", config?.payments ? "payments" : "", home ? "home" : ""].filter(Boolean).join(" ");
+    return [config?.seats?.bridge ? "bridge" : "", config?.seats ? "catalog" : "", config?.front_page ? "front" : "", config?.payments ? "payments" : "", home ? "home" : "", config?.programs?.cloud_may_use_tools === true ? "lends-tools" : ""].filter(Boolean).join(" ");
   };
 
   // The box that asks for the key names the way in that this copy has: the setup's command and menu entry, or the script in the source.
@@ -1732,7 +1743,7 @@ export function buildApp(options: ServerOptions) {
     record: (event) => options.registry.record(event),
   });
   const pressHere: PressHere = async (request, question, gone) => ((await operatorOf(request as FastifyRequest)) ? { ok: true, by: "tailscale" } : presses.press(request, question, gone));
-  if (options.ask) registerAskRoutes(app, options.ask, operatorHere);
+  if (options.ask) registerAskRoutes(app, options.ask, operatorHere, pressHere);
   if (options.home) registerHomeRoutes(app, options.home, operatorHere, pressHere);
   if (options.tailscale) registerTailscaleRoutes(app, options.tailscale);
   if (options.places) registerPlacesRoutes(app, options.places);
@@ -1740,7 +1751,7 @@ export function buildApp(options: ServerOptions) {
   registerSignInRoutes(app as unknown as Parameters<typeof registerSignInRoutes>[0], { token: options.token, codes: new SignInCodes(), record: (event) => options.registry.record(event) });
   if (options.seats) registerSeatRoutes(app, { ...options.seats, operatorHere });
   if (options.handoffs) registerHandoffRoute(app, options.handoffs, undefined, options.logger);
-  if (options.bridge) registerBridgeRoutes(app, options.bridge, operatorHere, { counts: () => options.configStore.current.config.only_computer === true, another: () => writeAnotherComputer(options.configStore) }, options.role === "programs" ? undefined : pressHere);
+  if (options.bridge) registerBridgeRoutes(app, options.bridge, operatorHere, { counts: () => options.configStore.current.config.only_computer === true, another: () => writeAnotherComputer(options.configStore) }, options.role === "programs" ? undefined : pressHere, options.role === "programs" ? undefined : pairedService(options.configStore));
   if (options.payments) {
     // The app carries pino's logger type; the routes only need a Fastify scope.
     registerPaymentsRoutes(app as unknown as Parameters<typeof registerPaymentsRoutes>[0], options.payments, operatorHere, pressHere);

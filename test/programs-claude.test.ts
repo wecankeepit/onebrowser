@@ -115,6 +115,22 @@ describe("claude's arguments", () => {
   });
 });
 
+describe("a prompt that begins with a slash", () => {
+  const off = "--disable-slash-commands";
+  it("is no command of the program's wherever the turn's tools are a list, and what holds a turn refuses a start without that", () => {
+    for (const more of [{ tools: ["none"] }, { tools: ["none"], sealed: true as const }, { tools: ["web search"] }, { tools: ["web search", "web fetch"], webOnly: {} }, { tools: ["file reads"] }, { tools: ["mcp:notes"], mcpFile: "/a" }]) {
+      expect(claudeArgs({ folder: "/x", ...more }).filter((a) => a === off), more.tools.join()).toHaveLength(1);
+    }
+    // One that names no tool has the program whole, as its person has it.
+    expect(claudeArgs({ folder: "/x", tools: [] })).not.toContain(off);
+    const sealed = { folder: "/x", tools: ["none"], sealed: true as const };
+    const argv = claudeArgs(sealed);
+    const env = claudeAdapter.fixedEnv!(sealed);
+    expect(claudeAdapter.heldToNothing!.holds(argv, env)).toBe(true);
+    expect(claudeAdapter.heldToNothing!.holds(argv.filter((a) => a !== off), env)).toBe(false);
+  });
+});
+
 describe("claude's stream", () => {
   const feed = (lines: object[]) => {
     const parser = claudeParser();

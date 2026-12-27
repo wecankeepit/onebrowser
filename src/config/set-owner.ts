@@ -1,11 +1,12 @@
 /**
- * The settings a press on this computer writes, one at a time, with the rest of the file left as it is: `daemon.ui_identity.tailscale_user` (card TS1) and
- * `only_computer: false` (card lw-third-computer).
+ * The settings a press on this computer writes, one at a time, with the rest of the file left as it is: `daemon.ui_identity.tailscale_user` (card TS1),
+ * `only_computer: false` (card lw-third-computer) and `seats.bridge` ("Connect" and "Disconnect", src/seats/bridge/connect.ts).
  */
 import { chmod, mkdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { isMap, isScalar, parseDocument } from "yaml";
 import { parseConfig } from "./load.ts";
+import type { ServiceConfig } from "../seats/bridge/connect.ts";
 import type { ConfigStore } from "./store.ts";
 
 export function withOwner(text: string, login: string): string {
@@ -28,13 +29,37 @@ export function withAnotherComputer(text: string): string {
   return doc.toString({ lineWidth: 0 });
 }
 
+/** `seats.bridge` as "Connect" writes it. No site is read on a schedule for a `seats` block that is there for this alone. */
+export function withService(text: string, service: ServiceConfig): string {
+  const doc = parseDocument(text);
+  if (doc.errors.length > 0) throw new Error("the settings file can't be read as it is");
+  if (!isMap(doc.getIn(["seats"]))) doc.setIn(["seats"], doc.createNode({ scheduled_readings: false }));
+  doc.setIn(["seats", "bridge"], doc.createNode({ ...service, take_requests: true }));
+  return doc.toString({ lineWidth: 0 });
+}
+
+/** Without `seats.bridge`, and without the `seats` block where nothing but "Connect"'s own line is left in it. */
+export function withoutService(text: string): string {
+  const doc = parseDocument(text);
+  if (doc.errors.length > 0) throw new Error("the settings file can't be read as it is");
+  doc.deleteIn(["seats", "bridge"]);
+  const left = doc.getIn(["seats"]);
+  if (isMap(left) && left.items.every((item) => String(item.key) === "scheduled_readings" && String(item.value) === "false")) doc.delete("seats");
+  return doc.toString({ lineWidth: 0 });
+}
+
+export const writeService = (store: ConfigStore, service: ServiceConfig): Promise<void> => write(store, (text) => withService(text, service), true);
+export const writeWithoutService = (store: ConfigStore): Promise<void> => write(store, withoutService, true);
 export const writeOwner = (store: ConfigStore, login: string): Promise<void> => write(store, (text) => withOwner(text, login));
 export const writeAnotherComputer = (store: ConfigStore): Promise<void> => write(store, withAnotherComputer);
 
-async function write(store: ConfigStore, change: (text: string) => string): Promise<void> {
+/** `keep`: the file as it was stays beside it, as `<name>.before`. */
+async function write(store: ConfigStore, change: (text: string) => string, keep = false): Promise<void> {
   const target = await realpath(store.file).catch(() => store.file);
+  let existed = true;
   const before = await readFile(target, "utf8").catch((error: NodeJS.ErrnoException) => {
     // No file yet: the settings it started with are the ones to keep.
+    existed = false;
     if (error.code === "ENOENT") return store.current.text;
     throw error;
   });
@@ -45,6 +70,12 @@ async function write(store: ConfigStore, change: (text: string) => string): Prom
   const next = `${target}.new`;
   await writeFile(next, after, { mode });
   await chmod(next, mode);
+  if (keep && existed) {
+    const was = `${target}.before`;
+    await writeFile(`${was}.new`, before, { mode });
+    await chmod(`${was}.new`, mode);
+    await rename(`${was}.new`, was);
+  }
   await rename(next, target);
   await store.reload();
 }

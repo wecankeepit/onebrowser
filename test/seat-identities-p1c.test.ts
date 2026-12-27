@@ -278,7 +278,7 @@ describe("the wiring (main.ts)", () => {
     expect(main.match(/^ {4}peerHolds: seatPeerHolds,$/gm)).toHaveLength(2);
     expect(main).toContain("registry.holds?.peerHolds(SEAT_IDENTITY[site]) === true");
     expect(main).toContain("seatLimits(), seatPublish(), seatElsewhere),");
-    expect(main).toContain("drivable: (stored) => seatDrivable(stored) && !(stored && seatElsewhere(stored.site)),");
+    expect(main).toContain("drivable: (stored) => !answersOnly() && seatDrivable(stored) && !(stored && seatElsewhere(stored.site)),");
     // The heartbeat's `surfaces` leaves out the site whose seat another node holds.
     expect(main).toContain("webHeartbeat({ store, runner: seatRunner, elsewhere: seatElsewhere,");
   });

@@ -56,6 +56,8 @@ const ui = {
   note: document.getElementById("note"),
   // Card NU8: who sorts a page with no key; absent on the hosted mirror.
   sorter: document.getElementById("sorter") ?? document.createElement("section"),
+  // Card PA1: why no stories are sorted, while that lasts.
+  sorting: document.getElementById("sorting") ?? document.createElement("section"),
   progress: document.getElementById("progress"),
   // The hosted mirror (M34, hosting/) has no Refresh and no token: a button nobody sees stands in.
   refresh: document.getElementById("refresh") ?? document.createElement("button"),
@@ -481,7 +483,8 @@ function unread(source) {
     return el("p", { class: "unread" }, `still coming${source.outputDay ? ` — showing ${longDay(source.outputDay)}` : ""}`);
   }
   // Card NR1: a reason that is itself a sentence about the site ("This site doesn't let …", "This site refused …") stands alone, with no "not read …" before it.
-  const sentence = typeof source.reason === "string" && source.reason.startsWith("This site ");
+  // Card PA1: so does one that says the page was read and not sorted.
+  const sentence = typeof source.reason === "string" && /^(This site |not sorted today: )/.test(source.reason);
   const why = sentence ? source.reason : source.state === "not_read" ? (source.reason && source.reason !== "not read yet today" ? `not read here: ${source.reason}` : "not read yet today") : `not read today: ${source.reason || source.state}`;
   const shown = source.outputDay
     ? ` — showing ${longDay(source.outputDay)}${source.readAt ? `, read ${time(source.readAt)}` : ""}`
@@ -1179,6 +1182,16 @@ function keptYes(sorter) {
   if (names.length > 0) ui.sorter.append(el("p", {}, `You said yes to ${listed(names)} before; ${names.length > 1 ? "they go" : "it goes"} on sorting by ${names.length > 1 ? "themselves" : "itself"} once ${names.length > 1 ? "they can" : "it can"}. `, stopButton()));
 }
 
+/** Card PA1: the AI that sorts the stories can't be used: what is wrong, how old the page is, and what helps. The link is one of the daemon's own list. */
+function renderSorting() {
+  const sorting = page && !page.readOnly ? page.sorting : null;
+  ui.sorting.hidden = !sorting;
+  ui.sorting.replaceChildren(...(sorting ? sorting.lines.map((line) => el("p", {}, line)) : []));
+  if (sorting && sorting.link && String(sorting.link.url).startsWith("https://")) {
+    ui.sorting.append(el("p", {}, el("a", { href: sorting.link.url, target: "_blank", rel: "noreferrer" }, sorting.link.text)));
+  }
+}
+
 function renderSorter() {
   const sorter = page && !page.readOnly ? page.sorter : null;
   ui.sorter.replaceChildren();
@@ -1299,6 +1312,7 @@ async function load() {
     note([pageNote, page.enabled ? "" : off].filter(Boolean).join(" "));
     renderPages();
     render();
+    renderSorting();
     renderSorter();
     if (page.running) startPolling();
     // The one page is made after a run ends: look again until it is.

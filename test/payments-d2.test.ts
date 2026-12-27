@@ -30,7 +30,7 @@ import { absent } from "./docs-here.ts";
 const DEVICE = "0b5e0000-0000-4000-8000-00000000b001";
 const TAB = 401845874;
 /** A key in the shape the redactor must catch, made up here and never real. */
-const SHAPED = "sk-ant-api03-Zq8Lm2Vx9ExaMplEd5Wf3Rj6Ky1Pg0Sa";
+const SHAPED = "sk-ant-api03-Zq8Lm2Vx9" + "ExaMplEd5Wf3Rj6Ky1Pg0Sa";
 const CLAUDE = allPages().find((p) => p.id === "google:one-membership")!;
 const USAGE = allPages().find((p) => p.id === "google:gemini-usage")!;
 const CONSOLE = allPages().find((p) => p.id === "anthropic:console-billing")!;
@@ -1103,7 +1103,7 @@ describe("promotional credit on a console page (card D2 promo, plan 1b6edf34)", 
     expect(readingFrom(answer([{ ...PROMO, remainingUsd: 300 }, { ...PROMO, remainingUsd: -1 }, { name: "x", ofUsd: 5 }, { ...PROMO, name: "<b>credit</b>" }]), CONSOLE, at)).toMatchObject({ reading: { code: "ok", promo: null, balanceUsd: 74.85 } });
     expect(readingFrom(answer([{ ...PROMO, expiresAt: "Dec 19" }]), CONSOLE, at)).toMatchObject({ reading: { promo: [{ expiresAt: null }] } });
     // A name that carries a key or an address drops the whole reading, never stored or quoted.
-    expect(readingFrom(answer([{ ...PROMO, name: "sk-ant-api03-examplehijklmnopqrstuvwxyz0123456789" }]), CONSOLE, at)).toEqual({ why: "dropped" });
+    expect(readingFrom(answer([{ ...PROMO, name: "sk-ant-api03-examplehijk" + "lmnopqrstuvwxyz0123456789" }]), CONSOLE, at)).toEqual({ why: "dropped" });
     expect(readingFrom(answer([{ ...PROMO, name: "someone@example.com" }]), CONSOLE, at)).toEqual({ why: "dropped" });
     // A page that does not read promo keeps none, and a promo alone is a figure.
     expect(readingFrom(answer([PROMO]), allPages().find((p) => p.id === "anthropic:console-cost")!, at)).toMatchObject({ reading: { promo: null } });

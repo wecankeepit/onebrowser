@@ -35,6 +35,9 @@ export function leftOut(config: Pick<ResolvedConfig, "backup_dir" | "programs" |
   if (config.programs?.enabled && config.seats?.bridge && config.programs.cloud_may_skip_permissions === undefined) {
     out.push("programs.cloud_may_skip_permissions: a request from the cloud may not name a level that skips permissions or the sandbox");
   }
+  if (config.programs?.enabled && config.seats?.bridge?.take_requests && config.programs.cloud_may_use_tools === undefined) {
+    out.push("programs.cloud_may_use_tools: a request from the cloud gets an answer from the web and what it was sent, and no program's tools, no file and no web site signed in to here");
+  }
   if (config.payments && config.payments.keys_shared_by_default === undefined) out.push("payments.keys_shared_by_default: a new pay key is not shared");
   for (const path of config.unwritten ?? []) {
     const key = path.split(".").at(-1)!;

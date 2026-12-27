@@ -104,10 +104,19 @@ function plainWord(word: string): boolean {
   return word.split("-").every((part) => part.length <= 20 && (part.match(/\p{Ll}\p{Lu}/gu) ?? []).length <= 1);
 }
 
+/** Card PA1: a failure of the AI that sorts a page's stories (a run's reason that begins `model: `) is never put down to the site the stories came from. */
+function aiWhy(words: string): string {
+  const status = /\bHTTP (\d{3})\b/.exec(words)?.[1];
+  if (status) return `the AI that sorts it ${Number(status) < 500 ? "refused" : "was out of order"} (${status})`;
+  if (/did not answer within/.test(words)) return "the AI that sorts it did not answer in time";
+  return /could not be reached/.test(words) ? "the AI that sorts it could not be reached" : "the AI that sorts it gave no usable answer";
+}
+
 /** What the owner reads as the cause: the common ones in plain words, else the reason itself with every word left out that could be an address, a host, a port, a path or a key. */
 export function plainWhy(raw: string | null | undefined): string {
   const words = scrubEmails(String(raw ?? "")).replace(/\s+/g, " ").trim();
   if (words === "") return NO_REASON;
+  if (words.startsWith("model: ")) return aiWhy(words);
   if (/\b(ENOTFOUND|EAI_AGAIN|ENETUNREACH|ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_NETWORK_CHANGED)\b/.test(words)) return "this machine's line was down";
   if (/\b(login_required|signed_out|auth_required)\b|signed out|not signed in|asks? (?:you )?to sign in|sign-in page/i.test(words)) return "signed out";
   const refused = /(?:answered|HTTP|status) (4\d\d|5\d\d)\b/i.exec(words);

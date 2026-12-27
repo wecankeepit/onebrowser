@@ -328,7 +328,7 @@ describe("the page's view", async () => {
     expect(cards.read[1]!.lines[0]).toMatchObject({ status: "$4.20", sub: "about 30.4 days left" });
     expect(cards.read[2]!.lines[0]!.status).toBe("$1.50 this month");
     expect(cards.rest.map((c) => c.name)).toEqual(["OpenAI", "Anthropic", "Mistral", "Fireworks", "FAI (fal)", "Brave", "Exa", "Nous"]);
-    expect(cards.rest.flatMap((c) => c.lines.map((l) => l.status))).toEqual(["can't read yet", "can't read yet", "can't read yet", "can't read yet", "can't verify yet", "can't verify yet", "can't verify yet", "can't verify yet", "can't verify yet"]);
+    expect(cards.rest.flatMap((c) => c.lines.map((l) => l.status))).toEqual(["can't read yet", "can't read yet", "can't read yet", "can't read yet", "can't read yet", "can't verify yet", "can't verify yet", "can't verify yet", "can't verify yet"]);
     const providers = [...cards.need, ...cards.read, ...cards.rest].map((c) => c.provider);
     expect(new Set(providers).size).toBe(providers.length);
   });

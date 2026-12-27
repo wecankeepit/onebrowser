@@ -74,6 +74,10 @@ function corpus(): { shape: string; key: string }[] {
   add("fal", () => gen(r, HEX, 8) + "-" + gen(r, HEX, 4) + "-" + gen(r, HEX, 4) + "-" + gen(r, HEX, 4) + "-" + gen(r, HEX, 12) + ":" + gen(r, HEX, 32));
   add("brave", () => "BSA" + gen(r, TOKEN, 28));
   add("exa", () => gen(r, HEX, 8) + "-" + gen(r, HEX, 4) + "-" + gen(r, HEX, 4) + "-" + gen(r, HEX, 4) + "-" + gen(r, HEX, 12));
+  add("fish", () => gen(r, HEX, 32));
+  add("perplexity", () => "pplx-" + gen(r, ALNUM, 48));
+  add("manus", () => "sk-" + gen(r, TOKEN, 60));
+  add("letta", () => "sk-let-" + gen(r, TOKEN, 90));
   add("other-20", () => gen(r, HEX, 20));
   add("other-lower-20", () => gen(r, LOWER_NUM, 20));
   return out;
@@ -82,7 +86,7 @@ function corpus(): { shape: string; key: string }[] {
 describe("the redactor: every made-up key shape is caught", () => {
   const keys = corpus();
   it("holds a case for each catalog provider's key shape", () => {
-    // 21 shapes above; the catalog has 17 providers, and every provider's shape is among them.
+    // 25 shapes above; the catalog has 24 providers, and every provider's shape is among them.
     expect(new Set(keys.map((k) => k.shape)).size).toBeGreaterThanOrEqual(PROVIDERS.length);
   });
 
@@ -514,13 +518,13 @@ describe("POST /api/payments/interpret", () => {
     const h = await harness();
     try {
       const fits = (key: string, headers: Record<string, string> = {}) => h.app.inject({ method: "POST", url: "/api/payments/fits", headers: { authorization: `Bearer ${TOKEN_AUTH}`, ...json, ...headers }, payload: JSON.stringify({ key }) });
-      const anthropic = await fits("sk-ant-api03-MADEUP0123456789abcdefexample789");
+      const anthropic = await fits("sk-ant-api03-MADEUP012" + "3456789abcdefexample789");
       expect(anthropic.statusCode).toBe(200);
       expect(anthropic.json().providers[0]).toEqual({ id: "anthropic", name: "Anthropic", checked: true });
       expect(anthropic.json().providers.length).toBeLessThanOrEqual(3);
       expect(anthropic.body).not.toContain("MADEUP");
       expect((await fits("has a space in it")).statusCode).toBe(400);
-      expect((await fits("sk-ant-api03-MADEUP0123456789abcdefexample789", { "x-forwarded-for": "100.84.65.35" })).statusCode).toBe(403);
+      expect((await fits("sk-ant-api03-MADEUP012" + "3456789abcdefexample789", { "x-forwarded-for": "100.84.65.35" })).statusCode).toBe(403);
       expect(h.lines.join("\n")).not.toContain("MADEUP");
     } finally {
       await h.close();

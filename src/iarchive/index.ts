@@ -25,9 +25,9 @@ export const IARCHIVE = "iarchive";
 export const LOAN_GAP_MS = 60_000;
 export const LOANS_PER_DAY = 20;
 export const PAGE_GAP_MS = 5_000;
-/** The longest a step waits for its slot before it is told to ask again (the gap and a margin). */
+/** The longest a step waits for its slot before it is told to ask again (the gap and a margin; a page's is the Archive budget's own 10 s). */
 export const LOAN_WAIT_MS = 65_000;
-export const PAGE_WAIT_MS = 6_000;
+export const PAGE_WAIT_MS = 12_000;
 
 const NO_CAPS = 1_000_000_000;
 const LIMITS = {

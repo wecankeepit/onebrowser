@@ -16,12 +16,12 @@ const names = (text: string) => leftOut(parseConfig(text), "/data/backups").map(
 
 describe("the lines an older file leaves out (card OS1)", () => {
   it("are named, each by its setting, with what holds instead", () => {
-    expect(names(OLDER)).toEqual(["backup_dir", "programs.cloud_may_skip_permissions", "payments.keys_shared_by_default", "seats.timezone"]);
+    expect(names(OLDER)).toEqual(["backup_dir", "programs.cloud_may_skip_permissions", "programs.cloud_may_use_tools", "payments.keys_shared_by_default", "seats.timezone"]);
     expect(leftOut(parseConfig(OLDER), "/data/backups")[0]).toBe("backup_dir: the store's daily copy goes to /data/backups");
   });
 
   it("are not named once written, whichever way", () => {
-    const written = OLDER.replace("  enabled: true\n  surfaces", "  enabled: true\n  cloud_may_skip_permissions: false\n  surfaces").replace("  publish: true\n", "  publish: true\n  keys_shared_by_default: true\n").replace("seats:\n", "seats:\n  timezone: Europe/Paris\n") + "backup_dir: off\n";
+    const written = OLDER.replace("  enabled: true\n  surfaces", "  enabled: true\n  cloud_may_skip_permissions: false\n  cloud_may_use_tools: true\n  surfaces").replace("  publish: true\n", "  publish: true\n  keys_shared_by_default: true\n").replace("seats:\n", "seats:\n  timezone: Europe/Paris\n") + "backup_dir: off\n";
     expect(names(written)).toEqual([]);
   });
 

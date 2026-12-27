@@ -790,9 +790,26 @@ describe("the open menu's entries (card F4)", () => {
   it("reads the tab's host and whether the prompt box is there, for a sign-in the driver names (card n2)", () => {
     for (const site of Object.values(SITE_DRIVERS)) {
       const s = snippetsFor(site);
-      expect(page(site).run(s.signCode)).toEqual({ seat: "sign", host: new URL(PAGES[site.site]!.url).host, box: true });
+      expect(page(site).run(s.signCode)).toEqual({ seat: "sign", host: new URL(PAGES[site.site]!.url).host, box: true, ask: false, dlg: false, chk: false });
       expect(page(site, "r", "<p>Sign in</p>").run(s.signCode)).toMatchObject({ seat: "sign", box: false });
     }
+  });
+
+  // Card GS1: gemini signed out keeps its prompt box beside a "Sign in" button, so the box alone is no proof that the account is in.
+  it("reads a sign-in control, a dialog and a check's frame beside the box, shown ones only, and says yes or no of each (card GS1)", () => {
+    const gemini = SITE_DRIVERS["gemini.google.com"];
+    const read = (beside: string) => page(gemini, "r", PAGES[gemini.site]!.body("r") + beside).run(snippetsFor(gemini).signCode);
+    const clear = { seat: "sign", host: "gemini.google.com", box: true, ask: false, dlg: false, chk: false };
+    expect(read('<a href="https://accounts.google.com/ServiceLogin">Sign in</a>')).toEqual({ ...clear, ask: true });
+    expect(read('<button aria-label="Log in with Google"></button>')).toEqual({ ...clear, ask: true });
+    // An icon's name in a line of its own before the words, and the two other ways in.
+    expect(read("<button><div>account_circle</div><div>Sign in</div></button>")).toEqual({ ...clear, ask: true });
+    expect(read("<button>Continue with Google</button>")).toEqual({ ...clear, ask: true });
+    expect(read('<a href="/signup">Sign up</a>')).toEqual({ ...clear, ask: true });
+    expect(read('<div role="dialog">Before you continue</div>')).toEqual({ ...clear, dlg: true });
+    expect(read('<iframe title="reCAPTCHA"></iframe>')).toEqual({ ...clear, chk: true });
+    // The account's own button, words in running text, and anything hidden.
+    expect(read('<a href="https://accounts.google.com/SignOutOptions" aria-label="Google Account"></a><p>Sign in to see more</p><div hidden><button>Sign in</button><div role="dialog"></div></div>')).toEqual(clear);
   });
 
   // Card n1 (23 November): claude.ai's "+" menu fills after it opens (turn 192 read 8 items, turn 195 read 5).

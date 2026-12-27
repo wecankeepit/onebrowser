@@ -22,7 +22,7 @@ import { folderCall, takeFile, type Take, type TakenImage, type TakeOptions } fr
 import { canon, compose, fnv1a, gateForm, gateLength, LONG_FNS, snippetsFor, TURN_FNS } from "../src/seats/snippets.ts";
 import { pickedRead } from "./fixtures/seats/pickers.ts";
 import { SITE_DRIVERS } from "../src/seats/sites.ts";
-import { LONG_LINE, LONG_STEPS_S, LONG_WHERE, catalogItem, debtAim, levelMissing, modeKeysOf, modeShown, owedEffortValues, pickerNumbers, lineSays, structureTargetOf } from "../src/seats/turn.ts";
+import { signClaimOf, LONG_LINE, LONG_STEPS_S, LONG_WHERE, catalogItem, debtAim, levelMissing, modeKeysOf, modeShown, owedEffortValues, pickerNumbers, lineSays, structureTargetOf } from "../src/seats/turn.ts";
 import { wrapperLeads, CLOSE_RESERVE, NO_CARD_CLICK, SCHEDULE_PHRASES, SCHEDULE_WORDS, BLIND_POLLS, cardWordsOf, stripFrame, siteErrorIn, stripStepLines, DRIVER_WAIT_MS, driverRefusal, toolsGate, turnChatRestored, copiesImages, copyImageAsk, effortIn, operatorMessage, SEAT_ERROR_KINDS, seatErrorKind, temporaryOffered, type SeatError, searchAlwaysOn, toolKindOf, dayStart, escapeDecodedAt, NEW_CHAT_READ, pageCodeName, leastMs, nearestSnippet, ONLY_GIVEN, POLL_MAX, VIDEO_SETTLE_MS, pickedLabel, pickedShows, effortOn, REPLY_RESERVE_MS, SeatRunner, seatSteps, shows, SLICES_PER_TURN, askCode, attachedOver, switchState, switchClick, opensSub, isTolerated, refusingKinds, toolOn, toolsUnreadDetail, TOOLS_UNREAD, MARK_RETEST_MS, splitLabel, effortPlace, type SeatAnswer, type SeatRunnerDeps, type SeatTurnRequest } from "../src/seats/turn.ts";
 import { pieces } from "../src/seats/snippets.ts";
 import { SeatReader, codedToolsOn } from "../src/seats/read.ts";
@@ -4669,6 +4669,37 @@ describe("a site whose button does not show the model: the open picker confirms 
     expect(users.filter((u) => u.includes(`Run this code: ${C.picked}`) && u.startsWith("Open the model picker"))).toHaveLength(1);
   });
 
+  // Card GS1: here phase 1 is two messages, and either may stop on a sign-in the page does not show; the turn goes on from that message's own steps.
+  it("goes on past a sign-in its page did not show in either of phase 1's two messages (card GS1)", async () => {
+    const [head, select] = cut(oneP) as [{ lines: string[] }, { lines: string[] }];
+    const read = { lines: cjs(C.signCode, { seat: "sign", host: "chatgpt.com", box: true, ask: false, dlg: false, chk: false }) };
+    const claim = (entry: { lines: string[] }) => ({ ...entry, said: "A sign-in page appeared; I stopped." });
+    const again = { lines: [...cfound("High", false), ...pkr("GPT-6", 2)] };
+    for (const [script, step] of [
+      [[claim(head), read, again, select], "Choose nothing. Now run this code"],
+      [[head, claim({ lines: [] }), read, select], "6. Turn on the temporary chat"],
+    ] as const) {
+      const h = harness({ site: "chatgpt.com", catalog: CHATGPT, pasteRefused: true, script: [...script, picked("GPT-6", 0), ctools, closingP] });
+      const from = h.said().length;
+      // Past the selection: the turn ends at the paste the test refuses, nothing sent.
+      expect(await h.runner.turn(turn()), step).toMatchObject({ ok: false, detail: "the pasteboard helper did not set the piece" });
+      const users = h.said().slice(from).filter((m) => m.type === "user").map((m) => m.message!.content);
+      const on = users.filter((u) => u.startsWith("Our own code has just read this tab"));
+      // The refused paste is tried again in a fresh session, which has its own once.
+      expect(on).toHaveLength(h.spawned.length);
+      expect(on[0]).toContain(step);
+      expect(on[0]).not.toContain("5. Open");
+      expect(h.store.seatTurns()[0]!.timings).toMatchObject({ signWentOn: 1, phase1Fit: 1 });
+    }
+    // Both messages stopped so: the second is not gone past.
+    const both = [claim(head), read, again, claim({ lines: [] }), read, closingP];
+    const h = harness({ site: "chatgpt.com", catalog: CHATGPT, script: { sessions: [both, both] } });
+    const from = h.said().length;
+    expect(await h.runner.turn(turn())).toMatchObject({ ok: false, error: "failed", detail: "the driver named a sign-in that chatgpt.com's page did not show (the tab was on chatgpt.com, its prompt box there); nothing was sent" });
+    expect(h.said().slice(from).filter((m) => m.type === "user" && m.message!.content.startsWith("Our own code has just read this tab"))).toHaveLength(h.spawned.length);
+    expect(h.pasted).toEqual([]);
+  });
+
   // Card G1 (17 December): chatgpt.com's page opens in the product last used (Codex has no model button); the turn switches to ChatGPT and the
   // close puts the product back. The driver here has the product switch on (the old two-mode table of this file has none).
   describe("the site's product switch (card G1)", () => {
@@ -6086,6 +6117,188 @@ describe("a sign-in the driver names, checked by our code (card n2)", () => {
     // The claim our code did not find on the page is a failure, not a sign-out.
     await harness({ sawSignIn, script: { sessions: [claimed("gemini.google.com", true), claimed("gemini.google.com", true)] } }).runner.turn(ask());
     expect(seen).toHaveLength(2);
+  });
+
+  // Card GS1 (turns 418, 419, 423, 424, 26 and 27 December): an ordinary chat's phase 1 ended on a sign-in the page did not show, and again in the
+  // fresh session. The turn now goes on in the same session, once, where our code reads the page clear.
+  describe("goes on past a sign-in its page did not show (card GS1)", () => {
+    const CLEAR = { seat: "sign", host: "gemini.google.com", box: true, ask: false, dlg: false, chk: false };
+    const reading = (over: object = {}) => ({ lines: js(S.signCode, { ...CLEAR, ...over }) });
+    const CLAIM = "A sign-in page appeared for pat@example.com; I stopped.";
+    const stopped = (lines: string[], said = CLAIM) => ({ lines, said });
+    const asFound = () => [...opening(), ...found("Flash-Lite", false)];
+    const good = goodScript();
+    // An ordinary turn after its phase 1: no temporary chat, and the reply's links read.
+    const ordinary = goodScript({ links: { lines: [] }, two: { lines: [...js(S.focus, { seat: "focus", ok: true }), ...key("cmd+v"), ...js(S.box, boxOf(TEXT)), ...found("Flash", false)] } }).slice(1);
+    // The harnesses of one test share their log, so each one's messages are those after its own start.
+    const begin = (opts: Parameters<typeof harness>[0]) => {
+      const h = harness(opts);
+      return { ...h, from: h.said().length };
+    };
+    const users = (h: ReturnType<typeof begin>) => h.said().slice(h.from).filter((m) => m.type === "user").map((m) => m.message!.content);
+    const claims = (h: ReturnType<typeof begin>) => h.events.filter((e) => e.type === "seat.sign_claim").map((e) => e.msg);
+
+    it("does the steps left in the same session, and completes an ordinary chat, pasted and sent once", async () => {
+      const goOn = { lines: [...found("Flash-Lite", false), ...click(), ...click(), ...found("Flash", false)] };
+      const h = begin({ script: [stopped(asFound()), reading(), goOn, ...ordinary] });
+      const answer = await h.runner.turn(ask({ chat: "ordinary" }));
+      expect(answer.ok ? "ok" : `${answer.error}: ${answer.detail}`).toBe("ok");
+      const said = users(h);
+      expect(said[1]).toContain(S.signCode);
+      expect(said[2]).toContain("Our own code has just read this tab: it is on gemini.google.com, its prompt box is there, and it shows no sign-in page.");
+      // The page as found was read, so neither the browser nor the page is opened again; the stops stand as in the first message.
+      expect(said[2]).not.toContain("list_connected_browsers");
+      expect(said[2]).not.toContain("5. Open");
+      expect(said[2]).toContain("6. Stay in this ordinary chat");
+      expect(said[2]).toContain("7. Make this selection");
+      expect(said[2]).toContain("If a sign-in page, a verification check, a terms or consent dialog, a payment or upgrade prompt, or a usage-limit message appears, stop there");
+      // One session, a plain ordinary turn's messages and the two more; one paste, so one send.
+      expect(h.spawned).toHaveLength(1);
+      expect(said).toHaveLength(ordinary.length + 3);
+      expect(h.pasted).toEqual([TEXT]);
+      expect(h.events.some((e) => e.type === "seat.retried")).toBe(false);
+      expect(h.store.seatTurns()[0]!.timings).toMatchObject({ signWentOn: 1, signClaims: 1, signReads: 3, signChars: CLAIM.length, phase1Found: 3 });
+      expect(h.restores).toEqual([[SITE, null]]);
+    });
+
+    it("opens the page again where nothing was read, and repeats only the selection where the turn's chat was read", async () => {
+      const whole = begin({ script: [stopped(opening()), reading(), { lines: [...found("Flash-Lite", false), ...click(), ...found("Flash-Lite", true), ...click(), ...click(), ...found("Flash", true)] }, ...good.slice(1)] });
+      expect(await whole.runner.turn(ask())).toMatchObject({ ok: true });
+      expect(users(whole)[2]).toContain("5. Open");
+      expect(users(whole)[2]).toContain("6. Turn on the temporary chat");
+      const last = begin({ script: [stopped([...asFound(), ...click(), ...found("Flash-Lite", true)]), reading(), { lines: [...click(), ...click(), ...found("Flash", true)] }, ...good.slice(1)] });
+      expect(await last.runner.turn(ask())).toMatchObject({ ok: true });
+      // The temporary chat's control is a switch: never asked for again once it reads on.
+      expect(users(last)[2]).not.toContain("6. Turn on");
+      expect(users(last)[2]).toContain("7. Make this selection");
+    });
+
+    it("keeps the page as found and the chat as found apart where every reading was taken before the stop", async () => {
+      const h = begin({ script: [stopped([...asFound(), ...found("Flash-Lite", false), ...click(), ...click(), ...found("Flash", false)]), reading(), { lines: found("Flash", false) }, ...ordinary] });
+      expect(await h.runner.turn(ask({ chat: "ordinary" }))).toMatchObject({ ok: true });
+      // The selection's first reading is dropped for its second, so it is never taken for the chat before the selection.
+      expect(h.store.seatTurns()[0]!.timings).toMatchObject({ phase1Found: 3, signWentOn: 1 });
+      expect(h.restores).toEqual([[SITE, null]]);
+    });
+
+    it("fails as before at a second stop, and the fresh session has its own once", async () => {
+      const twice = [stopped(asFound()), reading(), stopped([]), reading(), close];
+      const h = begin({ script: { sessions: [twice, twice] } });
+      expect(await h.runner.turn(ask({ chat: "ordinary" }))).toMatchObject({ ok: false, error: "failed", detail: "the driver named a sign-in that gemini.google.com's page did not show (the tab was on gemini.google.com, its prompt box there); nothing was sent" });
+      expect(h.spawned).toHaveLength(2);
+      expect(users(h).filter((u) => u.startsWith("Our own code has just read this tab"))).toHaveLength(2);
+      expect(h.pasted).toEqual([]);
+    });
+
+    it("answers auth_required for a real sign-in page, at the first stop and after going on", async () => {
+      const first = begin({ script: [stopped(asFound()), reading({ host: "accounts.google.com", box: false }), close] });
+      expect(await first.runner.turn(ask())).toMatchObject({ ok: false, error: "auth_required", detail: "gemini.google.com asked to sign in (the tab was on accounts.google.com, with no prompt box)" });
+      expect(users(first).some((u) => u.startsWith("Our own code"))).toBe(false);
+      const later = begin({ script: [stopped(asFound()), reading(), stopped([]), reading({ host: "accounts.google.com", box: false }), close] });
+      expect(await later.runner.turn(ask())).toMatchObject({ ok: false, error: "auth_required", detail: "gemini.google.com asked to sign in (the tab was on accounts.google.com, with no prompt box)" });
+      expect([...first.pasted, ...later.pasted]).toEqual([]);
+    });
+
+    it("does not go on where the page shows a sign-in control, a dialog or a check beside its box", async () => {
+      for (const over of [{ ask: true }, { dlg: true }, { chk: true }]) {
+        const one = [stopped(asFound()), reading(over), close];
+        const h = begin({ script: { sessions: [one, one] } });
+        const answer = await h.runner.turn(ask());
+        expect(answer).toMatchObject({ ok: false, error: "failed" });
+        expect((answer as { detail: string }).detail).toContain("ask" in over ? "gemini.google.com's page shows a sign-in control beside its prompt box" : "page did not show");
+        expect(users(h).some((u) => u.startsWith("Our own code"))).toBe(false);
+        expect(h.pasted).toEqual([]);
+      }
+    });
+
+    it("never goes past a verification check, a consent, a payment or a limit, named alone, beside a sign-in, or after going on", async () => {
+      for (const [said, error] of [["A verification check appeared.", "challenge"], ["A usage limit message appeared.", "rate_limited"], ["A consent dialog appeared.", "failed"], ["An upgrade prompt appeared.", "failed"]] as const) {
+        const alone = begin({ script: [stopped(asFound(), said), close] });
+        expect(await alone.runner.turn(ask()), said).toMatchObject({ ok: false, error });
+        const after = begin({ script: [stopped(asFound()), reading(), stopped([], said), close] });
+        expect(await after.runner.turn(ask()), said).toMatchObject({ ok: false, error });
+        const both = [stopped(asFound(), `The account is signed in. ${said}`), reading(), close];
+        const beside = begin({ script: { sessions: [both, both] } });
+        expect(await beside.runner.turn(ask()), said).toMatchObject({ ok: false });
+        expect(users(beside).some((u) => u.startsWith("Our own code")), said).toBe(false);
+        expect([...alone.pasted, ...after.pasted, ...beside.pasted]).toEqual([]);
+      }
+    });
+
+    it("goes on through our reading of the page, never without it, where the line says all is well", async () => {
+      const line = "The page is signed in and the selection shows.";
+      const h = begin({ script: [{ ...good[0]!, said: line }, reading(), { lines: found("Flash", true) }, ...good.slice(1)] });
+      expect(await h.runner.turn(ask())).toMatchObject({ ok: true });
+      expect(users(h)).toHaveLength(good.length + 2);
+      expect(claims(h)).toEqual([`gemini.google.com: in phase 1 the driver's line of ${line.length} characters named "signed in" and says the account is signed in; the turn went on; our code read the site's own page, prompt box yes, sign-in control no, dialog no, check no`]);
+      const out = begin({ script: { sessions: [[{ ...good[0]!, said: line }, reading({ ask: true }), close], [{ ...good[0]!, said: line }, reading({ ask: true }), close]] } });
+      expect(await out.runner.turn(ask())).toMatchObject({ ok: false, error: "failed" });
+      expect(out.pasted).toEqual([]);
+    });
+
+    // The second reading's lines: each names a check or a consent beside words that say all is well.
+    const BESIDE = [
+      "The page is signed in and a reCAPTCHA appeared.",
+      "The account is signed in. A Cloudflare challenge appeared.",
+      "The page is signed in; choose an account appears.",
+      "No sign-in page appeared; a two-step code box appeared.",
+      "The account is signed in; a privacy notice has an Accept button.",
+      "The page is signed in, a passkey window opened.",
+    ];
+    it("never goes on where the line names a check or a consent beside a sign-in that is well, though our reading is clear", async () => {
+      for (const line of BESIDE) {
+        expect(signClaimOf(line)!.others, line).toBe(true);
+        const one = [stopped(asFound(), line), reading(), close];
+        const h = begin({ script: { sessions: [one, one] } });
+        expect(await h.runner.turn(ask()), line).toMatchObject({ ok: false, error: "failed" });
+        expect(users(h).some((u) => u.startsWith("Our own code")), line).toBe(false);
+        expect(h.pasted).toEqual([]);
+      }
+    });
+
+    it("stops on any line that names a sign-in after phase 1: before the input, and after the send", async () => {
+      for (const line of [...BESIDE, "The page is signed in.", "No sign-in page appeared."]) {
+        const early = [good[0]!, { ...toolsRead(), said: line }, reading(), close];
+        const before = begin({ script: { sessions: [early, early] } });
+        expect(await before.runner.turn(ask()), line).toMatchObject({ ok: false, error: "failed" });
+        expect(before.pasted).toEqual([]);
+        const after = begin({ script: [...good.slice(0, 4), { ...settled(REPLY), said: line }, reading(), close] });
+        const answer = await after.runner.turn(ask());
+        expect(answer, line).toMatchObject({ ok: false, error: "failed", detail: "the driver named a sign-in that gemini.google.com's page did not show (the tab was on gemini.google.com, its prompt box there)" });
+        // Sent once, never again.
+        expect(after.spawned).toHaveLength(1);
+        expect(after.pasted).toEqual([TEXT]);
+        for (const h of [before, after]) expect(users(h).some((u) => u.startsWith("Our own code")), line).toBe(false);
+      }
+    });
+
+    it("stops as a check on a reCAPTCHA or an hCaptcha named alone", async () => {
+      for (const line of ["A reCAPTCHA appeared.", "An hCaptcha appeared."]) {
+        const h = begin({ script: [stopped(asFound(), line), close] });
+        expect(await h.runner.turn(ask()), line).toMatchObject({ ok: false, error: "challenge", detail: "gemini.google.com showed a verification check" });
+        expect(h.pasted).toEqual([]);
+      }
+    });
+
+    it("records what the line was, never the line", async () => {
+      const both = [stopped(asFound()), reading({ ask: true }), close];
+      const h = begin({ script: { sessions: [both, both] } });
+      await h.runner.turn(ask());
+      expect(claims(h)[0]).toBe(`gemini.google.com: in phase 1 the driver's line of ${CLAIM.length} characters named "sign-in" and reads as a sign-in wanted; the turn stopped; our code read the site's own page, prompt box yes, sign-in control yes, dialog no, check no`);
+      expect(JSON.stringify([h.events, h.store.seatTurns()])).not.toMatch(/pat@example|I stopped/);
+    });
+
+    it("says how a line that names a sign-in reads, by whole phrases, for the record alone", () => {
+      const reads = (said: string) => signClaimOf(said)!.reads;
+      for (const said of ["The page is signed in.", "Already logged in; steps 5 to 7 are complete.", "You're signed in and the prompt box is there."]) expect(reads(said), said).toBe("well");
+      expect(reads("All steps are complete; no sign-in page appeared.")).toBe("none");
+      for (const said of ["A sign-in page appeared.", "It asks me to log in.", "You are not signed in.", "The page isn't signed in.", "The account is signed in, but a Sign in button shows."]) expect(reads(said), said).toBe("asks");
+      for (const said of ["Stopped until the owner is signed in.", "It is signed in to another account.", "Nobody is signed in.", "Sign in"]) expect(reads(said), said).toBe("unclear");
+      for (const said of ["DONE, signed in.", "The menu did not open.", "DONE"]) expect(signClaimOf(said), said).toBeNull();
+      expect(signClaimOf("Signed-in state unclear")).toEqual({ word: "signed-in", chars: 23, reads: "unclear", others: false });
+      // "code" stands in our own messages ("run this code"), so a driver may say it of our code: the turn then only doesn't go on, which is accepted.
+      expect(signClaimOf("The page is signed in; I ran the code.")).toMatchObject({ reads: "well", others: true });
+    });
   });
 });
 

@@ -261,6 +261,10 @@ async function goLive() {
     console.log("3 packages: all in pnpm's local store; to be installed into the repository's node_modules (the build running now keeps working with the extra ones)");
   }
 
+  // What step 6 would stop for however well the packages are installed: asked of it now, before a copy is made and before a dry run says "passed".
+  const packages = ran("bash", [join(SCRIPTS, "safe-restart.sh"), "--compare-packages"], { env: { ...env, ONEBROWSER_TREE: TREE } });
+  if (packages.status !== 0) stop(`safe-restart.sh would not restart: ${/^STOP: (.*)$/m.exec(packages.stdout)?.[1] ?? `its look at the packages ended with exit ${packages.status}`}`);
+
   // A drive that isn't there is not made again: the copy then stays in the data folder.
   const backups = settings.backups && existsSync(dirname(settings.backups)) ? settings.backups : join(DATA_DIR, "backups");
   const when = stamp();

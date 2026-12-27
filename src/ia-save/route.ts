@@ -35,7 +35,8 @@ export const ROUTE_BUDGET_MS = MAX_RUN_MS + 20_000;
 export const HOST_PAUSE_MS = 20_000;
 export const BLOCKED_HOST_MS = 7 * 24 * 3_600_000;
 const SAVE_WAIT_MS = 25_000;
-const SHORT_WAIT_MS = 6_000;
+/** The Archive budget's own gap of 10 s, and a margin. */
+const SHORT_WAIT_MS = 12_000;
 const NO_CAPS = 1_000_000_000;
 
 const LIMITS = {

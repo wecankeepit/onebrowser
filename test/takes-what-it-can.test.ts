@@ -57,6 +57,8 @@ interface Computer {
   asleep: boolean;
   old: boolean;
   requests: ProgramRequests;
+  /** It lends the service no tools (`programs.cloud_may_use_tools` isn't true). */
+  answersOnly?: boolean;
   /** Its heartbeat as last written. */
   beat: Record<string, unknown> | null;
   reads: number;
@@ -87,6 +89,8 @@ function house(names: readonly string[], settings: Record<string, Partial<Comput
       surfaces: () => ["claude-code", "codex"],
       answers: () => c.can,
       maySkipPermissions: () => c.skips,
+      answersOnly: () => c.answersOnly === true,
+      lentTools: ["web search"],
       atOnce: () => c.atOnce,
       maxInFlight: () => c.atOnce * 2,
       takesLast: () => c.last,
@@ -145,6 +149,21 @@ describe("a request this computer can't answer", () => {
     h.store.add("r1", { site: "claude-code" });
     await h.look(first);
     expect(h.store.of("r1")).toMatchObject({ status: "error", worker: first, error: { code: "auth_required", message: "claude-code is not signed in to its plan on this machine" } });
+  });
+
+  it("names tools, where this computer lends none: left for one that lends them, else refused at once by name", async () => {
+    const h = house(THREE, { laptop: { answersOnly: true } });
+    h.store.add("r1", { site: "claude-code", tools: ["shell"] });
+    h.store.add("r2", { site: "claude-code", tools: ["web search"] });
+    await h.look("laptop");
+    expect(h.by("r1")).toEqual({ status: "open", worker: undefined });
+    expect(h.by("r2")).toEqual({ status: "working", worker: "laptop" });
+    await h.look("mini");
+    expect(h.by("r1")).toEqual({ status: "working", worker: "mini" });
+    const alone = house(THREE, { mini: { answersOnly: true }, desk: { answersOnly: true }, laptop: { answersOnly: true } });
+    alone.store.add("r1", { site: "claude-code", tools: ["shell"] });
+    await alone.look("desk");
+    expect(alone.store.of("r1")).toMatchObject({ status: "error", worker: "desk", error: { code: "invalid", message: expect.stringContaining('"shell"') } });
   });
 
   it("is a level that skips a program's checks, too: left for one whose settings allow it, else refused at once in the same words", async () => {
@@ -297,14 +316,15 @@ describe("what the computers say of themselves", () => {
 
   it("names programs, one yes or no, and a count; nothing while no request is taken", () => {
     const h = house(["laptop"], { laptop: { skips: false } });
-    expect(h.all["laptop"]!.requests.heartbeat()).toEqual({ programRequests: { takes: ["claude-code", "codex"], skips: false, room: 2 } });
+    expect(h.all["laptop"]!.requests.heartbeat()).toEqual({ programRequests: { takes: ["claude-code", "codex"], skips: false, tools: true, room: 2 } });
     h.all["laptop"]!.taking = false;
     expect(h.all["laptop"]!.requests.heartbeat()).toEqual({});
   });
 
   it("is believed only in its own shape and while it is fresh", () => {
     const at = (more: Record<string, unknown>, age = 1_000) => answersOf({ lastSeen: new Date(T0 - age).toISOString(), ...more }, T0);
-    expect(at({ programRequests: { takes: ["codex", 4], skips: "yes", room: -3 } })).toEqual({ takes: ["codex"], skips: false, room: 0 });
+    expect(at({ programRequests: { takes: ["codex", 4], skips: "yes", room: -3 } })).toEqual({ takes: ["codex"], skips: false, tools: true, room: 0 });
+    expect(at({ programRequests: { takes: ["codex"], skips: true, tools: false, room: 1 } })).toMatchObject({ tools: false });
     expect(at({ programRequests: { takes: ["codex"], skips: true, room: 1 } }, 90_000)).toBeNull();
     for (const said of [undefined, null, "all", { takes: "codex" }]) expect(at({ programRequests: said })).toBeNull();
     expect(answersOf(null, T0)).toBeNull();

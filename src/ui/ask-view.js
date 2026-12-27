@@ -25,6 +25,17 @@ export function whoWords(status) {
   return `No program on this computer can answer yet. Looked for: ${status.looked.map((l) => `${l.name} (${l.again ? "needs you to sign in again" : (STATE_WORDS[l.state] ?? "not ready")})`).join(", ")}.${out}`;
 }
 
+/** The button of the next step, and what is said of the one that was pressed. */
+export function pressWords(press, setUp) {
+  const mine = setUp?.program === press.program && setUp?.kind === press.kind ? setUp.state : null;
+  const install = press.kind === "install";
+  const button = install ? `Install ${press.name}` : `Sign in to ${press.name}`;
+  if (mine === "running") return install ? { button: "Installing…", busy: true, say: `${press.name} is being installed. This can take a few minutes; leave this page open.` } : { button: "Open the sign-in page again", busy: false, say: "Finish signing in on the page that opened in your browser, then come back here." };
+  if (mine === "failed") return { button, busy: false, say: `That didn't finish. Press again, or type it yourself as shown below.` };
+  if (mine === "done") return { button, busy: false, say: install ? "Its installer finished, and the program isn't found yet. Wait a moment, or press again." : "The sign-in page is done; checking." };
+  return { button, busy: false, say: "" };
+}
+
 /** The line under an answer. */
 export function byWords(outcome) {
   const seconds = Math.max(1, Math.round(outcome.ms / 1000));

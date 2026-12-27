@@ -23,7 +23,8 @@ export interface KeyShape {
   charset: "alnum" | "token" | "any";
 }
 
-export type CheckAuth = "bearer" | "x-api-key" | "x-goog-api-key";
+/** How the key is sent: `key` is `Authorization: Key <key>` (fal). */
+export type CheckAuth = "bearer" | "x-api-key" | "x-goog-api-key" | "x-manus-api-key" | "key";
 
 export interface CheckSpec {
   /** The read-only GET. No key in it. */
@@ -334,25 +335,26 @@ export const PROVIDERS: readonly CatalogProvider[] = [
     id: "zai", name: "Z.ai (GLM)", aliases: ["zai", "z.ai", "glm", "zhipu"], kind: "inference",
     keysUrl: "https://z.ai/manage-apikey/apikey-list",
     keyShapes: [{ charset: "token", length: [20, 120] }],
-    // Its models route was not confirmed from a page the daemon could read, so a wrong address would fail every hour on a good
-    // key; held unchecked until someone reads it from its docs.
-    check: null,
+    // Card one-home: the chat address bloomwinnow's Z.ai seats call. An empty body asks for no tokens; that a good key answers it with a 400 is not yet seen, and
+    // the proof holds it to refusing a made-up one.
+    check: { url: "https://api.z.ai/api/paas/v4/chat/completions", auth: "bearer", method: "POST", body: "{}", headers: { "content-type": "application/json" }, accepted: [400, 422] },
     plans: [],
   },
   {
     id: "alibaba", name: "Alibaba (Qwen, Model Studio)", aliases: ["alibaba", "qwen", "dashscope", "model studio"], kind: "inference",
     keysUrl: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key",
     keyShapes: [{ prefix: "sk-", length: [35, 35], charset: "alnum" }],
-    // Likewise: its compatible-mode address differs by region, and the account's region is not known here.
-    check: null,
+    // Its address differs by region. Card one-home: the Singapore one, the only one bloomwinnow's seats call, so a key of another region reads as refused, as it would be there.
+    check: { url: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models", auth: "bearer" },
     plans: [],
   },
   {
     id: "fal", name: "fal", aliases: ["fal", "fal.ai", "fai"], kind: "media",
     keysUrl: "https://fal.ai/dashboard/keys",
     keyShapes: [{ charset: "any", length: [20, 200] }],
-    // fal has no free read-only route that says a key is good; it is held unchecked rather than guessed at.
-    check: null,
+    // Card one-home: the pricing call needs a real key and costs nothing (bloomwinnow's secrets.ts, checked there 2026-11-10: a made-up key gets 401, while /v1/models
+    // answers anybody). Without a check fal could never read usable, so no client could use a shared fal key.
+    check: { url: "https://api.fal.ai/v1/models/pricing?endpoint_id=fal-ai/flux/schnell", auth: "key" },
     // The FAQ (fal.ai/docs/documentation/model-apis/faq, read on anon 2026-12-08) names fal.ai/dashboard/billing for the balance;
     // on 2026-12-09 the manager saw, in the owner's Chrome, that it redirects to /dashboard/usage-billing/billing, which holds
     // payment information only. The figures: "Current balance" on .../credits, spend ("Total Cost") on the sidebar's Usage page, /dashboard/usage-billing itself; .../usage is fal's not-found page (cards fal-page, fal-usage-url).
@@ -416,6 +418,57 @@ export const PROVIDERS: readonly CatalogProvider[] = [
       id: "tinker:billing", kind: "console", url: "https://tinker.thinkingmachines.ai/billing/balance", reads: ["balance", "due"], source: "the owner's screenshot of the page, 2026-12-26", label: "Tinker balance",
       labelled: { under: { balance: "Remaining credit balance", due: "Due this month" }, stops: ["Add to balance", "Auto-reload settings", "Checkpoint Storage Bytes"] },
     }],
+    plans: [],
+  },
+  // Card one-home (2026-12-27): the services bloomwinnow has a seat or a voice for that were not in this list, so that every key it can use can be kept, checked and shared
+  // here (bloomwinnow no longer takes pasted keys). An account already kept as `other:<name>` is taken by `fromOther` and nothing stored changes. The key shapes are not in
+  // these providers' docs, so none is offered for a key that merely fits.
+  {
+    // GET /wallet/self/api-credit (docs.fish.audio/api-reference/endpoint/wallet/get-api-credit, read 2026-12-27): 401 for a bad key. The answer
+    // also states the credit left, which is not read yet: whether a free allowance is in it is not stated, and a zero would make a good key unusable.
+    id: "fish", name: "Fish Audio", aliases: ["fish", "fish audio", "fishaudio"], kind: "media",
+    fromOther: ["fish", "fishaudio"],
+    keyShapes: [{ charset: "any", length: [20, 200] }],
+    shapeKnown: false,
+    check: { url: "https://api.fish.audio/wallet/self/api-credit", auth: "bearer" },
+    plans: [],
+  },
+  // The checks of the next four are bloomwinnow's own (its secrets.ts), each a free read that needs the key.
+  {
+    // Its /v1/models takes no key, so it proves nothing.
+    id: "perplexity", name: "Perplexity", aliases: ["perplexity"], kind: "inference",
+    fromOther: ["perplexity", "perplexityai"],
+    keysUrl: "https://console.perplexity.ai/project/keys",
+    keyShapes: [{ charset: "any", length: [20, 200] }],
+    shapeKnown: false,
+    check: { url: "https://api.perplexity.ai/v1/batches?limit=1", auth: "bearer" },
+    plans: [],
+  },
+  {
+    id: "manus", name: "Manus", aliases: ["manus"], kind: "inference",
+    fromOther: ["manus", "manusai"],
+    keyShapes: [{ charset: "any", length: [20, 200] }],
+    shapeKnown: false,
+    check: { url: "https://api.manus.ai/v2/project.list", auth: "x-manus-api-key" },
+    plans: [],
+  },
+  {
+    id: "letta", name: "Letta", aliases: ["letta"], kind: "inference",
+    fromOther: ["letta", "lettaapi", "lettacloud"],
+    keysUrl: "https://app.letta.com/api-keys",
+    keyShapes: [{ charset: "any", length: [20, 200] }],
+    shapeKnown: false,
+    check: { url: "https://api.letta.com/v1/agents/?limit=1", auth: "bearer" },
+    plans: [],
+  },
+  {
+    // Moonshot's China platform: its own accounts and keys, refused at `moonshot`'s address.
+    id: "moonshot-cn", name: "Kimi China", aliases: ["kimi china", "moonshot china"], kind: "inference",
+    fromOther: ["kimichina", "kimicn", "moonshotchina", "moonshotcn"],
+    keysUrl: "https://platform.kimi.com/console/api-keys",
+    keyShapes: [{ charset: "any", length: [20, 200] }],
+    shapeKnown: false,
+    check: { url: "https://api.moonshot.cn/v1/models", auth: "bearer" },
     plans: [],
   },
 ];

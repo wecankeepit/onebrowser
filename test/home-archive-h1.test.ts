@@ -13,7 +13,7 @@ import { Holds } from "../src/holds/manager.ts";
 import { HoldsStore } from "../src/holds/store.ts";
 import { RegistryHoldState } from "../src/holds/state.ts";
 import { identitiesFor, makeClaimGate } from "../src/holds/gate.ts";
-import { ARCHIVE_PAUSE_KEY, archiveFailure, CDX_GAP_MS, CDX_PER_CLAIM, CDX_PER_DAY, HOME_ARCHIVE, HomeArchive, isArchiveHost, isArchiveUrl, quietUntil } from "../src/home-archive/index.ts";
+import { ARCHIVE_GAP_MS, ARCHIVE_PAUSE_KEY, ARCHIVE_PER_DAY, CDX_GAP_MS, CDX_PER_CLAIM, CDX_PER_DAY, HOME_ARCHIVE, HomeArchive, archiveFailure, isArchiveHost, isArchiveUrl, quietUntil } from "../src/home-archive/index.ts";
 import { NavigationWatcher } from "../src/policy/navigation-watch.ts";
 import { nodeCheck } from "../src/systemd/guard.ts";
 import type { CdpClient } from "../src/chrome/cdp-client.ts";
@@ -81,7 +81,7 @@ const refusal = async (registry: Registry, url: string, kind?: "replay" | "cdx")
 };
 
 describe("one budget for every request to the Archive, whichever route sends it", () => {
-  it("a page load of an archive URL also clears the shared 1,000 ms gap; any other site does not", async () => {
+  it("a page load of an archive URL also clears the shared gap of 10 s; any other site does not", async () => {
     const registry = nodeRegistry();
     expect(registry.leversFor("anon", ARCHIVE).map((lever) => lever.label)).toEqual(["archive.org", HOME_ARCHIVE, "anon"]);
     expect(registry.leversFor("anon", "https://www.fda.gov/").map((lever) => lever.label)).toEqual(["fda.gov", "anon"]);
@@ -91,23 +91,40 @@ describe("one budget for every request to the Archive, whichever route sends it"
     const first = await acquireAll(registry.homeArchive.levers(), 0).then(() => null, (error: unknown) => error as PacedError);
     expect(first).toBeInstanceOf(PacedError);
     expect(first!.lever).toBe(HOME_ARCHIVE);
-    expect(Date.parse(first!.nextAllowedAt)).toBeGreaterThanOrEqual(Date.now() + 900);
-    at(1_000);
+    expect(Date.parse(first!.nextAllowedAt)).toBe(Date.now() + 10_000);
+    at(9_999);
+    expect(await acquireAll(registry.homeArchive.levers(), 0).catch((error) => error)).toBeInstanceOf(PacedError);
+    at(ARCHIVE_GAP_MS);
     expect(await acquireAll(registry.homeArchive.levers(), 0)).toBe(0);
   });
 
-  it("the child's replay and CDX asks share that gap with the browser's loads, each with its own on top (replay 1,000 ms, CDX 2,500 ms)", async () => {
+  it("the child's replay and CDX asks share that gap with the browser's loads, whichever follows which", async () => {
     const registry = nodeRegistry();
     const archive = registry.homeArchive;
     const session = { cdx: 0 };
     expect(await archive.ask("cdx", session)).toEqual({ go: true });
-    at(1_000);
-    // A replay may follow a CDX after the shared gap; a CDX after a CDX waits 2,500.
+    at(ARCHIVE_GAP_MS - 1);
+    for (const kind of ["replay", "cdx"] as const) expect(Date.parse((await refusal(registry, "", kind))!.nextAllowedAt), kind).toBe(BASE + ARCHIVE_GAP_MS);
+    at(ARCHIVE_GAP_MS);
     expect(await refusal(registry, "", "replay")).toBeNull();
-    at(2_100);
-    const cdx = await refusal(registry, "", "cdx");
-    expect(cdx!.lever).toBe("home-archive cdx");
-    expect(Date.parse(cdx!.nextAllowedAt)).toBe(BASE + CDX_GAP_MS);
+  });
+
+  it("a thousand a day of all kinds together: the next is told tomorrow, whichever kind it is and whoever asks", async () => {
+    const registry = nodeRegistry();
+    const archive = registry.homeArchive;
+    for (let i = 0; i < ARCHIVE_PER_DAY; i++) {
+      at(i * ARCHIVE_GAP_MS);
+      if (i % 3 === 0) registry.homeArchive.base().record(Date.now());
+      else expect((await archive.ask(i % 3 === 1 ? "replay" : "cdx", { cdx: 0 })).go, `request ${i + 1}`).toBe(true);
+    }
+    at(ARCHIVE_PER_DAY * ARCHIVE_GAP_MS);
+    const tomorrow = new Date(2026, 11, 22, 0, 0, 0, 0).getTime();
+    for (const kind of ["replay", "cdx"] as const) {
+      const reply = await archive.ask(kind, { cdx: 0 });
+      expect(reply, kind).toMatchObject({ go: false, why: "day_cap" });
+      expect(Date.parse((reply as { until: string }).until), kind).toBe(tomorrow);
+    }
+    expect(Date.parse((await refusal(registry, ARCHIVE))!.nextAllowedAt)).toBe(tomorrow);
   });
 
   it("the CDX day count is 1,000, and one claim may make 120", async () => {
@@ -145,7 +162,7 @@ describe("one budget for every request to the Archive, whichever route sends it"
         granted += 1;
         continue;
       }
-      expect(reply.why).toBe("cdx_day_cap");
+      expect(reply.why).toBe("day_cap");
       expect(Date.parse(reply.until)).toBe(new Date(2026, 11, 22, 0, 0, 0, 0).getTime());
     }
     expect(granted).toBe(CDX_PER_DAY - 8 * CDX_PER_CLAIM);
@@ -344,19 +361,19 @@ describe("the identity under holds: one holder, the stop in the document", () =>
     const linuxbox = makeNode("linuxbox", fs);
     await mini.holds.tick();
     await mini.registry.homeArchive.ask("cdx", { cdx: 0 });
-    at(3_000);
+    at(ARCHIVE_GAP_MS);
     await mini.registry.homeArchive.ask("replay", { cdx: 0 });
     mini.registry.homeArchive.told(429, "replay");
     // A stop is written at once (urgent), not at the next renewal.
     await flush();
-    at(5_000);
+    at(ARCHIVE_GAP_MS + 2_000);
     await mini.holds.tick();
     const written = fs.docs.get(HOLD_PATH(HOME_ARCHIVE))!.data as any;
     expect(Object.keys(written.counts).sort()).toEqual(["engine:cdx", "engine:replay", "profile"]);
     expect(written.counts["engine:cdx"].hour).toHaveLength(1);
     expect(written.counts.profile.hour).toHaveLength(2);
     expect(written.pauses[ARCHIVE_PAUSE_KEY]).toMatchObject({ reason: expect.stringMatching(/429/) });
-    expect(written.pauses[ARCHIVE_PAUSE_KEY].until).toBe(BASE + 3_000 + 3_600_000);
+    expect(written.pauses[ARCHIVE_PAUSE_KEY].until).toBe(BASE + ARCHIVE_GAP_MS + 3_600_000);
 
     // The mini stops; the linuxbox takes it over and finds the stop and the counts as they were.
     at(130_000);
@@ -364,9 +381,9 @@ describe("the identity under holds: one holder, the stop in the document", () =>
     at(130_000 + 40_000);
     await linuxbox.holds.tick();
     expect(linuxbox.holds.held(HOME_ARCHIVE)).toBe(true);
-    expect(linuxbox.registry.homeArchive.pausedUntil()).toBe(BASE + 3_000 + 3_600_000);
+    expect(linuxbox.registry.homeArchive.pausedUntil()).toBe(BASE + ARCHIVE_GAP_MS + 3_600_000);
     expect(linuxbox.registry.pacersOf(HOME_ARCHIVE).find((entry) => entry.key === `${HOME_ARCHIVE}:cdx`)!.pacer.timestamps).toHaveLength(1);
-    // The takeover waits the largest gap (2,500 ms) and 30 s more.
+    // The takeover waits the largest gap (10 s) and 30 s more.
     expect(linuxbox.state.minGapMs(HOME_ARCHIVE)).toBe(CDX_GAP_MS);
     expect(await linuxbox.registry.homeArchive.ask("replay", { cdx: 0 })).toMatchObject({ go: false });
   });
