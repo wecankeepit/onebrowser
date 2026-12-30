@@ -1,6 +1,6 @@
 # onebrowser
 
-**client=server**
+**browser=server**
 
 onebrowser is a program for your own Mac or Linux computer: you type a question on a page it serves there, and an AI program you're already signed in to answers it, searching the web where it needs to. It can also keep a Chrome of its own, where you sign in to the places you subscribe to, and read their pages for you there. And it can run routines, such as a page made each day from sources you choose; the AI program you're signed in to sorts its stories once you've said yes on that page. With a Google Gemini key of your own in the settings, Google sorts them and no program is asked, also when the key fails.
 
