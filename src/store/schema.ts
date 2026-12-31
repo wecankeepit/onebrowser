@@ -1658,7 +1658,7 @@ export const MIGRATIONS: readonly Migration[] = [
     INSERT INTO payg_reading_voids (reading_id, at, why)
       SELECT id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'page''s 30-day spend read as balance; corrected at 2026-12-10T00:10:20Z'
       FROM payg_readings
-      WHERE account_id IN ('nous-63c41639', 'env-nous') AND at = '2026-12-09T23:49:17.594Z' AND balance_usd = 52.6;
+      WHERE account_id IN ('nous-0a0a0a0a', 'env-nous') AND at = '2026-12-09T23:49:17.594Z' AND balance_usd = 52.6;
   `,
   },
   {

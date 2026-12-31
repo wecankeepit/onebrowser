@@ -206,10 +206,10 @@ describe("what counts as failing", () => {
     const account = (id: string, provider: string) => m.store.insertPaygAccount({ id, provider, label: "private words", fingerprint: `zz${id}`, shared: false, capPerDayUsd: null, kind: "inference" } as never, new Date(NINE - 30 * DAY));
     const read = (accountId: string, at: number, ok: boolean, code: string | null) =>
       m.store.addPaygReading({ accountId, at: iso(at), balanceUsd: ok ? 1 : null, spentUsd: null, period: null, spentTodayUsd: null, usageNote: null, meters: null, source: "api", ok, code });
-    account("fireworks-c3e97ed0", "fireworks");
+    account("fireworks-0f0f0f0f", "fireworks");
     account("google-11111111", "google");
-    read("fireworks-c3e97ed0", NINE - 9 * DAY, true, null);
-    read("fireworks-c3e97ed0", NINE - DAY, false, "network");
+    read("fireworks-0f0f0f0f", NINE - 9 * DAY, true, null);
+    read("fireworks-0f0f0f0f", NINE - DAY, false, "network");
     read("google-11111111", NINE - 9 * DAY, false, "no_cost_api");
     read("google-11111111", NINE - DAY, false, "no_cost_api");
     m.store.notePaygPageVisit("brave:dashboard", iso(NINE - 9 * DAY), "key_on_page", "keys on the page");
@@ -222,7 +222,7 @@ describe("what counts as failing", () => {
     ]);
     expect(m.failing.items[0]!.name).toBe("fireworks");
     const words = JSON.stringify([failingNotice(m.failing.items, "u"), m.registry.status().not_working, m.events("failing.began")]);
-    for (const secret of ["c3e97ed0", "private words"]) expect(words).not.toContain(secret);
+    for (const secret of ["0f0f0f0f", "private words"]) expect(words).not.toContain(secret);
   });
 
   it("the store's copy: no row at all is what an absent drive leaves", () => {

@@ -106,9 +106,9 @@ describe("migration 068 seeds the one known void, and only that row", () => {
     const db = new DatabaseSync(":memory:");
     for (const m of MIGRATIONS.slice(0, index)) db.exec(m.sql);
     const put = db.prepare("INSERT INTO payg_readings (account_id, at, balance_usd, source, ok) VALUES (?, ?, ?, 'page', 1)");
-    put.run("nous-63c41639", "2026-12-09T23:49:17.594Z", 52.6); // 1: the misread
+    put.run("nous-0a0a0a0a", "2026-12-09T23:49:17.594Z", 52.6); // 1: the misread
     put.run("env-nous", "2026-12-09T23:49:17.594Z", 52.6); // 2: the same, on the other key
-    put.run("nous-63c41639", "2026-12-10T00:10:20.237Z", -0.02); // 3: the correction
+    put.run("nous-0a0a0a0a", "2026-12-10T00:10:20.237Z", -0.02); // 3: the correction
     put.run("deepseek-1", "2026-12-09T23:49:17.594Z", 52.6); // 4: another account, same time and figure
     put.run("env-nous", "2026-12-09T23:49:17.594Z", 52.7); // 5: a different balance
     put.run("env-nous", "2026-12-09T23:50:00.000Z", 52.6); // 6: a different time
