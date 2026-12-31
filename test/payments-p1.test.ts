@@ -20,14 +20,14 @@ import { refusingStrangers } from "./payments-fakes.ts";
 
 const NOW = new Date("2026-12-14T11:00:00Z");
 
-/** The Nous page's readings as the live store has them: the misread, the correction, a top-up, two quiet days. */
+/** A page's readings, made up: the misread, the correction, a top-up, two quiet days. */
 const SERIES: [string, number][] = [
-  ["2026-12-09T23:49:17.594Z", 52.6],
-  ["2026-12-10T00:10:20.237Z", -0.02],
-  ["2026-12-11T10:34:18.761Z", -0.02],
-  ["2026-12-12T10:34:53.318Z", 6.17],
-  ["2026-12-13T10:35:03.992Z", 6.12],
-  ["2026-12-14T10:35:50.679Z", 6.12],
+  ["2026-12-09T23:30:00.000Z", 40.5],
+  ["2026-12-10T00:00:00.000Z", -0.5],
+  ["2026-12-11T10:00:00.000Z", -0.5],
+  ["2026-12-12T10:00:00.000Z", 6.25],
+  ["2026-12-13T10:00:00.000Z", 6.2],
+  ["2026-12-14T10:00:00.000Z", 6.2],
 ];
 
 function setup(config: () => unknown = () => null) {
@@ -57,13 +57,13 @@ describe("the runway skips a reading that a later reading corrected", () => {
     const store = new Store(":memory:");
     const ledger = new PaygReadings(store);
     for (const [at, balance] of SERIES) ledger.recordPage("nous", { balanceUsd: balance, spentUsd: null, period: null }, new Date(at));
-    // As it was: $52.62 of "spend" in the window, about $11.84 a day, the card's "0.5 days".
+    // As it was: $41.05 of "spend" in the window, about $9.25 a day, 0.7 days of balance.
     // The misread is of the 9th, outside the last 24 hours, and the drop of the 12th to the 13th ends before them: nothing was used in the last day (card PD1).
-    expect(ledger.runway("nous", NOW)).toEqual({ dailySpendUsd: 11.84, lastDayUsd: 0, days: 0.5 });
+    expect(ledger.runway("nous", NOW)).toEqual({ dailySpendUsd: 9.25, lastDayUsd: 0, days: 0.7 });
 
     const misread = store.paygReadings({ accountId: "nous" })[0]!;
-    expect(misread.balanceUsd).toBe(52.6);
-    const match = { accountId: "nous", at: SERIES[0]![0], balanceUsd: 52.6 };
+    expect(misread.balanceUsd).toBe(40.5);
+    const match = { accountId: "nous", at: SERIES[0]![0], balanceUsd: 40.5 };
     expect(store.voidPaygReading(match, "page's 30-day spend read as balance", "2026-12-14T11:00:00.000Z")).toBe(1);
     // Marking twice changes nothing.
     expect(store.voidPaygReading(match, "again", "2026-12-14T12:00:00.000Z")).toBe(0);
@@ -77,14 +77,14 @@ describe("the runway skips a reading that a later reading corrected", () => {
     expect(store.paygReadings({ accountId: "nous" })).toHaveLength(SERIES.length);
     expect(store.paygReadings({ accountId: "nous", skipVoided: true })).toHaveLength(SERIES.length - 1);
     // A void that matches no reading makes no mark.
-    expect(store.voidPaygReading({ ...match, balanceUsd: 52.7 }, "none", "2026-12-14T11:00:00.000Z")).toBe(0);
+    expect(store.voidPaygReading({ ...match, balanceUsd: 40.6 }, "none", "2026-12-14T11:00:00.000Z")).toBe(0);
   });
 
   it("a misread inside the last 24 hours is a jump until it is voided, and not after (card PD1)", () => {
     const store = new Store(":memory:");
     const ledger = new PaygReadings(store);
     const hAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000).toISOString();
-    // A balance of 60, the page's 30-day spend of 52.6 read as the balance 20 hours ago, the right balance an hour later and since.
+    // A balance of 60, the page's 30-day spend of 7.4 read as the balance 20 hours ago, the right balance an hour later and since.
     for (const [h, balance] of [[100, 60], [21, 60], [20, 7.4], [19, 60], [2, 59.9]] as const) ledger.recordPage("nous", { balanceUsd: balance, spentUsd: null, period: null }, new Date(hAgo(h)));
     const as = ledger.runway("nous", NOW)!;
     expect(as.lastDayUsd).toBeGreaterThan(50);
@@ -100,22 +100,22 @@ describe("the runway skips a reading that a later reading corrected", () => {
 });
 
 describe("migration 068 seeds the one known void, and only that row", () => {
-  it("marks the 52.6 reading of the two Nous accounts at that time, and leaves a like reading elsewhere alone", () => {
+  it("marks the 40.5 reading of the two Nous accounts at that time, and leaves a like reading elsewhere alone", () => {
     const index = MIGRATIONS.findIndex((m) => m.name === "068-payg-reading-voids");
     expect(index).toBeGreaterThan(0);
     const db = new DatabaseSync(":memory:");
     for (const m of MIGRATIONS.slice(0, index)) db.exec(m.sql);
     const put = db.prepare("INSERT INTO payg_readings (account_id, at, balance_usd, source, ok) VALUES (?, ?, ?, 'page', 1)");
-    put.run("nous-0a0a0a0a", "2026-12-09T23:49:17.594Z", 52.6); // 1: the misread
-    put.run("env-nous", "2026-12-09T23:49:17.594Z", 52.6); // 2: the same, on the other key
-    put.run("nous-0a0a0a0a", "2026-12-10T00:10:20.237Z", -0.02); // 3: the correction
-    put.run("deepseek-1", "2026-12-09T23:49:17.594Z", 52.6); // 4: another account, same time and figure
-    put.run("env-nous", "2026-12-09T23:49:17.594Z", 52.7); // 5: a different balance
-    put.run("env-nous", "2026-12-09T23:50:00.000Z", 52.6); // 6: a different time
+    put.run("nous-0a0a0a0a", "2026-12-09T23:30:00.000Z", 40.5); // 1: the misread
+    put.run("env-nous", "2026-12-09T23:30:00.000Z", 40.5); // 2: the same, on the other key
+    put.run("nous-0a0a0a0a", "2026-12-10T00:00:00.000Z", -0.5); // 3: the correction
+    put.run("deepseek-1", "2026-12-09T23:30:00.000Z", 40.5); // 4: another account, same time and figure
+    put.run("env-nous", "2026-12-09T23:30:00.000Z", 40.6); // 5: a different balance
+    put.run("env-nous", "2026-12-09T23:31:00.000Z", 40.5); // 6: a different time
     db.exec(MIGRATIONS[index]!.sql);
     const voids = db.prepare("SELECT reading_id, why, at FROM payg_reading_voids ORDER BY reading_id").all() as { reading_id: number; why: string; at: string }[];
     expect(voids.map((v) => v.reading_id)).toEqual([1, 2]);
-    expect(voids[0]!.why).toBe("page's 30-day spend read as balance; corrected at 2026-12-10T00:10:20Z");
+    expect(voids[0]!.why).toBe("page's 30-day spend read as balance; corrected at 2026-12-10T00:00:00Z");
     expect(voids[0]!.at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     // No reading was touched or removed.
     expect((db.prepare("SELECT COUNT(*) AS n FROM payg_readings").get() as { n: number }).n).toBe(6);

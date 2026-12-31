@@ -1653,12 +1653,12 @@ export const MIGRATIONS: readonly Migration[] = [
       at         TEXT NOT NULL,
       why        TEXT NOT NULL
     );
-    -- The one known: Nous's console page read as a balance the 30-day spend (52.60), until the parser was fixed and the next read
-    -- gave -0.02. Matched on account, time and balance exactly, so a database without that row gets no void.
+    -- The one known: Nous's console page read as a balance the 30-day spend (40.50 here; the figures and times are made up), until the parser was fixed and the next read
+    -- gave -0.50. Matched on account, time and balance exactly, so a database without that row gets no void.
     INSERT INTO payg_reading_voids (reading_id, at, why)
-      SELECT id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'page''s 30-day spend read as balance; corrected at 2026-12-10T00:10:20Z'
+      SELECT id, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'page''s 30-day spend read as balance; corrected at 2026-12-10T00:00:00Z'
       FROM payg_readings
-      WHERE account_id IN ('nous-0a0a0a0a', 'env-nous') AND at = '2026-12-09T23:49:17.594Z' AND balance_usd = 52.6;
+      WHERE account_id IN ('nous-0a0a0a0a', 'env-nous') AND at = '2026-12-09T23:30:00.000Z' AND balance_usd = 40.5;
   `,
   },
   {

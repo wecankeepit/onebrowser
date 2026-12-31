@@ -365,29 +365,29 @@ describe("a visit", () => {
     for (const secret of ["Max (5x)", "2026-12-20", "claude.ai", "https://", "Visa", "4242"]) expect(text, secret).not.toContain(secret);
   });
 
-  // Card nous-billing (plan 18:51): the balance, -$0.02, is on the billing page (no <main>); the usage page's own main text has only the 30-day "Spend".
+  // Card nous-billing (plan 18:51): the balance, -$0.50, is on the billing page (no <main>); the usage page's own main text has only the 30-day "Spend".
   it("keeps a negative balance from Nous's billing page as negative, and gives no balance from the usage page's text alone (card nous-billing)", async () => {
     const NOUS = allPages().find((p) => p.id === "nous:billing")!;
     expect(allPages().some((p) => p.id === "nous:usage")).toBe(false);
     expect(NOUS).toMatchObject({ kind: "console", url: "https://portal.nousresearch.com/billing", reads: ["balance", "split", "renewal"], source: "read in a signed-in Chrome, 2026-12-09", label: "Nous billing" });
     expect(pageProvider(NOUS)).toBe("nous");
-    const BILLING = "BALANCE BREAKDOWN | Billing | Manage subscription and top-up credits for this team. | -$0.02 | Subscription Credits \u00b7 Renews Dec 15, 2026 | SPENT THIS PERIOD | $50.45 | View detailed usage";
+    const BILLING = "BALANCE BREAKDOWN | Billing | Manage subscription and top-up credits for this team. | -$0.50 | Subscription Credits \u00b7 Renews Dec 20, 2026 | SPENT THIS PERIOD | $38.40 | View detailed usage";
     expect(scan(BILLING)).toBe('{"keyscan":0}');
     const when = { at: new Date("2026-12-09T22:00:00Z"), zone: "America/New_York" };
     // The reader keeps the sign; the spend the model gives anyway, with a period or none, is not kept (the page's reads name only the balance).
-    expect(readingFrom({ code: "ok", balanceUsd: -0.02, spentUsd: 50.45, period: "month" }, NOUS, when)).toEqual({ reading: { code: "ok", plan: null, renewsOn: null, usage: null, extras: null, promo: null, balanceUsd: -0.02, spentUsd: null, period: null, split: null } });
+    expect(readingFrom({ code: "ok", balanceUsd: -0.5, spentUsd: 38.4, period: "month" }, NOUS, when)).toEqual({ reading: { code: "ok", plan: null, renewsOn: null, usage: null, extras: null, promo: null, balanceUsd: -0.5, spentUsd: null, period: null, split: null } });
     expect(pagePrompt(NOUS)).toContain("balanceUsd");
     expect(pagePrompt(NOUS)).not.toContain("spentUsd");
-    const h = harness({ script: (r) => runScript(r, visit(NOUS.url, BILLING), { code: "ok", balanceUsd: -0.02, spentUsd: 50.45, period: "month" }) });
+    const h = harness({ script: (r) => runScript(r, visit(NOUS.url, BILLING), { code: "ok", balanceUsd: -0.5, spentUsd: 38.4, period: "month" }) });
     const a = await h.accounts.create({ provider: "nous", label: "Nous", key: "MADEUP-d2_key_4444444444.xyz" });
     const done = await ((await h.reader.readNow(NOUS.id)) as { started: Promise<{ code: string }> }).started;
     expect(done).toMatchObject({ code: "ok", figures: 1 });
-    expect(h.store.latestPaygReading(a.id, "page")).toMatchObject({ source: "page", balanceUsd: -0.02, spentUsd: null, ok: true });
+    expect(h.store.latestPaygReading(a.id, "page")).toMatchObject({ source: "page", balanceUsd: -0.5, spentUsd: null, ok: true });
     // The usage page's main text alone states no balance. The reader never judges a page's words (the model does, and the prompt says only "leave out any figure
     // the page does not state"), so what is pinned is what it does with the answer such a page gives: a spend and no balance is not_on_page, nothing kept.
-    const USAGE_MAIN = "Credit source $52.60 Spend 489.6M Input tokens";
+    const USAGE_MAIN = "Credit source $40.50 Spend 300.0M Input tokens";
     expect(scan(USAGE_MAIN)).toBe('{"keyscan":0}');
-    expect(readingFrom({ code: "ok", spentUsd: 52.6, period: "month" }, NOUS, when)).toMatchObject({ reading: { code: "not_on_page", balanceUsd: null, spentUsd: null } });
+    expect(readingFrom({ code: "ok", spentUsd: 40.5, period: "month" }, NOUS, when)).toMatchObject({ reading: { code: "not_on_page", balanceUsd: null, spentUsd: null } });
     expect(readingFrom({ code: "not_on_page" }, NOUS, when)).toMatchObject({ reading: { code: "not_on_page", balanceUsd: null } });
   });
 

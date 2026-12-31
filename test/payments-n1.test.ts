@@ -36,7 +36,7 @@ const HOUR = 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /** The billing page's text as the screenshot shows it (no secrets, no address). */
-const BILLING = "BALANCE BREAKDOWN | Billing | $24.98 | Top-up credits | $3.33 | Subscription credits | $21.64 | Renews Dec 15, 2026 | Spent this period | $0.36 | View detailed usage";
+const BILLING = "BALANCE BREAKDOWN | Billing | $24.98 | Top-up credits | $3.33 | Subscription credits | $21.64 | Renews Dec 20, 2026 | Spent this period | $0.36 | View detailed usage";
 const SPLIT = { subscriptionUsd: 21.64, topupUsd: 3.33, spentPeriodUsd: 0.36 };
 const when = { at: new Date(NOW), zone: "America/New_York" };
 

@@ -239,10 +239,10 @@ export const PROVIDERS: readonly CatalogProvider[] = [
     pages: [
       // portal.nousresearch.com's own page (read on anon 2026-12-08) links /manage-subscription.
       { id: "nous:subscription", kind: "plan", url: "https://portal.nousresearch.com/manage-subscription", reads: ["plan", "renewal", "usage"], source: "https://portal.nousresearch.com/", label: "Nous subscription" },
-      // The balance is on the billing page, not the usage page (the owner's Chrome, 2026-12-09): the usage page's "Low balance -$0.02" sits in the
-      // sidebar, outside <main>, which get_page_text reads first, so a read of it saw only the 30-day "Spend" and kept that as the balance (52.6).
-      // The billing page has no <main>: "Balance breakdown" shows -$0.02 (the Plus plan's monthly credits, "Renews Dec 15, 2026") and "Spent this
-      // period"; the balance is read, and it can be negative. Card N1 adds "split": the rows "Top-up credits", "Subscription credits" and "Spent this period" (hermes runs on plan credit only). The address has no organisation: it redirects to the owner's own (card nous-billing). Card P3 adds "renewal": the same page states when the subscription credits renew ("Renews Dec 15, 2026"), which is where the Nous Plus tile's monthly bar resets; read only where stated.
+      // The balance is on the billing page, not the usage page (the owner's Chrome, 2026-12-09): the usage page's "Low balance" sits in the
+      // sidebar, outside <main>, which get_page_text reads first, so a read of it saw only the 30-day "Spend" and kept that as the balance.
+      // The billing page has no <main>: "Balance breakdown" shows the Plus plan's monthly credits and when they renew and "Spent this
+      // period"; the balance is read, and it can be negative. Card N1 adds "split": the rows "Top-up credits", "Subscription credits" and "Spent this period" (hermes runs on plan credit only). The address has no organisation: it redirects to the owner's own (card nous-billing). Card P3 adds "renewal": the same page states when the subscription credits renew ("Renews Dec 20, 2026"), which is where the Nous Plus tile's monthly bar resets; read only where stated.
       { id: "nous:billing", kind: "console", url: "https://portal.nousresearch.com/billing", reads: ["balance", "split", "renewal"], source: "read in a signed-in Chrome, 2026-12-09", label: "Nous billing" },
     ],
     plans: [
