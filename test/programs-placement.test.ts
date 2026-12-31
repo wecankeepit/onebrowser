@@ -10,8 +10,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../src/config/load.ts";
 import { bodySites, isProgramDocument } from "../src/programs/ids.ts";
-import { GROUP_KEPT_MS, overReason, Placement, SurfaceLoad, type PlacementDeps, type SurfaceState } from "../src/programs/placement.ts";
-import { programRequestFrom, ProgramRequests } from "../src/programs/requests.ts";
+import { Kept } from "../src/programs/keep.ts";
+import { GROUP_KEPT_MS, overReason, Placement, PROGRAM_KIND, SurfaceLoad, type PlacementDeps, type SurfaceState } from "../src/programs/placement.ts";
+import { answersOnlyRefusal, programRequestFrom, ProgramRequests, skipRefusal } from "../src/programs/requests.ts";
 import { ProgramService } from "../src/programs/service.ts";
 import type { Candidate, ProgramRequest, Surface, TurnResult } from "../src/programs/types.ts";
 import { Store } from "../src/store/index.ts";
@@ -206,6 +207,18 @@ describe("falling over after a placement", () => {
     expect(t.asked[0]).not.toHaveProperty("candidates");
   });
 
+  it("runs a candidate at the level it names itself, by its own program's name for it, and at the request's where it names none", async () => {
+    const t = rig({ off: ["codex"] });
+    const list: Candidate[] = [{ ...cand("codex", "openai"), permission: "workspace-write" }, { ...cand("claude-code", "anthropic"), permission: "auto" }];
+    await t.place(list);
+    expect(t.asked[0]).toMatchObject({ surface: "claude-code", permission: "auto" });
+    await t.place([cand("codex", "openai"), cand("hermes", "nous", "some-unknown-model")]);
+    expect(t.asked[1]).not.toHaveProperty("permission");
+    const both = rig();
+    await both.place([{ ...cand("codex", "openai"), permission: "workspace-write" }], { permission: "read-only" });
+    expect(both.asked[0]).toMatchObject({ permission: "workspace-write" });
+  });
+
   it("reads the endings: only allowance, a login, a crash and a challenge come before an answer", () => {
     expect(overReason(answer("codex"))).toBeNull();
     expect(overReason(failure({ error: "invalid" }))).toBeNull();
@@ -311,6 +324,23 @@ describe("a request with candidates", () => {
     expect(programRequestFrom(body({ site: "chatgpt.com", model: "x", effort: 4 }), "r", NOW)).toEqual({ requestId: "r", surface: "codex", group: "turn-7", candidates: [{ site: "codex", sub: "openai", model: "gpt-6-luna", effort: "low" }, { site: "claude-code", sub: "anthropic" }], tools: [], input: INPUT, files: [] });
     expect(programRequestFrom(body({ group: undefined }), "r", NOW)).not.toHaveProperty("group");
     expect(programRequestFrom({ site: "codex", input: INPUT, group: "g" }, "r", NOW)).toMatchObject({ surface: "codex", group: "g" });
+  });
+
+  it("reads a candidate's own level, and holds it to the same rule as the request's where the computer allows no level that skips the checks", () => {
+    const own = (site: string, permissions: unknown) => body({ candidates: [{ site: "codex", sub: "openai", model: "default" }, { site, sub: "x", model: "default", permissions }] });
+    const read = programRequestFrom(own("claude-code", "auto"), "r", NOW) as ProgramRequest;
+    expect(read.candidates).toEqual([{ site: "codex", sub: "openai" }, { site: "claude-code", sub: "x", permission: "auto" }]);
+    expect(read).not.toHaveProperty("permission");
+    // claude-code's `auto` checks each step; opencode's `auto` skips the checks: the level is judged on the candidate's own surface.
+    expect(skipRefusal(read)).toBeNull();
+    expect(answersOnlyRefusal(own("claude-code", "auto"), [])).toBeNull();
+    for (const [site, level] of [["codex", "bypass"], ["claude-code", "bypassPermissions"], ["opencode", "auto"], ["hermes", "yolo"], ["antigravity", "auto"]] as const) {
+      expect(skipRefusal(programRequestFrom(own(site, level), "r", NOW) as ProgramRequest)).toContain(`${site}'s permission level "${level}" skips`);
+      expect(answersOnlyRefusal(own(site, level), [])).toContain(`"${level}"`);
+    }
+    // The request's level still counts for a candidate that names none.
+    expect(skipRefusal(programRequestFrom({ ...own("claude-code", "auto"), permissions: "bypass" }, "r", NOW) as ProgramRequest)).toContain("codex's");
+    for (const bad of ["", 3, null]) expect(programRequestFrom(own("claude-code", bad), "r", NOW)).toBe("a candidate's permissions must be a non-empty string");
   });
 
   it("is refused in words where it is not one list of program surfaces", () => {
@@ -480,5 +510,17 @@ describe("placement over the program service", () => {
     expect(second).toMatchObject({ error: "unavailable", kind: "allowance", placement: { passedOver: [{ site: "claude-code", reason: "allowance" }] } });
     expect(Date.parse((second as { until: string }).until)).toBeGreaterThan(Date.now());
     expect(w.fake.runs()).toBe(1);
+  });
+});
+
+describe("a request that is to leave nothing (contract program-seats §37)", () => {
+  it("goes to each candidate as such, and every one says what stayed in the same place", () => {
+    const kept = new Kept();
+    const asked: ProgramRequest = { requestId: "k", surface: "codex", candidates: [{ site: "codex", sub: "a" }, { site: "hermes", sub: "b" }], keep: false, kept, tools: [], input: [{ role: "user", content: "x" }], files: [] };
+    for (const c of asked.candidates!) {
+      const one = PROGRAM_KIND.single(asked, c, 5);
+      expect(one).toMatchObject({ surface: c.site, keep: false });
+      expect(one.kept).toBe(kept);
+    }
   });
 });

@@ -599,9 +599,12 @@ export interface SeatRun {
   finishedAt: string | null;
   reportChars: number | null;
   reportFnv: number | null;
-  /** Card b2: why the run ended where its state alone does not say (`undelivered`); null otherwise. */
+  /** Card b2: why the run ended where its state alone does not say (`undelivered`); null otherwise. `RUN_STARTING` on a run not ended. */
   endedWhy?: string | null;
 }
+
+/** On a run still open: written down before its start control was pressed, and what came of the press isn't known. It may have started, so nothing presses again. */
+export const RUN_STARTING = "starting";
 
 interface SeatRunRow {
   id: string;
@@ -659,6 +662,15 @@ export interface ProgramTurnStart {
   permission: string | null;
   inputChars: number;
   filesIn: number;
+}
+
+/** A `keep: false` turn whose leavings aren't removed yet (contract program-seats §37). */
+export interface UnkeptTurn {
+  turnId: number;
+  surface: string;
+  requestId: string | null;
+  way: "program" | "audio";
+  session: string | null;
 }
 
 export interface ProgramTurnEnd {
@@ -809,7 +821,10 @@ export interface PlanCreditRow {
   at: string;
   subscriptionUsd: number;
   topupUsd: number;
+  /** Everything spent this period, the top-up included. */
   spentPeriodUsd: number | null;
+  /** What the plan gave this period, in the page's own words ("provided this period"); null or absent where not stated. */
+  grantedUsd?: number | null;
 }
 
 /** One usage meter: the window it covers, how much of it is used (0 to 100) and when it resets. */
@@ -834,6 +849,8 @@ export interface PaygPlanReadingRow {
 /** One window of a plan's allowance: how much is used (0 to 100) and when it resets. */
 export interface AllowanceWindow {
   window: string;
+  /** Which of the program's several meters it is of, where it has several (Antigravity: "Gemini models", "Claude and GPT models"). */
+  group?: string;
   usedPercent: number;
   resetsAt: string | null;
 }
@@ -2414,9 +2431,9 @@ export class Store {
     return (this.#db.prepare(`SELECT id FROM bmoretgif_places WHERE google_place_id = ? ORDER BY id`).all(googlePlaceId) as { id: number }[]).map((row) => row.id);
   }
 
-  /** Every place with coordinates, for filling a card's coords where its issue has none (plan e057b71). */
-  bmoretgifPlacesWithCoordinates(): BmoretgifPlace[] {
-    return this.#db.prepare(`SELECT ${PLACE_COLUMNS} FROM bmoretgif_places WHERE lat IS NOT NULL AND lon IS NOT NULL ORDER BY id`).all() as unknown as BmoretgifPlace[];
+  /** Every place with coordinates, for filling a card's coords where its issue has none (plan e057b71); or the next `limit` of them after an id. */
+  bmoretgifPlacesWithCoordinates(after = 0, limit = -1): BmoretgifPlace[] {
+    return this.#db.prepare(`SELECT ${PLACE_COLUMNS} FROM bmoretgif_places WHERE lat IS NOT NULL AND lon IS NOT NULL AND id > ? ORDER BY id LIMIT ?`).all(after, limit) as unknown as BmoretgifPlace[];
   }
 
   bmoretgifPlaceById(id: number): BmoretgifPlace | null {
@@ -3728,17 +3745,17 @@ export class Store {
     return (this.#db.prepare("SELECT site, switch, found, marked_at FROM seat_switch_marks ORDER BY marked_at").all() as { site: SeatSite; switch: string; found: "on"; marked_at: string }[]).map((r) => ({ site: r.site, name: r.switch, found: r.found, markedAt: r.marked_at }));
   }
 
-  /** Card P1d: a site's runs that are open (`running`, or `timeout` with its address kept for the one late visit), oldest first. */
+  /** Card P1d: a site's runs that are open (`running`, one recorded before its address was read too, or `timeout` with its address kept for the one late visit), oldest first. */
   openSeatRuns(site: SeatSite): SeatRun[] {
-    const rows = this.#db.prepare("SELECT * FROM seat_runs WHERE site = ? AND state IN ('running', 'timeout') AND address IS NOT NULL ORDER BY started_at").all(site) as unknown as SeatRunRow[];
+    const rows = this.#db.prepare("SELECT * FROM seat_runs WHERE site = ? AND (state = 'running' OR (state = 'timeout' AND address IS NOT NULL)) ORDER BY started_at").all(site) as unknown as SeatRunRow[];
     return rows.map(seatRunOf);
   }
 
   /** Start-and-check: a long run started, its row written whole. */
   putSeatRun(run: SeatRun): void {
     this.#db
-      .prepare("INSERT INTO seat_runs (id, site, mode, caller, request_id, start_turn, input_chars, input_fnv, gate_len, gate_fnv, by, address, started_at, next_check_at, checks, state, finished_at, report_chars, report_fnv) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(run.id, run.site, run.mode, run.caller, run.requestId, run.startTurn, run.inputChars, run.inputFnv, run.gateLen, run.gateFnv, run.by === null ? null : JSON.stringify(run.by), run.address, run.startedAt, run.nextCheckAt, run.checks, run.state, run.finishedAt, run.reportChars, run.reportFnv);
+      .prepare("INSERT INTO seat_runs (id, site, mode, caller, request_id, start_turn, input_chars, input_fnv, gate_len, gate_fnv, by, address, started_at, next_check_at, checks, state, finished_at, report_chars, report_fnv, ended_why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(run.id, run.site, run.mode, run.caller, run.requestId, run.startTurn, run.inputChars, run.inputFnv, run.gateLen, run.gateFnv, run.by === null ? null : JSON.stringify(run.by), run.address, run.startedAt, run.nextCheckAt, run.checks, run.state, run.finishedAt, run.reportChars, run.reportFnv, run.endedWhy ?? null);
   }
 
   /** Start-and-check: a run by its id; null where there is none. */
@@ -4066,6 +4083,20 @@ export class Store {
         "UPDATE program_turns SET finished_at = ?, outcome = ?, finish = ?, error = ?, kind = ?, exit_code = ?, waited_ms = ?, model = COALESCE(?, model), effort = COALESCE(?, effort), reply_chars = ?, artifacts = ?, usage = ?, trace = ?, env = ? WHERE id = ?",
       )
       .run(at.toISOString(), end.outcome, end.finish, end.error, end.kind, end.exitCode, end.waitedMs, end.model, end.effort, end.replyChars, end.artifacts, json(end.usage), json(end.trace), json(end.env), id);
+  }
+
+  /** Contract program-seats §37: a `keep: false` turn marked until what it leaves is removed; again with the program's id for its conversation, once that is known. */
+  markUnkept(turnId: number, way: UnkeptTurn["way"], session: string | null = null): void {
+    this.#db.prepare("INSERT INTO program_turns_unkept (turn_id, way, session) VALUES (?, ?, ?) ON CONFLICT (turn_id) DO UPDATE SET session = excluded.session").run(turnId, way, session);
+  }
+
+  dropUnkept(turnId: number): void {
+    this.#db.prepare("DELETE FROM program_turns_unkept WHERE turn_id = ?").run(turnId);
+  }
+
+  /** The turns still marked, oldest first. */
+  unkeptTurns(): UnkeptTurn[] {
+    return this.#db.prepare("SELECT u.turn_id AS turnId, u.way, u.session, t.surface, t.request_id AS requestId FROM program_turns_unkept u JOIN program_turns t ON t.id = u.turn_id ORDER BY u.turn_id").all() as unknown as UnkeptTurn[];
   }
 
   /**
@@ -4469,13 +4500,13 @@ export class Store {
 
   /** One reading of how a provider's credit divides: what its plan grants, what the owner topped up himself, and what this period spent. */
   addPlanCreditReading(r: PlanCreditRow): void {
-    this.#db.prepare("INSERT INTO plan_credit_readings (provider, at, subscription_usd, topup_usd, spent_period_usd) VALUES (?, ?, ?, ?, ?)").run(r.provider, r.at, r.subscriptionUsd, r.topupUsd, r.spentPeriodUsd);
+    this.#db.prepare("INSERT INTO plan_credit_readings (provider, at, subscription_usd, topup_usd, spent_period_usd, granted_usd) VALUES (?, ?, ?, ?, ?, ?)").run(r.provider, r.at, r.subscriptionUsd, r.topupUsd, r.spentPeriodUsd, r.grantedUsd ?? null);
   }
 
   /** The newest plan-credit reading of a provider, or null. */
   latestPlanCredit(provider: string): PlanCreditRow | null {
     const row = this.#db.prepare("SELECT * FROM plan_credit_readings WHERE provider = ? ORDER BY at DESC, id DESC LIMIT 1").get(provider) as Record<string, unknown> | undefined;
-    return row ? { provider: String(row["provider"]), at: String(row["at"]), subscriptionUsd: Number(row["subscription_usd"]), topupUsd: Number(row["topup_usd"]), spentPeriodUsd: row["spent_period_usd"] === null || row["spent_period_usd"] === undefined ? null : Number(row["spent_period_usd"]) } : null;
+    return row ? { provider: String(row["provider"]), at: String(row["at"]), subscriptionUsd: Number(row["subscription_usd"]), topupUsd: Number(row["topup_usd"]), spentPeriodUsd: row["spent_period_usd"] === null || row["spent_period_usd"] === undefined ? null : Number(row["spent_period_usd"]), grantedUsd: row["granted_usd"] === null || row["granted_usd"] === undefined ? null : Number(row["granted_usd"]) } : null;
   }
 
   /** The newest reading of an account, or null; of one source (`api` or `page`) when given (card D2). */

@@ -9,7 +9,7 @@ import type { Who } from "./look.ts";
 /** What stops working without a name the daemon reads by itself (`DIRECT_READS` in `node-keys/names.ts`; a name the config refers to says it by what uses it). */
 export const KEY_FAILS: Readonly<Record<string, string>> = {
   NOTIFY_URL: "No notice reaches the owner's phone from this machine; a wall only it met is told to nobody.",
-  GEMINI_API_KEY: "The front page's text and bmoreTGIF's models fall back or fail here, and the Payments check of that account stands still.",
+  GEMINI_API_KEY: "The Payments check of that account stands still.",
   NOUS_API_KEY: "The routed models and hermes's plan-credit page fail here, and the Payments check of that account stands still.",
   MAPS_API_KEY: "bmoreTGIF cannot look places up from this machine.",
   IA_ACCESS_KEY: "The Internet Archive's Save Page Now (`ia_save`) answers an error from this machine.",

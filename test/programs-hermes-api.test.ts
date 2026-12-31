@@ -23,12 +23,14 @@ import {
   hermesApiConfig,
   hermesApiTurn,
   hermesAudioModelProblem,
+  loopbackHttp,
   nousAudioVerdict,
   prepareAudio,
   toolCallsOf,
   type AudioToolDeps,
   type GatewayDeps,
 } from "../src/programs/hermes-api.ts";
+import { Kept } from "../src/programs/keep.ts";
 import { ProgramService } from "../src/programs/service.ts";
 import { NO_STT_LINE, isAudioFile, type AudioRunContext, type ProgramRequest, type TurnResult } from "../src/programs/types.ts";
 import { Store } from "../src/store/index.ts";
@@ -778,5 +780,31 @@ describe("what a hermes turn leaves behind (card N3)", () => {
     const main = readFileSync(join(__dirname, "..", "src", "main.ts"), "utf8");
     expect(main.indexOf("await programs.close()")).toBeGreaterThan(main.indexOf("async stopServices()"));
     expect(main.indexOf("await programs.close()")).toBeLessThan(main.indexOf("stopChromes: async"));
+  });
+});
+
+describe("an audio turn that is to leave nothing (contract program-seats §37)", () => {
+  async function run(chat: FakeApi["chat"] | null, over: { refuse?: boolean; context?: Partial<AudioRunContext>; hold?: boolean } = {}) {
+    const r = rig();
+    if (chat) r.api.chat = chat;
+    if (over.hold) r.api.hold = new Promise(() => undefined);
+    const kept = new Kept();
+    const c = ctx({ keep: { kept, again: () => undefined }, ...over.context });
+    writeFileSync(c.files[0]!.full, "source");
+    const http = over.refuse ? { http: async (o: Parameters<typeof loopbackHttp>[0]) => (o.method === "DELETE" ? { status: 409, headers: {}, body: "" } : loopbackHttp(o)) } : {};
+    const out = await hermesApiTurn({ gateway: r.gateway, tools: fakeTools({ "talk.m4a": [90] }), ...http }, c);
+    await r.gateway.stop();
+    return { out, sessions: r.api.sessions.size, deleted: r.api.seen.filter((s) => s.method === "DELETE").map((s) => s.path), whats: kept.list().map((k) => k.what) };
+  }
+
+  it("removes the conversation a reply names and says nothing of it, or names it where the gateway refuses", async () => {
+    expect(await run(null)).toMatchObject({ out: { ok: true }, sessions: 0, deleted: ["/api/sessions/sess-1"], whats: [] });
+    expect(await run(null, { refuse: true })).toMatchObject({ out: { ok: true }, whats: ["Hermes's own copy of the conversation"] });
+  });
+
+  it("says so where no reply named one: a refusal, and a turn whose time ran out", async () => {
+    const unsaid = ["Hermes's own copy of the conversation, if it made one"];
+    expect(await run(() => ({ status: 400, json: { error: { message: "no" } } }))).toMatchObject({ out: { ok: false }, whats: unsaid });
+    expect(await run(null, { hold: true, context: { deadlineAt: Date.now() + 800 } })).toMatchObject({ out: { ok: false }, whats: unsaid });
   });
 });

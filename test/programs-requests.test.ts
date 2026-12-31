@@ -11,6 +11,7 @@ import { buildCatalog } from "../src/programs/catalog.ts";
 import { isProgramDocument } from "../src/programs/ids.ts";
 import { BridgeError } from "../src/seats/bridge/auth.ts";
 import { ANSWER_CEILING_BYTES, programRequestFrom, ProgramRequests, MAX_DEADLINE_MS, SKIP_LEVELS } from "../src/programs/requests.ts";
+import { FOLDER_STAYS } from "../src/programs/keep.ts";
 import { ProgramService } from "../src/programs/service.ts";
 import type { ProgramRequest, TurnResult } from "../src/programs/types.ts";
 import { Store } from "../src/store/index.ts";
@@ -824,5 +825,57 @@ describe("a level that skips permission, asked for from the cloud (card OS1)", (
     const t = await ask("claude-code", "bypass", undefined, { site: undefined, candidates });
     expect(t.asked).toHaveLength(0);
     expect(t.doc["error"]).toMatchObject({ code: "invalid" });
+  });
+});
+
+describe("keep: false (contract program-seats §37)", () => {
+  const LEFT = { what: "a copy", why: "it couldn't be removed" };
+  const answered = async (turn: (r: ProgramRequest) => Promise<TurnResult>, over: Record<string, unknown> = { keep: false }, refuse?: FakeStore["refuse"]) => {
+    const t = listening(turn);
+    if (refuse) t.store.refuse = refuse;
+    t.store.open("p1", { route: "seat", body: body(over) });
+    await t.requests.poll();
+    await t.settle();
+    return { ...t, doc: t.store.docs.get(`${REQ}/p1`)!.data as { status: string; response?: Record<string, unknown>; error?: Record<string, unknown> } };
+  };
+  const crash: TurnResult = { ok: false, error: "unavailable", kind: "crash", detail: "it broke", trace: [], by: null };
+
+  it("is read where it is false, left out where it is absent, and refused by name for anything else", async () => {
+    expect(programRequestFrom(body({ keep: false }), "r1", NOW)).toMatchObject({ keep: false });
+    expect(programRequestFrom(body(), "r1", NOW)).not.toHaveProperty("keep");
+    for (const keep of [true, null, 0, "false", "", [], {}]) expect(programRequestFrom(body({ keep }), "r1", NOW), JSON.stringify(keep)).toBe("keep must be false, or left out");
+    const { asked, doc } = await answered(async () => okResult(), { keep: "no" });
+    expect(asked).toEqual([]);
+    expect(doc.error).toEqual({ code: "invalid", message: "keep must be false, or left out" });
+  });
+
+  it("changes nothing where it is absent: the turn is asked as ever and no answer has a `kept`", async () => {
+    const good = await answered(async () => okResult(), {});
+    expect(good.asked[0]).not.toHaveProperty("keep");
+    expect(good.asked[0]).not.toHaveProperty("kept");
+    expect(good.doc.response).not.toHaveProperty("kept");
+    expect((await answered(async () => crash, {})).doc.error).not.toHaveProperty("kept");
+    expect((await answered(async () => crash, { input: [] })).doc.error).not.toHaveProperty("kept");
+  });
+
+  it("says in the answer what stayed, on a good turn and on a failed one, and an empty list where nothing did", async () => {
+    expect((await answered(async () => okResult())).doc.response).toMatchObject({ text: "an answer", kept: [] });
+    expect((await answered(async (r) => (r.kept!.add(LEFT), okResult()))).doc.response!["kept"]).toEqual([LEFT]);
+    expect((await answered(async (r) => (r.kept!.add(LEFT), crash))).doc.error).toMatchObject({ code: "unavailable", kept: [LEFT] });
+    // One nobody ran left nothing; without the word its sender would take this for a version that doesn't know the field.
+    expect((await answered(async () => okResult(), { keep: false, input: [] })).doc.error).toMatchObject({ code: "invalid", kept: [] });
+  });
+
+  it("asks for `kept` only once the turn's files are up and its folder is gone, so that a folder that stays is in it", async () => {
+    let given: ProgramRequest | undefined;
+    const t = await answered(async (r) => ((given = r), okResult({ cleanup: () => given!.kept!.add(FOLDER_STAYS) })));
+    expect(t.doc.response!["kept"]).toEqual([FOLDER_STAYS]);
+  });
+
+  it("says it too where the answer is too large, and where its write is refused", async () => {
+    const huge = await answered(async (r) => (r.kept!.add(LEFT), okResult({ text: "x".repeat(ANSWER_CEILING_BYTES + 1) })));
+    expect(huge.doc.error).toMatchObject({ detail: { kind: "too_large" }, kept: [LEFT] });
+    const refused = await answered(async (r) => (r.kept!.add(LEFT), okResult()), { keep: false }, (data) => (data["status"] === "done" ? new BridgeError("refused", 400) : undefined));
+    expect(refused.doc.error).toMatchObject({ code: "unavailable", kept: [LEFT] });
   });
 });

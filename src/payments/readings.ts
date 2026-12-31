@@ -303,9 +303,9 @@ export class PaygReadings {
   }
 
   /** Card N1: a provider's newest plan-credit reading (its billing page's division of the credit), or null. */
-  planCredit(provider: string): { subscriptionUsd: number; topupUsd: number; spentPeriodUsd: number | null; at: string } | null {
+  planCredit(provider: string): { subscriptionUsd: number; topupUsd: number; spentPeriodUsd: number | null; grantedUsd: number | null; at: string } | null {
     const row = this.#store.latestPlanCredit(provider);
-    return row ? { subscriptionUsd: row.subscriptionUsd, topupUsd: row.topupUsd, spentPeriodUsd: row.spentPeriodUsd, at: row.at } : null;
+    return row ? { subscriptionUsd: row.subscriptionUsd, topupUsd: row.topupUsd, spentPeriodUsd: row.spentPeriodUsd, grantedUsd: row.grantedUsd ?? null, at: row.at } : null;
   }
 
   /** The reading the view uses: the API's while it is good, else a good page reading, else the API's failure, else the page's. */

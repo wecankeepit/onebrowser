@@ -36,7 +36,7 @@ import { PlanAllowances } from "./payments/allowance.ts";
 import { buildChildEnv } from "./programs/env.ts";
 import { boxWay } from "./programs/codex-box.ts";
 import { CodexToolCheck, readCodexTools } from "./programs/codex-tools.ts";
-import { readCodexLimits } from "./payments/codex-limits.ts";
+import { limitReaders } from "./payments/limit-readers.ts";
 import { ProgramLimits, rateLimitFeed, recordProgramReport } from "./payments/program-limits.ts";
 import { setRateLimitSink } from "./browse/stream.ts";
 import { storeBackupDir, BRIDGE_AUTH_FILE, DATA_DIR, DATABASE_FILE, STOOD_STILL_FILE, TOKEN_FILE } from "./paths.ts";
@@ -256,7 +256,7 @@ export async function runPrograms(start: ProgramsStart): Promise<void> {
     allowances: planAllowances,
     on: () => configStore.current.config.payments?.program_limits === true,
     record: (event) => registry.record(event),
-    readers: () => [{ surface: "codex", ready: () => programs.surfaces().includes("codex") && existsSync(programs.binary("codex")), read: () => programs.lookAtSignIn("codex").then(() => readCodexLimits({ binary: programs.binary("codex"), env: process.env })) }],
+    readers: () => limitReaders(programs),
   });
   const programLimitsTimer = setInterval(() => void programLimits.tick().catch(() => undefined), 60_000);
   programLimitsTimer.unref?.();

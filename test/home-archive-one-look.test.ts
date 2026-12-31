@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../src/api/server.ts";
 import { parseConfig } from "../src/config/load.ts";
 import { ConfigStore } from "../src/config/store.ts";
-import { LOOK_AFTER_ANY_MS, LOOK_AGAIN_MS, LOOK_AS, LOOK_AT, LOOKED, makeOneLook, saidIn, type OneLookDeps } from "../src/home-archive/one-look.ts";
+import { LOOK_AFTER_ANY_MS, LOOK_AGAIN_MS, LOOK_NOW_AFTER_MS, LOOK_AS, LOOK_AT, LOOKED, makeOneLook, saidIn, type OneLookDeps } from "../src/home-archive/one-look.ts";
 import { Registry } from "../src/registry/index.ts";
 import { Store } from "../src/store/index.ts";
 import { baseConfig, configYaml, TEST_QUIET_FILE, yaml } from "./helpers.ts";
@@ -62,12 +62,12 @@ describe("one request past the stop", () => {
     expect(asked).toEqual([{ url: "/one", agent: LOOK_AS }]);
     expect(registry.homeArchive.base().timestamps.length).toBe(before + 1);
     expect(await registry.homeArchive.ask("replay", { cdx: 0 })).toMatchObject({ go: false, until: STOP });
-    expect(LOOK_AT).toMatch(/^https:\/\/web\.archive\.org\/web\/\d{14}id_\/http:\/\/example\.com\/$/);
+    expect(LOOK_AT).toMatch(/^https:\/\/web\.archive\.org\/web\/\d{14}id_\/http:\/\/www\.fda\.gov\/cdrh\/pdf\/k\d{6}\.pdf$/);
   });
 
   it.each([301, 302, 307, 401, 407, 408, 421, 425, 429, 500, 503])("sends one, whatever the answer: %i", async (status) => {
     reply = says(status, "no", { location: "/two", "retry-after": "0", "www-authenticate": "Basic" });
-    expect(await look()()).toMatchObject({ sent: true, status, said: "no", stoppedUntil: STOP });
+    expect(await look()()).toMatchObject({ sent: true, status, said: "no", moved: status < 400 ? "/two" : null, stoppedUntil: STOP });
     await new Promise((done) => setTimeout(done, 50));
     expect(asked).toHaveLength(1);
   });
@@ -99,7 +99,9 @@ describe("one request past the stop", () => {
     const page = "<style>x{}</style><h1>Too Many Requests</h1><p>From 203.0.113.9 or 2001:db8::7, write to info@example.test at 12:08</p>";
     reply = says(429, page, { "retry-after": "120" });
     expect(await look()()).toMatchObject({ status: 429, retryAfterMs: 120_000, said: "Too Many Requests From [address] or [address], write to [e-mail] at 12:08" });
-    expect(JSON.stringify(store.eventsOfType("home_archive.look_answered", { since: "2000" }))).not.toMatch(/203\.0|2001:db8/);
+    const kept = JSON.stringify(store.eventsOfType("home_archive.look_answered", { since: "2000" }));
+    expect(kept).not.toMatch(/203\.0|2001:db8/);
+    expect(kept).toContain("Retry-After 120 s");
   });
 
   it("does not go again within a day, nor within twelve hours of anybody's request to the Archive", async () => {
@@ -112,6 +114,22 @@ describe("one request past the stop", () => {
     expect(asked).toHaveLength(1);
     expect(await look({ now: () => at + LOOK_AGAIN_MS + 60_000 })()).toMatchObject({ sent: true });
     expect(asked).toHaveLength(2);
+  });
+
+  it("goes ten minutes after the worker's request on the owner's \"now\", and once: not within twelve hours of another look", async () => {
+    reply = says(429, "no");
+    const at = Date.now();
+    registry.homeArchive.base().record(at);
+    expect(await look()()).toMatchObject({ sent: false, why: expect.stringContaining("twelve hours") });
+    expect(await look({ now: () => at + LOOK_NOW_AFTER_MS - 1000 })({ now: true })).toMatchObject({ sent: false, why: expect.stringContaining("ten minutes") });
+    // The events' own times are the real clock's, so what was looked at is said here.
+    let last: number | null = null;
+    const seen = (ms: number) => look({ now: () => ms, lookedSince: (since) => last !== null && last >= Date.parse(since) });
+    const first = at + LOOK_NOW_AFTER_MS + 1000;
+    expect(await seen(first)({ now: true })).toMatchObject({ sent: true, status: 429, stoppedUntil: STOP });
+    last = first;
+    expect(await seen(first + LOOK_NOW_AFTER_MS + 1000)({ now: true })).toMatchObject({ sent: false, why: expect.stringContaining("twelve hours") });
+    expect(asked).toHaveLength(1);
   });
 
   it("sends one of two asked at once, and none where another computer holds the budget or no worker runs", async () => {
@@ -146,7 +164,8 @@ describe("one request past the stop", () => {
       const configStore = new ConfigStore(file);
       await configStore.load();
       let ran = 0;
-      const app = buildApp({ logger: pino({ level: "silent" }), configStore, registry, token: TOKEN, version: "0.1.0", build: "test", startedAt: new Date(), whois: async () => null, archiveLook: async () => (ran++, { sent: false, why: "test" }) });
+      const said: unknown[] = [];
+      const app = buildApp({ logger: pino({ level: "silent" }), configStore, registry, token: TOKEN, version: "0.1.0", build: "test", startedAt: new Date(), whois: async () => null, archiveLook: async (asked) => (ran++, said.push(asked), { sent: false, why: "test" }) });
       await app.ready();
       const ask = async (remoteAddress: string, headers: Record<string, string>) => (await app.inject({ method: "POST", url: "/api/home-archive/look", remoteAddress, headers })).statusCode;
       const bearer = { authorization: `Bearer ${TOKEN}` };
@@ -156,6 +175,8 @@ describe("one request past the stop", () => {
       expect(ran).toBe(0);
       expect(await ask("127.0.0.1", bearer)).toBe(200);
       expect(ran).toBe(1);
+      for (const payload of [{ now: true }, { now: "yes" }]) await app.inject({ method: "POST", url: "/api/home-archive/look", remoteAddress: "127.0.0.1", headers: bearer, payload });
+      expect(said).toEqual([{ now: false }, { now: true }, { now: false }]);
       await app.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

@@ -301,6 +301,8 @@ export const codexAdapter: Adapter = {
   },
   surface: "codex",
   provider: "openai",
+  // Contract program-seats §37: `--ephemeral` writes no session. Its log is one database for all it does.
+  leaves: { name: "Codex", stays: [{ what: "Codex's own log", why: "what it holds isn't known yet, and it is one log for all its turns" }] },
   defaultBinary: CODEX_BINARY,
   configDirNames: ["CODEX_HOME"],
   shape: strictShape,

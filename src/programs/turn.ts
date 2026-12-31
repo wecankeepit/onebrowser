@@ -10,19 +10,21 @@ import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { guardedSpawn as nodeSpawn } from "../spawn-guard.ts";
 import type { Boxed, TurnBox } from "./codex-box.ts";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { join, relative } from "node:path";
 import type { EventLevel } from "../api/status.ts";
-import type { ProgramSurfaceState, ProgramTurnEnd, ProgramTurnStart } from "../store/index.ts";
+import type { ProgramSurfaceState, ProgramTurnEnd, ProgramTurnStart, UnkeptTurn } from "../store/index.ts";
 import { buildChildEnv } from "./env.ts";
 import { openGate, type Gate } from "./gate.ts";
 import { ARTIFACT_MAX_FILES, inboxPath, listArtifacts, PROGRAM_TURN_MAX_BYTES, programFileCap, makeTurnFolder, removeTurnFolder, sweepTurnFolders, unnamedRoot, writeInboxFile, type TurnFolder } from "./folder.ts";
+import { connectorsFor } from "./claude-code.ts";
 import type { CodexSwitches } from "./codex.ts";
+import { FOLDER_STAYS, Kept, removeCopy } from "./keep.ts";
 import { PoolBusy, type ProgramPool } from "./pool.ts";
 import { stderrTail } from "./redact.ts";
 import { splitReportedModel } from "./catalog.ts";
-import { IMAGE_MIMES, isAudioFile, isMediaFile, mediaFilesNote, renderFiles, renderInput, type Adapter, type AudioRoute, type By, type ProgramLimitWindow, type ProgramRequest, type SurfaceCatalog, type TraceItem, type TurnResult } from "./types.ts";
+import { IMAGE_MIMES, isAudioFile, isMediaFile, mediaFilesNote, renderFiles, renderInput, type Adapter, type AudioRoute, type By, type Connector, type ProgramLimitWindow, type ProgramRequest, type SurfaceCatalog, type TraceItem, type TurnResult } from "./types.ts";
 import { host } from "../host/index.ts";
 
 /** A turn with no deadline of its own is given this long, the wait for a slot inside it. */
@@ -42,6 +44,9 @@ export interface ProgramStore {
   /** Card ML1: the models of a surface refused while the program was at `version`. */
   levelRefused?(surface: string, version: string | null): { model: string; reason: string; at: string }[];
   setProgramSurface(state: Omit<ProgramSurfaceState, "updatedAt">, at?: Date): void;
+  /** Contract §37: a `keep: false` turn is marked from its start until what it leaves is removed, for a daemon that stops in the middle; absent in a test's store that keeps no marks. */
+  markUnkept?(turnId: number, way: UnkeptTurn["way"], session?: string | null): void;
+  dropUnkept?(turnId: number): void;
 }
 
 export interface TurnDeps {
@@ -68,6 +73,8 @@ export interface TurnDeps {
   fetchFileTo?: (requestId: string, claim: { n: number; path: string; bytes: number }, dest: string) => Promise<{ bytes: number; sha256: string }>;
   /** The MCP servers configured on the mini, by name, for the names asked; null if one is not there. Values are never printed. */
   mcpServers?: (names: string[]) => Record<string, unknown> | null;
+  /** Card CO1: the connectors the config names for claude-code, read live; absent, none. */
+  connectors?: () => readonly Connector[] | undefined;
   spawn?: (command: string, args: string[], options: SpawnOptions) => ChildProcess;
   /** The plan's windows a program reported while running (card D2 widened): numbers and words of ours, never its text. Never fatal. */
   limits?: (surface: string, windows: readonly ProgramLimitWindow[], at: Date) => void;
@@ -86,6 +93,10 @@ export interface TurnDeps {
   lookFirst?: (surface: string, deadlineMs: number) => Promise<void>;
   /** Runs an adapter's `sessionCleanup` (best effort, short timeout); without it nothing is run. */
   runCleanup?: (command: string, args: string[], options: { env: Record<string, string>; cwd: string }) => Promise<unknown>;
+  /** Contract §37: ends what a stopped `keep: false` turn still has at work beyond its own process (`Adapter.leaves.outlives`), where no other turn needs it. */
+  endWork?: (surface: string) => Promise<unknown>;
+  /** Contract §37: starts the program once more and asks it nothing, for what only its own start clears (`Adapter.leaves.untilStart`). False where that didn't happen, or another start or turn of it is under way. */
+  startOnce?: (surface: string) => Promise<boolean>;
   /** Card N1: the surface whose turns carrying audio go to a route of their own (hermes's API server), not the program's prompt. */
   audioRoute?: AudioRoute | readonly AudioRoute[];
   /** Card C2: whether this surface's audio goes to Codex Cloud now (the config key is set), which lifts the audio file cap. */
@@ -223,7 +234,28 @@ export async function runProgramTurn(deps: TurnDeps, asked: ProgramRequest): Pro
   const startedAt = now();
   deps.record({ level: "info", type: "program.started", msg: `${request.surface} turn started: model ${request.model ?? "default"}, effort ${request.effort ?? "default"}, permission ${request.permission ?? "default"}, ${request.tools.length} tools, ${inputChars} characters in, ${request.files.length} files in` });
 
+  // Contract §37: what a `keep: false` turn leaves is removed before its ending is given back, and `kept` says what couldn't be.
+  const kept = request.keep === false ? (request.kept ?? new Kept()) : null;
+  const way = audioRoute ? "audio" : "program";
+  /** The mark stands after the turn: the next start tries once more. */
+  let again = false;
+  /** The mark, written or dropped. It is for a stop that may never come, and one that can't be written fails no turn: the store may be closing. */
+  const mark = (write: (store: ProgramStore) => void) => {
+    try {
+      if (kept) write(deps.store);
+    } catch {
+      /* the turn goes on without it */
+    }
+  };
+  mark((store) => store.markUnkept?.(rowId, way));
+  /** Set once the program has started: removes its copy of the conversation, once. */
+  let removeLeft: (() => Promise<void>) | null = null;
+
   let folder: TurnFolder | null = null;
+  const dropFolder = (owned: TurnFolder) => {
+    removeTurnFolder(owned);
+    if (kept && (existsSync(owned.dir) || existsSync(owned.aside))) kept.add(FOLDER_STAYS);
+  };
   let gate = null as Gate | null;
   const finish = (result: TurnResult, end: Omit<ProgramTurnEnd, "outcome" | "waitedMs" | "trace" | "usage"> & { outcome?: "ok" | "failed"; usage?: unknown }, env: unknown): TurnResult => {
     // First, so that nothing below can fail and leave it open.
@@ -250,7 +282,9 @@ export async function runProgramTurn(deps: TurnDeps, asked: ProgramRequest): Pro
     if (!result.ok && result.error === "auth_required") deps.record({ level: "warn", type: "program.signed_out", msg: `${request.surface}: the program says it is not signed in` });
     void env;
     slot.release();
-    if (!result.ok && folder) removeTurnFolder(folder);
+    if (!result.ok && folder) dropFolder(folder);
+    // A good turn's folder goes once its files are up; one still there at a start is removed without a mark.
+    if (!again) mark((store) => store.dropUnkept?.(rowId));
     return result;
   };
   const endBase = { finish: null as string | null, error: null as string | null, kind: null as string | null, exitCode: null as number | null, model: null as string | null, effort: null as string | null, replyChars: null as number | null, artifacts: null as number | null, env: null as unknown };
@@ -302,14 +336,17 @@ export async function runProgramTurn(deps: TurnDeps, asked: ProgramRequest): Pro
         workDir: folder.aside,
         deadlineAt,
         ...(request.cancelled ? { cancelled: request.cancelled } : {}),
+        ...(kept ? { keep: { kept, again: () => (again = true) } } : {}),
       });
+      // The route's first step is written once it has something to send: before that the program was never asked.
+      if (kept && out.trace.length) kept.add(...(adapter.leaves?.stays ?? []));
       const heard = { ...endBase, exitCode: null, model: ("model" in out ? out.model : null) ?? request.model ?? null, effort: null, usage: "usage" in out ? out.usage : null, env: null };
       const reportedModel = ("model" in out ? out.model : null) ?? null;
       const used: By = { ...by, model: heard.model, ...defaultNamed(reportedModel, deps.catalog(request.surface)?.models) };
       if (out.ok) {
         const { artifacts } = listArtifacts(folder);
         const owned = folder;
-        const result: TurnResult = { ok: true, text: out.text, finish: out.finish, by: used, usage: out.usage, trace: out.trace, artifacts, cleanup: () => removeTurnFolder(owned) };
+        const result: TurnResult = { ok: true, text: out.text, finish: out.finish, by: used, usage: out.usage, trace: out.trace, artifacts, cleanup: () => dropFolder(owned) };
         return finish(result, { ...heard, finish: out.finish, replyChars: out.text.length, artifacts: artifacts.length }, null);
       }
       if (out.kind === "allowance") return finish({ ok: false, error: "unavailable", kind: "allowance", detail: out.detail, ...(out.until ? { until: out.until } : {}), trace: out.trace, by: used }, { ...heard, error: "allowance", kind: "allowance" }, null);
@@ -340,7 +377,8 @@ export async function runProgramTurn(deps: TurnDeps, asked: ProgramRequest): Pro
     if (adapter.switched && bound !== null && switches === null) {
       return finish({ ok: false, error: "unavailable", kind: "unavailable", detail: bound === "sealed" ? "what keeps the program without its tools isn't known for its version, so the turn wasn't started" : "what holds the program to the web isn't known for its version, so the turn wasn't started", trace: [], by }, { ...endBase, error: "not_held", kind: "unavailable" }, null);
     }
-    const settingsOfTurn = { ...(switches ? { switches } : {}), ...(images.length ? { images } : {}), ...(attached.length ? { files: true as const } : {}), ...(request.model ? { model: request.model } : {}), ...(request.effort ? { effort: request.effort } : {}), tools: request.tools, ...(request.permission ? { permission: request.permission } : {}), ...(request.webOnly ? { webOnly: request.webOnly } : {}), ...(request.sealed ? { sealed: true as const } : {}), ...(request.held ? { held: request.held } : {}), folder: boxed ? realpathSync(folder.dir) : folder.dir, ...(shapeFile ? { shapeFile } : {}), ...(mcpFile ? { mcpFile } : {}) };
+    const connectors = request.surface === "claude-code" ? connectorsFor(request, deps.connectors?.()) : [];
+    const settingsOfTurn = { ...(connectors.length ? { connectors } : {}), ...(switches ? { switches } : {}), ...(images.length ? { images } : {}), ...(attached.length ? { files: true as const } : {}), ...(request.model ? { model: request.model } : {}), ...(request.effort ? { effort: request.effort } : {}), tools: request.tools, ...(request.permission ? { permission: request.permission } : {}), ...(request.webOnly ? { webOnly: request.webOnly } : {}), ...(request.sealed ? { sealed: true as const } : {}), ...(request.held ? { held: request.held } : {}), folder: boxed ? realpathSync(folder.dir) : folder.dir, ...(shapeFile ? { shapeFile } : {}), ...(mcpFile ? { mcpFile } : {}) };
     if (adapter.ownHomeEnv) {
       const dir = deps.ownHome?.(request.surface);
       if (!dir) return finish({ ok: false, error: "unavailable", kind: "crash", detail: "the program has no home of its own to run in", trace: [], by }, { ...endBase, error: "crash", kind: "crash" }, null);
@@ -420,9 +458,34 @@ export async function runProgramTurn(deps: TurnDeps, asked: ProgramRequest): Pro
       }
     };
     let stderr = "";
+    let session: string | null = null;
+    // Marked as soon as it is known, so that a daemon that stops now finds it at its next start.
+    const sawSession = (id: string | null | undefined) => {
+      if (!kept || !id || session) return;
+      session = id;
+      mark((store) => store.markUnkept?.(rowId, way, id));
+    };
     child.stderr?.on("data", (chunk: Buffer) => {
       stderr = (stderr + chunk.toString("utf8")).slice(-STDERR_KEPT);
+      if (kept) sawSession(adapter.leaves?.session?.(stderr));
     });
+    let exited: number | null = null;
+    if (kept && child.pid !== undefined) {
+      const at = folder;
+      removeLeft = async () => {
+        removeLeft = null;
+        if (adapter.leaves?.outlives && (stopped || exited !== 0) && deps.endWork) await kept.within(async () => deps.endWork!(request.surface)).catch(() => undefined);
+        const { runCleanup } = deps;
+        if (session) {
+          again = !(await removeCopy(adapter, session, { kept, home: childEnv.env["HOME"] ?? "", dataDir: deps.dataDir, ...(runCleanup ? { run: (args: string[]) => runCleanup(deps.binary(request.surface), args, { env: childEnv.env, cwd: at.dir }) } : {}) }));
+          const left = adapter.leaves?.untilStart;
+          // Only a start that comes after the conversation is gone clears it.
+          if (left && (again || !deps.startOnce || (await kept.within(async () => deps.startOnce!(request.surface)).catch(() => false)) !== true)) kept.add(left);
+        } else if (adapter.leaves?.unsaid) kept.add(adapter.leaves.unsaid);
+        // In the box its home is a folder beside the turn's, which goes with it.
+        if (!box) kept.add(...(adapter.leaves?.stays ?? []));
+      };
+    }
     child.stdin?.on("error", () => undefined);
     const write = (out: string[] | void) => {
       for (const l of out ?? []) child.stdin?.write(`${l}\n`);
@@ -434,6 +497,7 @@ export async function runProgramTurn(deps: TurnDeps, asked: ProgramRequest): Pro
     const lines = createInterface({ input: child.stdout! });
     lines.on("line", (line) => {
       write(parser.feed(line));
+      if (kept) sawSession(parser.state().session);
       if (parser.state().stop) kill(parser.state().stop!);
       // A request failed and only a renewal the box keeps from it would help: it would try five times over some seconds, to the same end. The parser says so from the program's own error
       // lines, never from what its model wrote.
@@ -461,12 +525,15 @@ export async function runProgramTurn(deps: TurnDeps, asked: ProgramRequest): Pro
       });
       child.once("close", (c) => resolve(c));
     });
+    exited = code;
     clearTimeout(deadlineTimer);
     clearInterval(cancelTimer);
     if (lingerTimer) clearTimeout(lingerTimer);
     lines.close();
     // The session the program made is removed from its database (opencode keeps the owner's login there); never fatal.
-    const sessionId = parser.state().session;
+    // With `keep: false` the same and more, and what couldn't be done is said.
+    await removeLeft?.();
+    const sessionId = kept ? null : parser.state().session;
     if (adapter.removeSession && sessionId) {
       try {
         adapter.removeSession(sessionId, childEnv.env["HOME"] ?? "", deps.dataDir);
@@ -506,9 +573,10 @@ export async function runProgramTurn(deps: TurnDeps, asked: ProgramRequest): Pro
     }
     const { artifacts } = listArtifacts(folder);
     const owned = folder;
-    const result: TurnResult = { ok: true, text: p.text, finish: stopped === "deadline" ? "deadline" : "stop", by: used, usage: p.usage, trace, artifacts, cleanup: () => removeTurnFolder(owned) };
+    const result: TurnResult = { ok: true, text: p.text, finish: stopped === "deadline" ? "deadline" : "stop", by: used, usage: p.usage, trace, artifacts, cleanup: () => dropFolder(owned) };
     return finish(result, { ...settled, finish: result.finish, replyChars: p.text.length, artifacts: artifacts.length }, envRecord);
   } catch (error) {
+    await removeLeft?.().catch(() => undefined);
     return finish({ ok: false, error: "unavailable", kind: "crash", detail: (error as Error).message.slice(0, 200), trace: [], by }, { ...endBase, error: "crash", kind: "crash" }, null);
   }
 }

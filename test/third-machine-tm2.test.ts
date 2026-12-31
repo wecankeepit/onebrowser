@@ -86,7 +86,7 @@ describe("fault 9: the Keys page shows when the other machine was last seen, and
     expect(waitWords({ node: "macbook", lastSeen: ago(3 * 3_600_000) }, NOW)).toBe(
       "macbook was last seen 3 hours ago. A key you send waits 59 minutes for macbook to take it; after that it is gone and has to be sent again while macbook is awake.",
     );
-    expect(readFileSync(resolve("src/ui/keys.js"), "utf8")).toMatch(/textContent: waitWords\(peer\) \}\), el\("div", \{ className: "row" \}, go, off\)/);
+    expect(readFileSync(resolve("src/ui/keys.js"), "utf8")).toMatch(/textContent: waitWords\(shown\) \}\), el\("div", \{ className: "row" \}, \.\.\.\(joined \? \[go\] : \[go, off\]\)\)/);
   });
 });
 

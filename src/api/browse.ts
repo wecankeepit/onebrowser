@@ -2,9 +2,12 @@
  * `POST /api/browse` (the manager's ruling, 30 October 2026): "retrieve URL(s) given a browser-use prompt" beside
  * "retrieve URL X". See src/browse/run.ts for what runs and src/browse/stream.ts for the rules it is held to.
  *
- *   {prompt, effort 1–5, schema?, hosts?, maxSteps?, timeoutMs?}
- *   → {ok, failure, answer, pages: [{url, title, at}], actions: [{at, tool, target, ok}], steps, usage, model,
+ *   {prompt, effort 1–5, schema?, hosts?, maxSteps?, timeoutMs?, driver?}
+ *   → {driver: "claude", ok, failure, answer, pages: [{url, title, at}], actions: [{at, tool, target, ok}], steps, usage, model,
  *      terminalReason, permissionDenials, tabsLeftOpen, device, effort, ms}
+ *
+ * Claude does every such task, and the answer says so. A caller that must not have Claude used sends `driver: "code"`, as on a seat turn: no code of ours
+ * does a task in free words, so it is refused (409 unavailable, kind code) before anything opens.
  *
  * 200 when it answered, 502 when it did not (the body says why), 503 when browse is not configured. Calls are queued,
  * one at a time. Each is logged whole, its prompt with it.
@@ -52,12 +55,15 @@ export function registerBrowseRoutes(
     if (!/^application\/json\s*(;|$)/i.test(request.headers["content-type"] ?? "")) {
       return reply.code(415).send({ error: "unsupported_media_type", message: "the body must be JSON" });
     }
+    const driver = (request.body as { driver?: unknown } | null)?.driver;
+    if (driver !== undefined && driver !== "code" && driver !== "claude") return reply.code(400).send({ error: "bad_request", message: '"driver" must be "code" or "claude"' });
     const asked = browseRequestFrom(request.body);
     if (typeof asked === "string") return reply.code(400).send({ error: "bad_request", message: asked });
+    if (driver === "code") return reply.code(409).send({ error: "unavailable", kind: "code", message: "a task in free words needs Claude, and the request allows code alone; nothing was opened" });
     const running = runner.run(asked);
     if (!running) return reply.code(503).send({ error: "not_configured", message: "browse is not configured (no browse block in the config)" });
     const outcome = await running;
     // The "browse call" line is the runner's own, written for every call, the recipe's included, with secrets masked.
-    return reply.code(outcome.ok ? 200 : 502).send(outcome);
+    return reply.code(outcome.ok ? 200 : 502).send({ driver: "claude", ...outcome });
   });
 }

@@ -271,8 +271,12 @@ export interface ResolvedConfig {
   chrome_binary: string | null;
   /** Cards L3a and L3b: true or false as the config says; null (absent, the mini's) lets the daemon decide at start (src/chrome/display.ts). */
   chrome_headless: boolean | null;
+  /** One link at the foot of the start page; null for none. */
+  footer_link: { text: string; url: string } | null;
   /** Card OS1: the store's daily copy goes here; null, `backups` in the data folder. */
   backup_dir: string | null;
+  /** How many go-live copies of the store stay; null, all. */
+  release_copies: number | null;
   /** Card P7: the Hyprland workspace for the daemon's own Chrome windows; null leaves them where they open. */
   chrome_workspace: number | string | null;
   /** Card L3b: the daemon's upkeep; `engine_probes` false makes no weekly engine probe. */
@@ -1092,7 +1096,9 @@ export function parseConfig(text: string, file?: string): ResolvedConfig {
     role: result.data.role ?? null,
     chrome_binary: result.data.chrome_binary ?? null,
     chrome_headless: result.data.chrome_headless ?? null,
+    footer_link: result.data.footer_link ? { ...result.data.footer_link } : null,
     backup_dir: result.data.backup_dir ?? null,
+    release_copies: result.data.release_copies ?? null,
     chrome_workspace: result.data.chrome_workspace ?? null,
     maintenance: { engine_probes: result.data.maintenance.engine_probes },
     holds: { enabled: result.data.holds.enabled, groups_shared: result.data.holds.groups_shared, jobs_state: result.data.holds.jobs_state, identities: [...result.data.holds.identities], main_google_account_profiles: [...result.data.holds.main_google_account_profiles], prefer: { ...result.data.holds.prefer }, peers: Array.isArray(result.data.holds.peers) ? (result.data.holds.peers.length === 0 && result.data.computers && result.data.seats?.bridge ? Object.fromEntries(result.data.computers.filter((name) => name !== result.data.node).map((name) => [name, []])) : [...result.data.holds.peers]) : Object.fromEntries(Object.entries(result.data.holds.peers).map(([node, ids]) => [node, [...ids]])) },

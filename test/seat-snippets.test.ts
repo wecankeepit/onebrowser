@@ -7,7 +7,7 @@
  */
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { SITE_DRIVERS, type SiteDriver } from "../src/seats/sites.ts";
+import { moreOf, SITE_DRIVERS, type SiteDriver } from "../src/seats/sites.ts";
 import { innerTextOf, installPage, PICKERS } from "./fixtures/seats/pickers.ts";
 import { readingSnippets, readModes } from "../src/seats/read.ts";
 import { turnAllowed } from "../src/seats/turn.ts";
@@ -1371,6 +1371,26 @@ describe("gemini's rows with an icon's name before the label (card G2, worker on
     expect(out.items[7]).toEqual(["menuitemcheckbox", "false", "Canvas", ""]);
   });
 
+  // Card MT1: the page's other "+" menu; the order of its rows is assumed, the counts are the daemon's records'.
+  it("reads the menu that keeps some rows in \"More tools\", closed and with that submenu open beside it", async () => {
+    const top = [
+      row("menuitem", "attach_file", "Upload files"),
+      row("menuitem", "add_to_drive", "Add from Drive"),
+      `<div role="menuitem"><span>more_horiz</span><div>More uploads</div><span>keyboard_arrow_right</span></div>`,
+      ...["Search Google", "Create images", "Create videos", "Create music", "Canvas"].map((l) => row("menuitemcheckbox", "search", l, "", "false")),
+      `<div role="menuitem"><span>more_horiz</span><div>More tools</div><span>keyboard_arrow_right</span></div>`,
+    ].join("");
+    const inside = [row("menuitemcheckbox", "travel_explore", "Deep research", "", "false"), row("menuitemcheckbox", "school", "Guided learning", "", "false"), row("menuitemcheckbox", "person_search", "Personal Intelligence", "Labs", "true")].join("");
+    const read = async (html: string) => ((await page(site, "x", html).runA(snippetsFor(site).menuCode)) as { items: string[][] }).items;
+    const closed = await read(`<div role="menu">${top}</div>`);
+    const open = await read(`<div role="menu">${top}</div><div role="menu">${inside}</div>`);
+    expect(closed).toHaveLength(9);
+    expect(closed.at(-1)).toEqual(["menuitem", null, "More tools", ""]);
+    expect(open.slice(9).map((i) => i[2])).toEqual(["Deep research", "Guided learning", "Personal Intelligence"]);
+    expect(moreOf(site.tools, [closed])).toMatchObject({ shown: true, read: false });
+    expect(moreOf(site.tools, [closed, open])).toMatchObject({ shown: true, read: true });
+  });
+
   it("leaves a row that is nothing but an icon's name as it is, so it is never read as empty", async () => {
     const lone = `<div role="menu"><div role="menuitem">more_horiz</div><div role="menuitem">search</div></div>`;
     const out = (await page(site, "x", lone).runA(snippetsFor(site).menuCode)) as { items: string[][] };
@@ -1477,6 +1497,8 @@ describe("gemini's reply on the page without custom message tags (card G4, worke
     const { run } = page(site, "x", turn("READY"));
     const long = snippetsFor(site).long!;
     expect(run(long(5))).toMatchObject({ seat: "long", first: expect.any(Number) });
+    // The page's path with it, for the run's record before its start control is pressed; the path alone.
+    expect(run(long(5))).toMatchObject({ path: "/app" });
     expect((run(long(5)) as { first: number }).first).toBeGreaterThan(0);
   });
 });

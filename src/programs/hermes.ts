@@ -372,6 +372,14 @@ export function hermesParser(clock: () => number = Date.now): LineParser {
   };
 }
 
+/**
+ * The id Hermes gives a conversation begun by its command line (`gateway_chat.py`, read from source, commit 3158e0779a): of one length, and always whole here. `hermes sessions delete` takes
+ * the start of an id for the id, so a shorter one could remove another conversation.
+ */
+const SESSION_ID = /^local-[0-9a-f]{64}$/;
+/** `Session: <id>`, printed as soon as the conversation is made and before the model says a word: a turn stopped in the middle has said it too. The first one, since later lines could be a tool's. */
+const SESSION_SAID = /^Session: (\S+)[ \t]*\r?$/m;
+
 export const hermesAdapter: Adapter = {
   surface: "hermes",
   provider: "nous",
@@ -388,4 +396,20 @@ export const hermesAdapter: Adapter = {
   canonicalModel: hermesModelListed,
   argv: hermesArgs,
   parser: () => hermesParser(),
+  // Contract §37. What stays was read from Hermes's source: its delete leaves the last answer's text in a record for a repeated request, which a later prune takes after a week at the
+  // soonest, and touches no log. A note its memory or skills tool wrote is what it was asked to remember and isn't named here (§37, "Not covered").
+  leaves: {
+    name: "Hermes",
+    session: (stderr) => {
+      const id = SESSION_SAID.exec(stderr)?.[1];
+      return id !== undefined && SESSION_ID.test(id) ? id : null;
+    },
+    remove: (id) => (SESSION_ID.test(id) ? ["sessions", "delete", id, "--yes"] : null),
+    outlives: true,
+    unsaid: { what: "Hermes's own copy of the conversation, if it made one", why: "it didn't say which of its conversations this was" },
+    stays: [
+      { what: "the text of the answer, if there was one, in Hermes's own records", why: "Hermes keeps it for a week or longer in case the same request comes again, and has no command to remove it sooner" },
+      { what: "Hermes's log and working files", why: "they can hold parts of what its tools did, and don't belong to one turn" },
+    ],
+  },
 };

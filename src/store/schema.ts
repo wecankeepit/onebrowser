@@ -2167,4 +2167,24 @@ export const MIGRATIONS: readonly Migration[] = [
     );
   `,
   },
+  {
+    name: "101-program-turns-unkept",
+    sql: `
+    -- Contract program-seats §37: the turns of requests with \`keep: false\` whose leavings aren't removed yet, so that a daemon that stopped in the middle removes them at its next start. A row goes
+    -- once that is done. No text: the turn's row, whether it went by the audio route (\`audio\`) or the program itself (\`program\`), and the program's own id for the conversation, once it said one.
+    CREATE TABLE program_turns_unkept (
+      turn_id INTEGER PRIMARY KEY REFERENCES program_turns(id),
+      way     TEXT NOT NULL,
+      session TEXT
+    );
+  `,
+  },
+  {
+    name: "102-plan-credit-granted",
+    sql: `
+    -- What the plan gave this period, where the billing page states it ("provided this period"). Spent this period counts the top-up too, so it can't be worked out from
+    -- the other figures once the plan's credit is gone. Empty: not stated, or read before this.
+    ALTER TABLE plan_credit_readings ADD COLUMN granted_usd REAL;
+  `,
+  },
 ];

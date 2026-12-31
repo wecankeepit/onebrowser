@@ -19,9 +19,9 @@
 
 /** Runs in the window being watched. Complete in itself, since it is also sent into frames as text. */
 function visitWatch(post, { words: kept = 'all' } = {}) {
-  const MOST_ROWS = 250, MOST_SKETCHES = 4;
+  const MOST_ROWS = 250, MOST_SKETCHES = 8, MOST_ARRIVALS = 6;
   const signs = ['pointermove', 'pointerdown', 'wheel', 'touchstart', 'keydown'];
-  let sketches = 0, at = -1, timer = null;
+  let sketches = 0, arrivals = 0, asked = 0, coming = null, last = 0, at = -1, timer = null;
 
   const paint = (c) => {
     const m = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(c);
@@ -115,8 +115,24 @@ function visitWatch(post, { words: kept = 'all' } = {}) {
   function later() {
     clearTimeout(timer);
     if (sketches >= MOST_SKETCHES) return;
-    timer = setTimeout(() => { sketches += 1; at = scrollY; try { post({ type: 'visit', sketch: sketch() }); } catch (_) { /* a page that can't be drawn is still a visit */ } }, 1200);
+    timer = setTimeout(() => { sketches += 1; draw(); }, 1200);
   }
+  function draw() {
+    at = scrollY;
+    last = Date.now();
+    try { post({ type: 'visit', sketch: sketch() }); } catch (_) { /* a page that can't be drawn is still a visit */ }
+  }
+  /* What an answer looks like as it comes: the window is drawn each time words are added in the three minutes after a click or the Enter key.
+     These have their own number, since a visitor who looked around first had used up the others before asking (26 December 2026). */
+  // The box keeps the keys pressed in it to itself, and says when something was asked.
+  const ask = (e) => { if (e.type === 'wikiware-asked' || (e.isTrusted && (e.type === 'click' || e.key === 'Enter'))) asked = Date.now(); };
+  ['click', 'keydown', 'wikiware-asked'].forEach((s) => window.addEventListener(s, ask, { capture: true, passive: true }));
+  new MutationObserver((all) => {
+    if (coming || arrivals >= MOST_ARRIVALS || Date.now() - asked > 180_000) return;
+    if (!all.some((m) => [...m.addedNodes].some((n) => n.nodeType === 1 && !/^(script|style)$/.test(n.localName) && n.textContent.trim().length >= 12))) return;
+    arrivals += 1;
+    coming = setTimeout(() => { coming = null; draw(); }, Math.max(400, 1500 - (Date.now() - last)));
+  }).observe(document.documentElement, { childList: true, subtree: true });
   function person(e) {
     if (!e.isTrusted) return;
     signs.forEach((s) => window.removeEventListener(s, person, true));
@@ -135,7 +151,10 @@ function visitWatch(post, { words: kept = 'all' } = {}) {
   }
   window.addEventListener('click', (e) => {
     if (!e.isTrusted) return;
-    post({ type: 'visit', click: [Math.round(e.clientX), Math.round(e.clientY), e.target instanceof Element ? nameOf(e.target) : ''] });
+    // The thing itself, also inside a part with a shadow root, and where a link there leads: the address without what follows a ? or #.
+    const path = e.composedPath().filter((n) => n instanceof Element), link = path.find((n) => n.localName === 'a' && /^https?:$/.test(n.protocol));
+    const open = !path.some((n) => n.matches('[data-private], [data-ref]')) && (kept !== 'public' || path.some((n) => n.matches('[data-public]')));
+    post({ type: 'visit', click: [Math.round(e.clientX), Math.round(e.clientY), path[0] ? nameOf(path[0]) : '', link && open ? (link.host + link.pathname).slice(0, 200) : ''] });
     later();
   }, { capture: true, passive: true });
   return later;   // to have this window drawn when the person is in another
@@ -146,6 +165,10 @@ function visitRecorder(send) {
   const MOST_STEPS = 150;
   const id = [...crypto.getRandomValues(new Uint8Array(10))].map((n) => n.toString(16).padStart(2, '0')).join('');   // of this visit, never kept in the browser
   const began = Date.now();
+  // A tab that only comes back on screen is no visit: what it adds waits until the person does something in it again.
+  let back = false;
+  const acted = (e) => { if (e.isTrusted || e.type === 'wikiware-asked') back = false; };
+  ['pointerdown', 'click', 'wheel', 'touchmove', 'keydown', 'wikiware-asked'].forEach((s) => window.addEventListener(s, acted, { capture: true, passive: true }));
   let here = false, first = true, since = document.visibilityState === 'visible' ? began : 0, steps = 0, due = null, part = {};
   const none = () => ({ seconds: 0, depth: 0, clicks: 0, undo: 0, reset: 0, steps: [], sketches: [] });
   part = none();
@@ -156,6 +179,7 @@ function visitRecorder(send) {
     due = null;
     if (since) { part.seconds += Math.round((Date.now() - since) / 1000); since = leaving ? 0 : Date.now(); }
     if (!here || navigator.webdriver) return;   // no person yet, or a browser run by a program
+    if (back && !first) return;
     if (!first && !part.seconds && !part.clicks && !part.steps.length && !part.sketches.length && !part.undo && !part.reset) return;
     if (leaving) part.sketches = [];   // a request sent while leaving may hold only 64 KB
     const start = first ? { first: true, view: { w: innerWidth, h: innerHeight, dpr: Math.round(devicePixelRatio * 100) / 100, touch: matchMedia('(pointer: coarse)').matches, dark: matchMedia('(prefers-color-scheme: dark)').matches, from: from() } } : { first: false };
@@ -164,14 +188,15 @@ function visitRecorder(send) {
     part = none();
   }
   const step = (...s) => { if (steps++ < MOST_STEPS) part.steps.push([Date.now() - began, ...s]); };
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') since = Date.now(); else flush(true); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { since = Date.now(); back = true; } else flush(true); });
   window.addEventListener('pagehide', () => flush(true));
   return {
     /** A message from visitWatch in the window called `where`. */
     take(where, m) {
       if (m.person) here = true;
+      if (m.click || (where !== 'page' && Number.isInteger(m.scroll))) back = false;   // done in a frame, where the page can't see it
       if (Number.isInteger(m.scroll)) { part.depth = Math.max(part.depth, Number(m.seen) || 0); step('scroll', where, m.scroll); }
-      if (Array.isArray(m.click)) { part.clicks += 1; step('click', where, ...m.click.slice(0, 3)); }
+      if (Array.isArray(m.click)) { part.clicks += 1; step('click', where, ...m.click.slice(0, 4)); }
       if (m.sketch && part.sketches.length < 4) { part.sketches.push({ where, t: Date.now() - began, ...m.sketch }); if (!due) due = setTimeout(() => flush(false), 1500); }
     },
     /** Something this site has of its own: 'undo' or 'reset'. */

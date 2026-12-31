@@ -27,6 +27,8 @@ import { hermesAdapter, hermesSignIn } from "./hermes.ts";
 import { MENTIONS_STAY_TEXT } from "../claude-env.ts";
 import { judgeSignInLook, LOCK_MAX_MS, LOOK_MS, type SignInLook } from "./hermes-round.ts";
 import { codexCloudRoute, type CloudDeps } from "./codex-cloud.ts";
+import { Kept as KeptOfTurn, removeCopy } from "./keep.ts";
+import type { UnkeptTurn } from "../store/index.ts";
 import { hermesAudioRoute, HermesApiGateway, type ApiTurnDeps, type GatewayDeps } from "./hermes-api.ts";
 import { GATEWAY_STOP_MS, gatewayLockDir, OWNS_HOST, settleGateway, type GatewayOps, type GatewaySettled } from "./hermes-gateway.ts";
 import { opencodeAdapter } from "./opencode.ts";
@@ -143,6 +145,8 @@ const LOOK_WAIT_MS = 10_000;
  * that between two starts, which would then each renew it.
  */
 const LOOK_FAILED_MS = 5 * 60_000;
+/** Contract §37: how long the removing of one turn's leavings may take at a start, where no answer waits for it. */
+const LEFT_WAIT_MS = 60_000;
 
 export interface ProgramServiceDeps {
   /** Card lw-restart-turns: names work that a restart would cut, by its kind alone; returns what ends it (`Registry.underWay`). */
@@ -150,7 +154,7 @@ export interface ProgramServiceDeps {
   config: () => ProgramsConfig | null;
   /** Card DF1: the model a request naming none runs on a surface (the table file's pick where listed, else the config's `default_model`); absent, the config's alone. */
   defaultModel?: (surface: Surface) => string | undefined;
-  store: ProgramStore & { failRunningProgramTurns(): number };
+  store: ProgramStore & { failRunningProgramTurns(): number; unkeptTurns?(): UnkeptTurn[] };
   /** `<DATA_DIR>/program-work`. */
   root: string;
   env: () => Readonly<Record<string, string | undefined>>;
@@ -227,7 +231,7 @@ export interface ProgramServiceDeps {
   /** Card P2: told when the turns running change on a node that shares an account, so its heartbeat shows the count at once (the peer reads it before it starts a turn). */
   onSharesChange?: () => void;
   /** The person's computers by the settings' one list (this one among them; empty: none), the document they share (none: this one has no place there), and where this one keeps its part. */
-  computers?: { list: () => readonly string[]; store?: TurnStore; load: () => Kept | null; save: (kept: Kept | null) => void };
+  computers?: { list: () => readonly string[]; self?: () => string; store?: TurnStore; load: () => Kept | null; save: (kept: Kept | null) => void };
   /** Card H8b: each hermes model the battery judged unable to win (`notMeasured` in the catalog), with the rates it was judged at. */
   notMeasured?: () => ReadonlyMap<string, { at: string; input: number; output: number; ratesReadAt?: string | null }>;
   now?: () => number;
@@ -336,7 +340,7 @@ export class ProgramService {
     // Card K1: both limits are asked at every look, so a config change resizes the pool at once; a turn already running is never cut.
     this.#watch = new PeerWatch({ read: async (node) => (deps.peerHeartbeat ? deps.peerHeartbeat(node) : Promise.reject(new Error("no reader"))), peers: () => this.#peerNodes(), ...(deps.now ? { now: deps.now } : {}) });
     this.turns = new TurnShares({
-      self: () => deps.self?.() ?? "mini",
+      self: () => deps.computers?.self?.() ?? deps.self?.() ?? "mini",
       list: () => deps.computers?.list() ?? [],
       taking: () => this.#takes(),
       running: () => this.#pool.counts().bySurface,
@@ -420,19 +424,19 @@ export class ProgramService {
 
   /**
    * Whether the surface's program has its plan login in reach, by the program's own local look (no request): true, false, or
-   * null where the look failed or the program has no such look. Kept for LOGIN_TTL_MS. An answer of false marks the surface
+   * null where the look failed or the program has no such look. Kept for LOGIN_TTL_MS, unless a `fresh` one is asked for. An answer of false marks the surface
    * signed out in the store, and true clears a mark of the same kind, so the heartbeat says it.
    *
    * A command look's first "no" on a surface not already marked is NOT taken (card O1): it answers null, which a turn goes on
    * through (a program truly signed out says so itself, and that marks it), and is looked at again after LOGIN_TTL_MS while a doubt stands (a "no" waiting for its second), after LOGIN_FAILED_TTL_MS for a look that came to nothing.
    * The mark comes only from a second "no" at least LOGIN_RECHECK_MS after the first, and within LOGIN_DOUBT_MAX_MS of it (card PS1: opencode wrote 48 "signed out" events between 7 and 23 December, 3 of them on 23 December; clearing was never logged, so how many were short is not known; the one stretch measured, 23 December, lasted 5 min 20 s: set 23:22:27Z, cleared by 23:27:47Z). A driven look (antigravity's) is taken as it answers.
    */
-  #checkLogin(surface: Surface): Promise<boolean | null> {
+  #checkLogin(surface: Surface, fresh = false): Promise<boolean | null> {
     const check = ADAPTERS[surface].loginCheck;
     if (!check || !this.#exists(this.binary(surface))) return Promise.resolve(null);
     const held = this.#logins.get(surface);
     if (held?.running) return held.running;
-    if (held && held.at > 0 && this.#now() - held.at < (held.ok === null && held.doubted !== true ? LOGIN_FAILED_TTL_MS : (check.ttlMs ?? LOGIN_TTL_MS))) return Promise.resolve(held.ok);
+    if (!fresh && held && held.at > 0 && this.#now() - held.at < (held.ok === null && held.doubted !== true ? LOGIN_FAILED_TTL_MS : (check.ttlMs ?? LOGIN_TTL_MS))) return Promise.resolve(held.ok);
     const adapter = ADAPTERS[surface];
     const cwd = this.#deps.root;
     const running = (async (): Promise<boolean | null> => {
@@ -496,8 +500,70 @@ export class ProgramService {
     if (!this.enabled()) return;
     this.#deps.store.failRunningProgramTurns();
     sweepProgramWork(this.#deps.root, this.#deps.record);
+    // Read before any turn of this run is marked. The start doesn't wait for it.
+    const marked = this.#deps.store.unkeptTurns?.() ?? [];
+    // One whose title goes with the program's next start is removed here and now, each in a call of its own, so that any look of this run begins after it. The others take their turn.
+    const first = (turn: UnkeptTurn) => (ADAPTERS[turn.surface as Surface] as Adapter | undefined)?.leaves?.untilStart !== undefined;
+    for (const some of [...marked.filter(first).map((turn) => [turn]), marked.filter((turn) => !first(turn))]) void this.#removeLeft(some).catch(() => undefined);
     this.#watch.start();
     this.turns.start();
+  }
+
+  /**
+   * Contract program-seats §37: what a stopped daemon's `keep: false` turns left with their programs, removed by the ids they were marked with, and never by looking for others. Each is tried
+   * once and its mark dropped, so that one that can't be removed isn't asked for at every start; an event says what stays.
+   */
+  async #removeLeft(marked: readonly UnkeptTurn[]): Promise<void> {
+    let settled = false;
+    for (const turn of marked) {
+      const surface = turn.surface as Surface;
+      const adapter = ADAPTERS[surface] as Adapter | undefined;
+      // Nobody waits for these: each command has its own limit.
+      const kept = new KeptOfTurn(LEFT_WAIT_MS);
+      try {
+        if (!adapter) continue;
+        const audio = turn.way === "audio" ? [this.#audioRoute, this.#cloudRoute].find((r) => r.surface === surface) : undefined;
+        if (audio?.forget) await audio.forget(turn.requestId ?? "", kept);
+        else if (turn.session === null) {
+          if (adapter.leaves?.unsaid) kept.add(adapter.leaves.unsaid);
+        } else {
+          // Its gateway may still hold the turn, and Hermes removes none that is at work.
+          if (adapter.leaves?.outlives && !settled) await this.#endHermesWork(0);
+          settled ||= adapter.leaves?.outlives === true;
+          const env = buildChildEnv(this.#deps.env(), adapter.configDirNames).env;
+          Object.assign(env, adapter.fixedEnv?.({ tools: [], folder: this.#deps.root }) ?? {}, adapter.ownHomeEnv ? { [adapter.ownHomeEnv]: this.#hermesHome() } : {});
+          mkdirSync(this.#deps.root, { recursive: true, mode: 0o700 });
+          await removeCopy(adapter, turn.session, { kept, home: env["HOME"] ?? "", dataDir: dirname(this.#deps.root), run: (args) => (this.#deps.look ?? lookExec)(this.binary(surface), args, { env, cwd: this.#deps.root }) });
+        }
+        const failed = kept.list();
+        const title = turn.session !== null ? adapter.leaves?.untilStart : undefined;
+        // The first look of a run, which comes anyway and is made once whoever asks for it. One whose conversation is still there keeps its title.
+        const cleared = title && !failed.length && this.surfaces().includes(surface) && (await this.#checkLogin(surface)) === true;
+        const words = [...failed, ...(title && !cleared ? [title] : []), ...(adapter.leaves?.stays ?? [])].map((k) => k.what).join("; ");
+        this.#deps.record({ level: failed.length ? "warn" : "info", type: "program.unkept", msg: `${surface}: ${failed.length ? "not all" : "what could be"} removed of a turn that was to leave nothing, cut off when the daemon stopped${words ? `; still here: ${words}` : ""}` });
+      } catch (error) {
+        this.#deps.record({ level: "warn", type: "program.unkept", msg: `${surface}: what a turn that was to leave nothing left when the daemon stopped could not be removed (${(error as NodeJS.ErrnoException).code ?? "failed"})` });
+      } finally {
+        this.#deps.store.dropUnkept?.(turn.turnId);
+      }
+    }
+  }
+
+  /**
+   * Contract §37: the sign-in look, run now whatever the last one said, for what the program clears only as it starts (antigravity's titles). It is the look every other caller has: it asks
+   * nothing, and a turn or a look that comes meanwhile waits for this one. Not beside a look that began earlier, which may have started before there was something to clear, nor beside any turn but
+   * the one that asks for it. True where the program made its session, so that it had started.
+   */
+  async #startOnce(surface: Surface): Promise<boolean> {
+    if (this.#closed || !this.surfaces().includes(surface) || this.updating(surface) || this.running(surface) > 1 || this.#logins.get(surface)?.running) return false;
+    return (await this.#checkLogin(surface, true)) === true;
+  }
+
+  /** Ends what Hermes's gateway still has at work, by stopping it, where no turn runs there but the `mine` that ask for it. A turn that comes meanwhile waits for it, as for any stop. */
+  async #endHermesWork(mine: 0 | 1): Promise<void> {
+    if (this.#hermesActive.n > mine) return;
+    this.#gatewayQuiet = this.#gatewayQuiet.then(() => this.#settleGateway(mine ? "after" : "before"));
+    await this.#gatewayQuiet;
   }
 
   enabled(): boolean {
@@ -531,6 +597,14 @@ export class ProgramService {
     return this.answers().filter((surface) => this.turns.limit(surface) !== 0);
   }
 
+  /** Each program that could start a turn here, with the most at once this computer would run alone; "hand": shared by hand in the settings. */
+  takes(): Record<string, number | "hand"> {
+    return this.#takes();
+  }
+  /** The turns that run now, by program. */
+  runningNow(): Record<string, number> {
+    return this.#pool.counts().bySurface;
+  }
   /**
    * The programs that count in the division, each with the most turns it runs here alone. One that isn't installed or is signed out as last seen doesn't, so that
    * its turns are the others'; asked for something here all the same, it counts again, since that turn is what finds out whether it was signed in meanwhile.
@@ -1044,7 +1118,8 @@ export class ProgramService {
     // Card L2: the owner's levels follow the config at once too, so a change of them shows now, not after the cache's five minutes.
     const levelsKey = JSON.stringify(this.#deps.config()?.surfaces[surface]?.levels ?? {});
     const documents = this.#deps.config()?.surfaces[surface]?.documents;
-    const pickKey = `${JSON.stringify(documents ?? null)}|${read ? `${read.id}@${read.at}` : ""}|${pick ?? ""}|${parallel}|${limit.basis}|${limit.measuredAt ?? ""}|${levelsKey}`;
+    const connectors = surface === "claude-code" ? (this.#deps.config()?.surfaces[surface]?.connectors ?? []).map((c) => c.name) : [];
+    const pickKey = `${connectors.join()}|${JSON.stringify(documents ?? null)}|${read ? `${read.id}@${read.at}` : ""}|${pick ?? ""}|${parallel}|${limit.basis}|${limit.measuredAt ?? ""}|${levelsKey}`;
     if (held && held.cloud === cloud && held.pick === pickKey && this.#now() - held.at < CATALOG_TTL_MS) {
       // Card ML1: the other machines' lists are read again meanwhile (in the background); a change shows at the next build, which is the next publish.
       void this.#peersFor(surface);
@@ -1058,7 +1133,7 @@ export class ProgramService {
       if (cache?.ok) this.#codexVersion = cache.clientVersion;
     }
     const lines = this.#linesFor(surface, codexRead, codexHome);
-    const doc = buildCatalog(surface, { parallel, parallelBasis: limit.basis, ...(limit.measuredAt ? { parallelMeasuredAt: limit.measuredAt } : {}), readAt: new Date(this.#now()), codexHome, ...(codexRead ? { codexModels: codexRead.models, codexUnreadable: codexRead.unreadable } : {}), home: this.#deps.home, hermesHome: this.#hermesHome(), ...(surface === "hermes" && this.#deps.measured ? { measured: this.#deps.measured() } : {}), ...(surface === "hermes" && this.#deps.notMeasured ? { notMeasured: this.#deps.notMeasured() } : {}), mcpNames: surface === "claude-code" ? this.#mcp.names() : [], levels: this.#deps.config()?.surfaces[surface]?.levels ?? {}, trains: this.#deps.config()?.surfaces[surface]?.trains ?? null, trainsReadAt: this.#deps.config()?.surfaces[surface]?.trains_read_at ?? null, cloudAudio: cloud, documents, defaultRead: read ? { id: read.id, at: new Date(read.at) } : null, defaultPick: pick, ...(this.#deps.config()?.surfaces[surface]?.models ? { models: this.#deps.config()!.surfaces[surface]!.models! } : {}), onUnheld: (numbers, reason) => this.#saidUnheld(surface, numbers, reason), lines, onLines: (rows) => this.#sayLevels(surface, rows) });
+    const doc = buildCatalog(surface, { parallel, parallelBasis: limit.basis, ...(limit.measuredAt ? { parallelMeasuredAt: limit.measuredAt } : {}), readAt: new Date(this.#now()), codexHome, ...(codexRead ? { codexModels: codexRead.models, codexUnreadable: codexRead.unreadable } : {}), home: this.#deps.home, hermesHome: this.#hermesHome(), ...(surface === "hermes" && this.#deps.measured ? { measured: this.#deps.measured() } : {}), ...(surface === "hermes" && this.#deps.notMeasured ? { notMeasured: this.#deps.notMeasured() } : {}), mcpNames: surface === "claude-code" ? this.#mcp.names() : [], ...(connectors.length ? { connectors } : {}), levels: this.#deps.config()?.surfaces[surface]?.levels ?? {}, trains: this.#deps.config()?.surfaces[surface]?.trains ?? null, trainsReadAt: this.#deps.config()?.surfaces[surface]?.trains_read_at ?? null, cloudAudio: cloud, documents, defaultRead: read ? { id: read.id, at: new Date(read.at) } : null, defaultPick: pick, ...(this.#deps.config()?.surfaces[surface]?.models ? { models: this.#deps.config()!.surfaces[surface]!.models! } : {}), onUnheld: (numbers, reason) => this.#saidUnheld(surface, numbers, reason), lines, onLines: (rows) => this.#sayLevels(surface, rows) });
     this.#catalogs.set(surface, { at: this.#now(), doc, cloud, pick: pickKey });
     this.#lastLines.set(surface, doc.lines);
     this.#watchModels(surface, doc.models.map((m) => m.id));
@@ -1507,6 +1582,24 @@ export class ProgramService {
     return this.#lookFirst(surface, this.binary(surface), Number.POSITIVE_INFINITY);
   }
 
+  /**
+   * One short command of a program that is no turn (Antigravity's `usage --json`), in the environment its looks have. Counted as running, so that an update waits for it;
+   * null while a new version is being put in. Its words go to the caller alone.
+   */
+  async command(surface: Surface, args: readonly string[], timeoutMs: number): Promise<{ code: number | null; stdout: string; stderr: string } | null> {
+    if (this.updating(surface)) return null;
+    this.#inTurn.set(surface, (this.#inTurn.get(surface) ?? 0) + 1);
+    try {
+      mkdirSync(this.#deps.root, { recursive: true, mode: 0o700 });
+      const adapter = ADAPTERS[surface];
+      const { env } = buildChildEnv(this.#deps.env(), adapter.configDirNames);
+      Object.assign(env, adapter.fixedEnv?.({ tools: [], folder: this.#deps.root }) ?? {});
+      return await (this.#deps.look ?? lookExec)(this.binary(surface), [...args], { env, cwd: this.#deps.root, timeoutMs });
+    } finally {
+      this.#inTurn.set(surface, Math.max(0, (this.#inTurn.get(surface) ?? 1) - 1));
+    }
+  }
+
   /** Before a turn starts: the look, waited for no longer than `LOOK_WAIT_MS` from when it began, nor past the turn's own deadline. */
   async #lookFirst(surface: Surface, binary: string, deadlineMs: number): Promise<void> {
     if (!ADAPTERS[surface].renew) return;
@@ -1593,7 +1686,10 @@ export class ProgramService {
         record: this.#deps.record,
         defaultModel: (s) => this.#defaultModel(s as Surface),
         mcpServers: (names) => this.#mcp.pick(names),
+        connectors: () => this.#deps.config()?.surfaces["claude-code"]?.connectors,
         runCleanup: (command, args, options) => (this.#deps.look ?? lookExec)(command, args, options),
+        endWork: () => this.#endHermesWork(1),
+        startOnce: (surface) => this.#startOnce(surface as Surface),
         ownHome: (surface) => (surface === "hermes" ? this.#hermesHome() : undefined),
         audioRoute: [this.#audioRoute, this.#cloudRoute],
         cloudAudio: (s) => s === "codex" && this.#cloudRoute.enabled?.() === true,

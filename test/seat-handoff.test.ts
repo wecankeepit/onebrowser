@@ -187,14 +187,29 @@ describe("the extension", () => {
     expect(HANDOFF_ORIGIN).toBe(`chrome-extension://${id}`);
   });
 
-  it("asks for the smallest permissions: the three seat sites and the daemon, no api permission", () => {
+  it("asks for the smallest permissions: the three seat sites, Google's activity pages, the account pages, AI Studio's speech page, the daemon, and alarms for the page driver's worker", () => {
     expect(manifest["manifest_version"]).toBe(3);
     expect(manifest["host_permissions"]).toEqual(["http://127.0.0.1:7700/*"]);
-    expect(manifest).not.toHaveProperty("permissions");
+    expect(manifest["permissions"]).toEqual(["alarms"]);
     expect(manifest).not.toHaveProperty("optional_permissions");
-    expect(manifest).not.toHaveProperty("background");
-    expect(manifest).not.toHaveProperty("externally_connectable");
-    expect(manifest.content_scripts).toEqual([{ matches: SITES, js: ["content.js"], run_at: "document_idle", all_frames: false }]);
+    expect(manifest["background"]).toEqual({ service_worker: "worker.js" });
+    // Absent, any other extension could speak to this one; so it is there and names nobody.
+    expect(manifest["externally_connectable"]).toEqual({ ids: [] });
+    expect(manifest.content_scripts).toEqual([
+      { matches: SITES, js: ["content.js"], run_at: "document_idle", all_frames: false },
+      { matches: SITES, js: ["markdown.js", "page.js"], run_at: "document_idle", all_frames: false },
+      // The one look at how the history pages are built (test/prompt-look.test.ts).
+      { matches: ["https://myactivity.google.com/product/*", "https://chatgpt.com/*", "https://claude.ai/*"], js: ["look.js"], run_at: "document_idle", all_frames: false },
+      // The owner's own prompts, three trial days (test/prompt-reads.test.ts); claude.ai isn't among them.
+      { matches: ["https://myactivity.google.com/product/*", "https://chatgpt.com/*"], js: ["prompts.js"], run_at: "document_idle", all_frames: false },
+      // The account pages (test/page-code.test.ts holds the hosts to the catalog's).
+      { matches: expect.any(Array), js: ["account.js"], run_at: "document_idle", all_frames: false },
+      // The one page that reads a text aloud (test/speech.test.ts); tap.js alone runs in a page's own world.
+      { matches: ["https://aistudio.google.com/generate-speech*"], js: ["tap.js"], run_at: "document_start", world: "MAIN", all_frames: false },
+      { matches: ["https://aistudio.google.com/generate-speech*"], js: ["studio.js"], run_at: "document_idle", all_frames: false },
+    ]);
+    // The page's mark, by which a turn knows the extension, is the manifest's version.
+    expect(read("content.js")).toContain(`const VERSION = "${String(manifest["version"])}"`);
     expect(manifest.web_accessible_resources).toEqual([{ resources: ["bridge.html"], matches: SITES }]);
   });
 
@@ -204,6 +219,10 @@ describe("the extension", () => {
       expect(text).not.toMatch(/console\./);
       expect(text).not.toMatch(/\buserAgent\b|webdriver/i);
     }
+    // The page driver's worker opens and closes tabs, and asks for nothing else of Chrome; its page code only answers the worker.
+    expect(new Set(read("worker.js").match(/chrome\.\w+/g))).toEqual(new Set(["chrome.tabs", "chrome.windows", "chrome.alarms", "chrome.runtime"]));
+    expect(new Set([read("page.js"), read("markdown.js")].join("\n").match(/chrome\.\w+/g))).toEqual(new Set(["chrome.runtime"]));
+    for (const text of [read("worker.js"), read("page.js"), read("markdown.js")]) expect(text).not.toMatch(/console\.(?!cloud\.google\.com\/billing)|\buserAgent\b|webdriver/i);
     // The bridge fetches from the daemon alone, by a POST whose body is the reference, never a URL taken from the page.
     expect(read("bridge.js")).toContain('const DAEMON = "http://127.0.0.1:7700/api/handoff"');
     expect(read("bridge.js")).toMatch(/method: "POST"/);

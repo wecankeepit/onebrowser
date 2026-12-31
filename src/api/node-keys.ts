@@ -11,6 +11,8 @@
  *   POST   /api/node-keys/lost/:node/replaced     { name, replaced }          the owner's own press: a note that a key was replaced, or not
  *   DELETE /api/node-keys/removed/:account                                    the owner's own press: a payment key typed here, for an account removed elsewhere
  *
+ *   POST   /api/node-keys/offers/:id               { take }                   the owner's own press: another key for a name this machine has, from a joined computer
+ *
  *   GET    /api/node-keys/press                   -> { mayPress, why, no, window }: whether a press from this page would count; shows no window
  *
  * **The owner's own press** is decided in press.ts: the owner's Tailscale login (`ui_identity`) on the page of this machine, or this computer's own page with a
@@ -22,9 +24,11 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { LostComputers } from "../node-keys/lost.ts";
 import { TEST_NAME } from "../node-keys/names.ts";
 import { NodeKeysError, type NodeKeys } from "../node-keys/service.ts";
+import { JoinError } from "../joining/joining.ts";
 import { KeyStoreError } from "../payments/key-store.ts";
 import { BridgeError } from "../seats/bridge/auth.ts";
 import { codesMatch } from "../node-keys/pair.ts";
+import { JOIN_NO } from "./joining.ts";
 import { PRESS_NO, refusal, untilGone, type Press, type Presses, type Question } from "./press.ts";
 
 export const NODE_KEYS_BODY_LIMIT = 16 * 1024;
@@ -45,6 +49,7 @@ export function registerNodeKeysRoutes(app: FastifyInstance, keys: NodeKeys, pre
     scope.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => {
       const answer = (status: number, code: string, message: string) => reply.code(status).header("cache-control", "no-store").send({ error: code, message });
       if (error instanceof NodeKeysError) return answer(error.status, error.code, error.message);
+      if (error instanceof JoinError) return answer(...([JOIN_NO[error.why][0], error.why, JOIN_NO[error.why][1]] as const));
       // The key store's own sentences are fixed text.
       if (error instanceof KeyStoreError) return answer(503, "key_store", error.message);
       if (error instanceof BridgeError) return answer(502, "bridge_failed", `the paired service did not answer as asked (status ${error.status})`);
@@ -74,20 +79,30 @@ export function registerNodeKeysRoutes(app: FastifyInstance, keys: NodeKeys, pre
       from?: string | null;
       label?: string;
     }
-    const known = async () => (await keys.view()) as { node: string; names: Row[]; accounts: Row[]; removedElsewhere: { id: string; label: string }[]; peers: { node: string; code?: string | null; names: Row[] }[] };
+    interface Peer {
+      node: string;
+      /** A joined computer's name, and who let it in; one the config names is called by its node. */
+      name?: string;
+      letIn?: { by: string | null; at: string; first: boolean };
+      state?: string;
+      code?: string | null;
+      names: Row[];
+    }
+    const known = async () => (await keys.view()) as { node: string; names: Row[]; accounts: Row[]; removedElsewhere: { id: string; label: string }[]; peers: Peer[] };
     const peerOf = async (node: string, code: unknown) => {
       const peer = (await known()).peers.find((one) => one.node === node);
       if (!peer) throw new NodeKeysError(404, "unknown_node", "this machine's config names no such node");
       if (!peer.code) throw new NodeKeysError(409, "no_key", `there is no code to compare with ${node} now`);
       if (!codesMatch(peer.code, code)) throw new NodeKeysError(409, "code_changed", "the code is no longer the one the page showed; look at both machines again");
-      return { ...peer, code: peer.code };
+      return { ...peer, code: peer.code, called: peer.name ?? peer.node };
     };
     const askConfirm = async (node: string, code: unknown): Promise<Question> => {
       const peer = await peerOf(node, code);
-      return { what: `confirming ${peer.node}`, text: `Trust ${peer.node} with keys from this computer? Only if the Keys page on ${peer.node} shows this same code: ${peer.code}`, yes: "Confirm" };
+      return { what: `confirming ${peer.called}`, text: `Trust ${peer.called} with keys from this computer? Only if the Keys page on ${peer.called} shows this same code: ${peer.code}`, yes: "Confirm" };
     };
     const askSend = async (node: string, code: unknown, names: readonly string[], replace: boolean): Promise<Question> => {
       const peer = await peerOf(node, code);
+      if (peer.state === "another") throw new NodeKeysError(409, "another", `this isn't the ${peer.called} you sent keys to before; compare the 16 characters on both screens first`);
       const rows = [...new Set(names)].map((name) => peer.names.find((row) => row.name === name));
       if (rows.length === 0) throw new NodeKeysError(400, "bad_names", "tick at least one name");
       const said = rows.map((row) => {
@@ -96,7 +111,10 @@ export function registerNodeKeysRoutes(app: FastifyInstance, keys: NodeKeys, pre
       });
       const more = said.length > NAMES_SAID ? ` and ${said.length - NAMES_SAID} more` : "";
       const list = `${said.slice(0, NAMES_SAID).join(", ")}${more}`;
-      return { what: `sending keys to ${peer.node}`, text: `Send ${said.length === 1 ? "1 key" : `${said.length} keys`} to ${peer.node}? ${list}.${replace ? ` What ${peer.node} already has is replaced.` : ""}`, yes: "Send" };
+      const { letIn, called } = peer;
+      const fresh = letIn?.by && letIn.first ? ` New: let in by ${letIn.by} on ${new Date(letIn.at).toLocaleDateString("en-US", { day: "numeric", month: "long" })}. Nothing has been sent to it from here yet.` : "";
+      const over = !replace ? "" : letIn ? ` Where ${called} already has another, it asks there first.` : ` What ${called} already has is replaced.`;
+      return { what: `sending keys to ${called}`, text: `Send ${said.length === 1 ? "1 key" : `${said.length} keys`} to ${called}? ${list}.${fresh}${over}`, yes: "Send" };
     };
     const askRemove = async (name: string): Promise<Question> => {
       const { node, names, accounts } = await known();
@@ -139,6 +157,19 @@ export function registerNodeKeysRoutes(app: FastifyInstance, keys: NodeKeys, pre
       if (list.length === 1 && list[0] === TEST_NAME) return reply.header("cache-control", "no-store").send({ results: await keys.sendTest(nodeOf(request)) });
       if (await refuse(request, reply, () => askSend(nodeOf(request), code, list, replace === true))) return reply;
       return reply.header("cache-control", "no-store").send({ results: await keys.send(nodeOf(request), { code, names: list, replace: replace === true }) });
+    });
+
+    scope.post("/api/node-keys/offers/:id", async (request, reply) => {
+      const id = String((request.params as { id?: unknown }).id ?? "");
+      const { take } = bodyOf(request);
+      if (typeof take !== "boolean") throw new NodeKeysError(400, "bad_request", "the request could not be read");
+      // Keeping one's own needs no window: nothing changes here.
+      const question = async (): Promise<Question> => {
+        const { from, label } = keys.offer(id);
+        return { what: "taking another key in place of the one here", text: `${from} sends another key for ${label}. Take it in place of yours? The one here now can't be brought back.`, yes: "Take it" };
+      };
+      if (await refuse(request, reply, take ? question : null)) return reply;
+      return reply.header("cache-control", "no-store").send(await keys.answerOffer(id, take));
     });
 
     if (lost) {

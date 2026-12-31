@@ -10,8 +10,9 @@ import { isMap } from "yaml";
 import { childEnv, FFMPEG, FFPROBE, runTool, type ToolOptions, type ToolResult } from "../media/tools.ts";
 import type { EventLevel } from "../api/status.ts";
 import { buildChildEnv } from "./env.ts";
-import { AUTH_WORDS, CREDITS_WORDS, dropApiServerBlock, editHermesConfig, hermesUntil, HERMES_STT_PROVIDER, LIMIT_WORDS } from "./hermes.ts";
+import { AUTH_WORDS, CREDITS_WORDS, dropApiServerBlock, editHermesConfig, hermesAdapter, hermesUntil, HERMES_STT_PROVIDER, LIMIT_WORDS } from "./hermes.ts";
 import { GATEWAY_STOP_MS, OWNS_HOST, settleGateway, type GatewayOps } from "./hermes-gateway.ts";
+import { copyStays } from "./keep.ts";
 import { brief, stderrTail } from "./redact.ts";
 import { IMAGE_MIMES, isAudioFile, mediaFilesNote, TRACE_CAP, type AudioOutcome, type AudioRoute, type AudioRunContext, type TraceItem, type Usage } from "./types.ts";
 import { host } from "../host/index.ts";
@@ -474,6 +475,9 @@ const parse = (body: string): Record<string, unknown> | null => {
   }
 };
 
+/** A session's id as the gateway names it in a reply. */
+const SESSION_ID = /^[\w.:-]{1,200}$/;
+
 /** The words of an error reply: the OpenAI envelope's `error.message`, else the body's own start. */
 const errorWords = (reply: HttpReply): string => {
   const said = str(obj(parse(reply.body)?.["error"])?.["message"]) || str(parse(reply.body)?.["message"]) || reply.body;
@@ -589,6 +593,17 @@ export async function hermesApiTurn(deps: ApiTurnDeps, asked: AudioRunContext): 
     if (context.cancelled?.()) stop("cancelled");
   }, 1_000);
   cancelTimer.unref();
+  /** The session a reply named, removed; with `keep: false` it is said where it wasn't. */
+  const forget = async (up: { port: number; key: string }, session: string): Promise<void> => {
+    const { keep } = context;
+    const name = hermesAdapter.leaves!.name;
+    if (!SESSION_ID.test(session)) return keep?.kept.add(session ? copyStays(name, "unclear") : hermesAdapter.leaves!.unsaid!);
+    const remove = () => http({ method: "DELETE", port: up.port, path: `/api/sessions/${encodeURIComponent(session)}`, key: up.key, signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
+    if (!keep) return void (await remove());
+    const done = await keep.kept.within(remove);
+    // Not tried again at a start: this gateway and its key are gone by then.
+    if (done === "slow" || !done || done.status < 200 || done.status > 299) keep.kept.add({ ...copyStays(name, "refused"), why: "it couldn't be removed" });
+  };
   try {
     const audioFiles = context.files.filter((f) => isAudioFile({ mime: f.mime, name: f.name }));
     const extras = apiExtras(context.files.filter((f) => !isAudioFile({ mime: f.mime, name: f.name })));
@@ -621,12 +636,15 @@ export async function hermesApiTurn(deps: ApiTurnDeps, asked: AudioRunContext): 
       try {
         reply = await http({ method: "POST", port: up.port, path: "/v1/chat/completions", key: up.key, body, signal: cancelled.signal });
       } catch (error) {
+        // The id comes with the reply alone, so what this request left can't be named to the gateway.
+        if (context.keep && hermesAdapter.leaves?.unsaid) context.keep.kept.add(hermesAdapter.leaves.unsaid);
         if (why === "deadline" && texts.length) break;
         if (why) return { ok: false, kind: "crash", detail: why === "cancelled" ? "the request was cancelled" : "the turn's time ran out before hermes answered", trace };
         return { ok: false, kind: "crash", detail: `the audio gateway did not answer (${(error as NodeJS.ErrnoException).code ?? "request failed"})`, trace };
       }
       if (reply.status !== 200) {
         const failed = failureOf(reply, context.model, now());
+        if (context.keep) await forget(up, header(reply, "x-hermes-session-id"));
         return { ...failed, trace };
       }
       const doc = parse(reply.body);
@@ -639,7 +657,7 @@ export async function hermesApiTurn(deps: ApiTurnDeps, asked: AudioRunContext): 
       add({ kind: "message", name: "reply", bytes: Buffer.byteLength(words) });
       // The session the gateway stored: what tool calls ran in it, and whether one ran a speech-to-text program on the mini, then removed, audio and all.
       const session = header(reply, "x-hermes-session-id");
-      if (session && /^[\w.:-]{1,200}$/.test(session)) {
+      if (SESSION_ID.test(session)) {
         const path = `/api/sessions/${encodeURIComponent(session)}`;
         try {
           const stored = await http({ method: "GET", port: up.port, path: `${path}/messages`, key: up.key, signal: AbortSignal.timeout(10_000) });
@@ -653,8 +671,11 @@ export async function hermesApiTurn(deps: ApiTurnDeps, asked: AudioRunContext): 
         } catch {
           add({ kind: "status", name: "tool_calls", summary: "the session's stored messages could not be read" });
         }
-        await http({ method: "DELETE", port: up.port, path, key: up.key, signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
-      } else add({ kind: "status", name: "tool_calls", summary: "the reply named no session, so its tool calls were not read" });
+        await forget(up, session);
+      } else {
+        add({ kind: "status", name: "tool_calls", summary: "the reply named no session, so its tool calls were not read" });
+        if (context.keep) await forget(up, session);
+      }
     }
     if (!texts.length) return { ok: false, kind: "crash", detail: why === "cancelled" ? "the request was cancelled" : "the turn's time ran out before hermes answered", trace };
     return { ok: true, text: texts.join("\n\n"), usage, trace, model: model ?? context.model, finish: why === "deadline" ? "deadline" : "stop" };

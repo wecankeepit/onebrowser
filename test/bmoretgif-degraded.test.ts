@@ -46,7 +46,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 const schedule = () => ({ enabled: true, hour: 4, timezone: TZ });
-const config = () => registry.config as never;
+const config = () => ({ ...registry.config, front_page: { api_key: "env:GEMINI_API_KEY" } }) as never;
 
 describe("a resting source profile", () => {
   it("is named by its open breaker, and none is named when every breaker is closed", () => {

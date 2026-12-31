@@ -8,12 +8,15 @@
  */
 import { groupByBilling } from "./billing.ts";
 import { hasCheck } from "./check.ts";
-import { catalogIdOf, GOOGLE_EXPORT_URL, keysUrlOf, keyTilePageOf, planTilePageOf, planVerdictPageOf, providerName, readSpecOf, sameProvider } from "./providers.ts";
+import { catalogIdOf, companyName, GOOGLE_EXPORT_URL, keysUrlOf, keyTilePageOf, planTilePageOf, planVerdictPageOf, providerName, readSpecOf, sameProvider } from "./providers.ts";
 import { isJump } from "./readings.ts";
+import type { PlanRefreshSource } from "./plan-refresh.ts";
+import { isGeminiGroup } from "../programs/windows.ts";
+import { resetPassed } from "../ui/payments-view.js";
 import type { SealView } from "./seal.ts";
 import type { AccountView, Readings, SubscriptionView, Totals } from "./service.ts";
 import type { AllowanceExtras, AllowanceWindow, PlanAllowanceRow } from "../store/index.ts";
-import { PLAN_CREDIT_FLOOR_USD, PLAN_CREDIT_FRESH_MS } from "./plan-credit.ts";
+import { PLAN_CREDIT_FLOOR_USD, PLAN_CREDIT_FRESH_MS, planCreditMonth, type PlanCreditMonth } from "./plan-credit.ts";
 
 /** A runway under this many days is something to act on. */
 export const LOW_RUNWAY_DAYS = 14;
@@ -101,6 +104,15 @@ export interface Channel {
   choice?: "console" | "export";
 }
 
+/** One of a plan's several meters, under its own name and with its own time. */
+export interface AllowancePart {
+  name: string;
+  at: string;
+  source: "program" | "page";
+  windows: AllowanceWindow[];
+  stale: boolean;
+}
+
 /** A plan's allowance as last read, window by window (card D3b). */
 export interface PlanAllowance {
   at: string;
@@ -109,6 +121,8 @@ export interface PlanAllowance {
   extras: AllowanceExtras;
   /** Read more than 24 hours ago. */
   stale: boolean;
+  /** Where the plan has several meters (Google: the Gemini app's and Antigravity's): each, for its row. `windows` are then those that count for programs, and may be none. */
+  parts?: AllowancePart[];
 }
 
 export interface Overview {
@@ -133,7 +147,7 @@ export interface Overview {
     nextRenewal: { subscriptionId: string; plan: string; date: string } | null;
   };
   needsYou: NeedsYou[];
-  plans: { id: string; provider: string; plan: string; priceUsd: number | null; interval: "month" | "year"; renews: string | null; meters: PlanMeter[]; channel: Channel; allowance?: PlanAllowance; program?: PlanProgram; /** Card P1: the provider's own page that explains this tile, opened by the owner in a new tab; absent where the catalog names none. */ pageUrl?: string; /** Card P1b: the page the tile's verdict is read from, which the owner may have read now (`POST /api/payments/pages/:id/read`); absent where no page states one. */ readPageId?: string; /** Card P1c: that page's name for the button's words ("Nous billing"). */ readPageLabel?: string; /** Card P1c: the plan credit last read from it (whenever there is a reading, fresh or stale): the tile shows it with its age. */ planCredit?: { subscriptionUsd: number; topupUsd: number; spentPeriodUsd: number | null; at: string; /** Where hermes stops (`PLAN_CREDIT_FLOOR_USD`). */ floorUsd: number } }[];
+  plans: { id: string; provider: string; plan: string; priceUsd: number | null; interval: "month" | "year"; renews: string | null; meters: PlanMeter[]; channel: Channel; allowance?: PlanAllowance; /** How its usage can be read now (`POST /api/payments/subscriptions/:id/refresh`); absent where it cannot. */ refresh?: PlanRefreshSource[]; program?: PlanProgram; /** Card P1: the provider's own page that explains this tile, opened by the owner in a new tab; absent where the catalog names none. */ pageUrl?: string; /** Card P1b: the page the tile's verdict is read from, which the owner may have read now (`POST /api/payments/pages/:id/read`); absent where no page states one. */ readPageId?: string; /** Card P1c: that page's name for the button's words ("Nous billing"). */ readPageLabel?: string; /** Card P1c: the plan credit last read from it (whenever there is a reading, fresh or stale): the tile shows it with its age. */ planCredit?: { subscriptionUsd: number; topupUsd: number; spentPeriodUsd: number | null; at: string; /** Where hermes stops (`PLAN_CREDIT_FLOOR_USD`). */ floorUsd: number; /** The plan's own month (`planCreditMonth`); absent where the reading doesn't say. */ month?: PlanCreditMonth } }[];
   payg: {
     id: string;
     provider: string;
@@ -225,12 +239,14 @@ export interface OverviewInput {
   /** What the owner chose for a provider that gives no spend through a key (card D3b), by provider. */
   choices?: Readonly<Record<string, { choice: "console" | "export"; at: string }>>;
   /** Card N1: each provider's newest plan-credit reading (the billing page's division of its credit), by provider. */
-  planCredit?: Readonly<Record<string, { subscriptionUsd: number; topupUsd: number; spentPeriodUsd: number | null; at: string }>>;
+  planCredit?: Readonly<Record<string, { subscriptionUsd: number; topupUsd: number; spentPeriodUsd: number | null; grantedUsd?: number | null; at: string }>>;
   /**
    * Card PD1: what this node may refresh when the page is opened: `blocked` is why it does not read now (`job-payments` is held elsewhere), `listed` says whether
    * `payments.pages` lets it open a page. Absent: nothing says a figure can be refreshed here.
    */
   refresh?: { blocked: string | null; listed: (pageId: string) => boolean };
+  /** The plans whose usage can be read now at the owner's press, by plan id (plan-refresh.ts). */
+  planRefresh?: Readonly<Record<string, PlanRefreshSource[]>>;
 }
 
 /** Card PD1: how a key's figure can be brought up to date now: `check` calls the provider with the key; `page` reads its console page in Chrome. */
@@ -311,7 +327,8 @@ function metersFor(sub: SubscriptionView, input: OverviewInput): PlanMeter[] {
   }
   // The plan's account page, read in the owner's Chrome: only where its own API states no meters (the view prefers the API's).
   if (!out.some((m) => m.source === "api")) {
-    for (const m of input.pages?.latest[sub.id]?.usage ?? []) out.push({ window: m.window, percent: m.percent, ...(m.resetsAt ? { resetsAt: m.resetsAt } : {}), source: "page" });
+    // The app's own, said so where the plan has Antigravity's beside it.
+    for (const m of input.pages?.latest[sub.id]?.usage ?? []) out.push({ window: twoMeters(sub) ? `Gemini app \u00b7 ${m.window}` : m.window, percent: m.percent, ...(m.resetsAt ? { resetsAt: m.resetsAt } : {}), source: "page" });
   }
   return out;
 }
@@ -383,43 +400,24 @@ function paygChannel(a: AccountView, input: OverviewInput): Channel {
 }
 
 /**
- * Card P3: a plan whose provider has a verdict page (the page that reads `split`) and a reading of its plan credit that states what was spent this period has a
- * monthly allowance of left + spent. The percent used is the spent share of it; it resets on the renewal day the page (or the owner) states, else it has no reset (never guessed).
+ * Card P3: a plan whose provider has a verdict page (the page that reads `split`) and a reading of its plan credit that says how its month stands (`planCreditMonth`).
+ * It resets on the renewal day the page (or the owner) states, else it has no reset (never guessed).
  */
-function planMonthly(sub: SubscriptionView, input: OverviewInput): { at: string; usedPercent: number; resetsAt: string | null; leftUsd: number; ofUsd: number } | null {
+function planMonthly(sub: SubscriptionView, input: OverviewInput): { at: string; usedPercent: number; resetsAt: string | null } | null {
   const credit = planVerdictPageOf(sub.provider) ? input.planCredit?.[sub.provider] : undefined;
-  if (!credit || credit.spentPeriodUsd === null || !Number.isFinite(credit.spentPeriodUsd) || credit.spentPeriodUsd < 0) return null;
-  const ofUsd = Math.round((credit.subscriptionUsd + credit.spentPeriodUsd) * 100) / 100;
-  if (!(ofUsd > 0)) return null;
+  const month = credit ? planCreditMonth(credit) : null;
+  if (!credit || !month) return null;
   const today = input.now.toISOString().slice(0, 10);
   const read = input.pages?.latest[sub.id]?.renewsOn ?? null;
   const renews = read !== null && read >= today ? read : (sub.renews ?? null);
-  return { at: credit.at, usedPercent: Math.max(0, Math.min(100, Math.round((100 * credit.spentPeriodUsd) / ofUsd))), resetsAt: renews, leftUsd: credit.subscriptionUsd, ofUsd };
+  return { at: credit.at, usedPercent: month.usedPercent, resetsAt: renews };
 }
 
-/**
- * A plan's allowance: the windows of the freshest of what was stored, its provider's own meters and its account page; the extras
- * (resets banked, credits, credits on) each from the newest reading that states it (credits in whole credits: 52.49 is 52), so a page's "2 resets banked" stands beside a
- * program's windows. A plan with no reading that has a window is not read.
- */
-function allowanceOf(sub: SubscriptionView, input: OverviewInput): PlanAllowance | undefined {
-  const candidates: { at: string; source: "program" | "page"; windows: AllowanceWindow[]; extras: AllowanceExtras; staleMs?: number }[] = [];
-  const stored = input.planAllowanceAll?.[sub.id] ?? (input.planAllowance?.[sub.id] ? [input.planAllowance[sub.id]!] : []);
-  for (const row of stored) if (row.ok && (row.windows.length || Object.keys(row.extras).length)) candidates.push({ at: row.at, source: row.source, windows: row.windows, extras: row.extras });
-  // A provider's own usage windows (OpenCode Go's API) count as a program's report: it is the same plan's own meter.
-  for (const a of input.accounts) {
-    if (a.provider !== sub.provider || !a.reading?.ok || !a.reading.meters?.length) continue;
-    candidates.push({ at: a.reading.at, source: "program", windows: a.reading.meters.map((m) => ({ window: m.window, usedPercent: m.percent, resetsAt: m.resetsAt })), extras: {} });
-  }
-  // Card P3: where a billing page states the plan's credit split with what was spent this period, the month's allowance is what the page gives (left + spent), a
-  // window of its own, never a stored constant. It is stale by the rule the hermes gate uses (two hours), not the day a meter's is.
-  const monthly = planMonthly(sub, input);
-  if (monthly) candidates.push({ at: monthly.at, source: "page", windows: [{ window: "monthly", usedPercent: monthly.usedPercent, resetsAt: monthly.resetsAt }], extras: {}, staleMs: PLAN_CREDIT_FRESH_MS });
-  const page = input.pages?.latest[sub.id];
-  if (page?.usage?.length) candidates.push({ at: page.at, source: "page", windows: page.usage.map((u) => ({ window: u.window, usedPercent: u.percent, resetsAt: u.resetsAt })), extras: {} });
-  const withWindows = candidates.filter((c) => c.windows.length);
-  if (withWindows.length === 0) return undefined;
-  const best = withWindows.reduce((x, y) => (Date.parse(y.at) > Date.parse(x.at) ? y : x));
+/** Whether a plan's usage is two meters, the Gemini app's and Antigravity's: a Google plan that covers Antigravity. */
+const twoMeters = (sub: SubscriptionView): boolean => sub.provider === "google" && sub.surfaces.includes("antigravity");
+
+/** The extras of a plan's readings, each from the newest that states it. */
+function extrasOf(candidates: readonly { at: string; extras: AllowanceExtras }[]): AllowanceExtras {
   const extras: AllowanceExtras = {};
   for (const c of [...candidates].sort((x, y) => Date.parse(y.at) - Date.parse(x.at))) {
     if (extras.resetsBanked === undefined && c.extras.resetsBanked !== undefined) extras.resetsBanked = c.extras.resetsBanked;
@@ -431,6 +429,64 @@ function allowanceOf(sub: SubscriptionView, input: OverviewInput): PlanAllowance
     }
     if (extras.creditsOn === undefined && c.extras.creditsOn !== undefined) extras.creditsOn = c.extras.creditsOn;
   }
+  return extras;
+}
+
+/**
+ * Google's plan pays for two things with a meter each: the Gemini app's, read from its page, and Antigravity's own, which its program states by group of models. They stand side by
+ * side, each with its own time. What the plan can still do for programs is Antigravity's Gemini models, so those are the plan's `windows`: where they were not read,
+ * there are none, and the app's meter never stands in for them.
+ */
+function googleAllowance(sub: SubscriptionView, input: OverviewInput): PlanAllowance | undefined {
+  const rows = (input.planAllowanceAll?.[sub.id] ?? (input.planAllowance?.[sub.id] ? [input.planAllowance[sub.id]!] : [])).filter((row) => row.ok);
+  const program = rows.find((row) => row.source === "program" && row.windows.length);
+  const read = input.pages?.latest[sub.id];
+  const pages = [
+    ...rows.filter((row) => row.source === "page"),
+    ...(read?.usage?.length ? [{ at: read.at, windows: read.usage.map((u) => ({ window: u.window, usedPercent: u.percent, resetsAt: u.resetsAt })), extras: {} as AllowanceExtras }] : []),
+  ];
+  const app = pages.filter((p) => p.windows.length).sort((x, y) => Date.parse(y.at) - Date.parse(x.at))[0];
+  const stale = (at: string): boolean => input.now.getTime() - Date.parse(at) > STALE_HOURS * HOUR_MS;
+  const bare = (windows: readonly AllowanceWindow[]): AllowanceWindow[] => windows.map(({ window, usedPercent, resetsAt }) => ({ window, usedPercent, resetsAt }));
+  const groups = [...new Set((program?.windows ?? []).map((w) => w.group ?? "Gemini models"))];
+  const parts: AllowancePart[] = [
+    ...(app ? [{ name: "Gemini app", source: "page" as const, at: app.at, stale: stale(app.at), windows: bare(app.windows) }] : []),
+    ...groups.map((group) => ({ name: `Antigravity \u00b7 ${group}`, source: "program" as const, at: program!.at, stale: stale(program!.at), windows: bare(program!.windows.filter((w) => (w.group ?? "Gemini models") === group)) })),
+  ];
+  if (parts.length === 0) return undefined;
+  const gemini = groups.find(isGeminiGroup);
+  const judged = gemini === undefined ? undefined : parts.find((p) => p.name === `Antigravity \u00b7 ${gemini}`);
+  const shown = judged ?? parts[0]!;
+  return { at: shown.at, source: shown.source, windows: judged?.windows ?? [], extras: extrasOf(pages), stale: shown.stale, parts };
+}
+
+/**
+ * A plan's allowance: the windows of the freshest of what was stored, its provider's own meters and its account page; the extras
+ * (resets banked, credits, credits on) each from the newest reading that states it (credits in whole credits: 52.49 is 52), so a page's "2 resets banked" stands beside a
+ * program's windows. A plan with no reading that has a window is not read.
+ */
+function allowanceOf(sub: SubscriptionView, input: OverviewInput): PlanAllowance | undefined {
+  if (twoMeters(sub)) return googleAllowance(sub, input);
+  const candidates: { at: string; source: "program" | "page"; windows: AllowanceWindow[]; extras: AllowanceExtras; staleMs?: number }[] = [];
+  const stored = input.planAllowanceAll?.[sub.id] ?? (input.planAllowance?.[sub.id] ? [input.planAllowance[sub.id]!] : []);
+  for (const row of stored) if (row.ok && (row.windows.length || Object.keys(row.extras).length)) candidates.push({ at: row.at, source: row.source, windows: row.windows, extras: row.extras });
+  // A provider's own usage windows (OpenCode Go's API) count as a program's report: it is the same plan's own meter.
+  for (const a of input.accounts) {
+    if (a.provider !== sub.provider || !a.reading?.ok || !a.reading.meters?.length) continue;
+    // A row is kept only on a change: what was looked at since and held still is as old as that look.
+    const checked = a.reading.checkedAt;
+    candidates.push({ at: checked && Date.parse(checked) > Date.parse(a.reading.at) ? checked : a.reading.at, source: "program", windows: a.reading.meters.map((m) => ({ window: m.window, usedPercent: m.percent, resetsAt: m.resetsAt })), extras: {} });
+  }
+  // Card P3: where a billing page states the plan's credit split with what was spent this period, the month's allowance is the plan's own (`planCreditMonth`), a
+  // window of its own, never a stored constant. It is stale by the rule the hermes gate uses (two hours), not the day a meter's is.
+  const monthly = planMonthly(sub, input);
+  if (monthly) candidates.push({ at: monthly.at, source: "page", windows: [{ window: "monthly", usedPercent: monthly.usedPercent, resetsAt: monthly.resetsAt }], extras: {}, staleMs: PLAN_CREDIT_FRESH_MS });
+  const page = input.pages?.latest[sub.id];
+  if (page?.usage?.length) candidates.push({ at: page.at, source: "page", windows: page.usage.map((u) => ({ window: u.window, usedPercent: u.percent, resetsAt: u.resetsAt })), extras: {} });
+  const withWindows = candidates.filter((c) => c.windows.length);
+  if (withWindows.length === 0) return undefined;
+  const best = withWindows.reduce((x, y) => (Date.parse(y.at) > Date.parse(x.at) ? y : x));
+  const extras = extrasOf(candidates);
   const { staleMs, ...kept } = best;
   return { ...kept, extras, stale: input.now.getTime() - Date.parse(best.at) > (staleMs ?? STALE_HOURS * HOUR_MS) };
 }
@@ -517,9 +573,10 @@ export function buildOverview(input: OverviewInput): Overview {
     const meters = metersFor(s, input);
     const allowance = allowanceOf(s, input);
     const surface = s.surfaces.find((name) => input.programs?.[name]);
+    const creditMonth = input.planCredit?.[s.provider] ? planCreditMonth(input.planCredit[s.provider]!) : null;
     const login = surface ? input.programs![surface]! : null;
     const program: PlanProgram | null = surface && login ? { surface, signedOut: login.signedOut, ...(login.signedOut && login.since ? { since: login.since } : {}) } : null;
-    return { id: s.id, provider: s.provider, plan: s.plan, priceUsd: s.priceUsd, interval: s.interval, renews: renewalOf(s), meters, channel: planChannel(s, meters, allowance, input), ...(allowance ? { allowance } : {}), ...(program ? { program } : {}), ...pageUrlOf(planTilePageOf(s.provider)), ...(planVerdictPageOf(s.provider) ? { readPageId: planVerdictPageOf(s.provider)!.id, readPageLabel: planVerdictPageOf(s.provider)!.label } : {}), ...(planVerdictPageOf(s.provider) && input.planCredit?.[s.provider] ? { planCredit: { subscriptionUsd: input.planCredit[s.provider]!.subscriptionUsd, topupUsd: input.planCredit[s.provider]!.topupUsd, spentPeriodUsd: input.planCredit[s.provider]!.spentPeriodUsd, at: input.planCredit[s.provider]!.at, floorUsd: PLAN_CREDIT_FLOOR_USD } } : {}) };
+    return { id: s.id, provider: s.provider, plan: s.plan, priceUsd: s.priceUsd, interval: s.interval, renews: renewalOf(s), meters, channel: planChannel(s, meters, allowance, input), ...(allowance ? { allowance } : {}), ...(input.planRefresh?.[s.id] ? { refresh: input.planRefresh[s.id]! } : {}), ...(program ? { program } : {}), ...pageUrlOf(planTilePageOf(s.provider)), ...(planVerdictPageOf(s.provider) ? { readPageId: planVerdictPageOf(s.provider)!.id, readPageLabel: planVerdictPageOf(s.provider)!.label } : {}), ...(planVerdictPageOf(s.provider) && input.planCredit?.[s.provider] ? { planCredit: { subscriptionUsd: input.planCredit[s.provider]!.subscriptionUsd, topupUsd: input.planCredit[s.provider]!.topupUsd, spentPeriodUsd: input.planCredit[s.provider]!.spentPeriodUsd, at: input.planCredit[s.provider]!.at, floorUsd: PLAN_CREDIT_FLOOR_USD, ...(creditMonth ? { month: creditMonth } : {}) } } : {}) };
   });
   const payg = accounts.map((a) => ({ a, channel: paygChannel(a, input) }));
 
@@ -565,6 +622,8 @@ export function buildOverview(input: OverviewInput): Overview {
   for (const p of plans) {
     for (const m of p.meters) {
       if (m.percent === null || m.percent < NEAR_LIMIT_PERCENT) continue;
+      // A window that has started again since it was read is no longer near anything.
+      if (m.window && resetPassed(m.resetsAt, now.getTime())) continue;
       const name = m.surface ?? m.window ?? "allowance";
       needs.push({ id: `near_limit:${p.id}:${name}`, kind: "near_limit", severity: "act", text: `${p.plan}: ${name} is ${m.state === "out" ? "out" : `at ${m.percent}%`}${m.resetsAt ? `, resets ${m.resetsAt}` : ""}.`, subscriptionId: p.id });
     }
@@ -595,7 +654,8 @@ export function buildOverview(input: OverviewInput): Overview {
   // Account pages in the owner's Chrome (card D2): a page that wants the owner, or that onebrowser will not read.
   for (const page of input.pages?.states ?? []) {
     if (!page.applies) continue;
-    const who = providerName(page.provider);
+    // A plan's page is the company's, not its paid API's.
+    const who = page.kind === "plan" ? companyName(page.provider) : providerName(page.provider);
     if (page.code === "signed_out" || page.code === "redirected") {
       needs.push({ id: `signed_out:${page.id}`, kind: "signed_out", severity: "act", text: `Sign in to ${who} in your Chrome: onebrowser could not read its ${page.label} page${page.code === "redirected" ? " (the visit was sent elsewhere, likely a sign-in)" : ""}.`, ...hrefOf(page.url) });
     } else if (page.code === "not_opened") {
@@ -608,6 +668,8 @@ export function buildOverview(input: OverviewInput): Overview {
   }
   const dayAgo30 = now.getTime() - 30 * dayMs;
   for (const s of subscriptions) {
+    // The thirty days are the app's page alone: they do not say that Antigravity goes unused.
+    if (plans.find((p) => p.id === s.id)?.allowance?.parts?.some((part) => part.source === "program")) continue;
     const seen = input.pages?.thirtyDays[s.id];
     if (seen && Date.parse(seen.firstAt) <= dayAgo30 && seen.maxPercent < PLAN_UNUSED_PERCENT) {
       needs.push({ id: `plan_unused:${s.id}`, kind: "plan_unused", severity: "info", text: `${s.plan}: under ${PLAN_UNUSED_PERCENT}% of its allowance used in the last 30 days.`, subscriptionId: s.id });
@@ -631,6 +693,7 @@ export function buildOverview(input: OverviewInput): Overview {
   let tightest: Overview["top"]["headroom"]["tightest"];
   for (const p of plans) {
     for (const w of p.allowance?.windows ?? []) {
+      if (resetPassed(w.resetsAt, now.getTime())) continue;
       const left = round1(100 - w.usedPercent);
       if (!tightest || left < tightest.leftPercent) tightest = { subscriptionId: p.id, window: w.window, leftPercent: left };
     }
@@ -640,7 +703,7 @@ export function buildOverview(input: OverviewInput): Overview {
     at: now.toISOString(),
     top: {
       connected: { n: plans.filter((p) => p.channel.connected).length + payg.filter((x) => x.channel.connected).length, of: plans.length + payg.length },
-      headroom: { read: plans.filter((p) => p.allowance).length, of: plans.length, ...(tightest ? { tightest } : {}) },
+      headroom: { read: plans.filter((p) => p.allowance?.windows.length).length, of: plans.length, ...(tightest ? { tightest } : {}) },
       fallbackOrder: fallbackOrder(plans, now),
       monthUsd: Math.round((totals.monthlyUsd + totals.meteredUsd) * 100) / 100,
       plansUsd: totals.monthlyUsd,

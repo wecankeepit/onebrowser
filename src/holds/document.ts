@@ -139,6 +139,8 @@ export interface SeatRunDoc {
   inputFnv: number;
   by: Record<string, unknown> | null;
   address: string | null;
+  /** Written before the start control was pressed, the outcome not known. An older build reads the run without it, as one that runs, and starts no second one either. */
+  starting?: true;
 }
 
 /** Card P1d: what a node that dies leaves wrong in the owner's account, under the `counts` key `owed`: the put-backs the next holder makes. */
@@ -264,6 +266,7 @@ function decodeRuns(value: unknown): SeatRunDoc[] {
       inputFnv: num(raw["inputFnv"]),
       by: isObject(raw["by"]) ? raw["by"] : null,
       address: typeof raw["address"] === "string" ? raw["address"] : null,
+      ...(raw["starting"] === true ? { starting: true as const } : {}),
     });
   }
   return out;

@@ -22,7 +22,7 @@ import type { EventLevel } from "../../api/status.ts";
 import { seatCandidatesFrom, seatCheckFrom, seatRequestFrom } from "../../api/seats.ts";
 import type { PlacementInfo } from "../../programs/types.ts";
 import { elsewhereWords, SEAT_SITES, type SeatSite } from "../catalog.ts";
-import type { SeatAnswer, SeatTurnRequest } from "../turn.ts";
+import { codeRefusal, type SeatAnswer, type SeatTurnRequest } from "../turn.ts";
 import type { BridgeFirestore, FirestoreDocument } from "./firestore.ts";
 import { BridgeError } from "./auth.ts";
 import { ERROR_QUIET_MS, POLL_HOT_FOR_MS, POLL_HOT_MS, POLL_IDLE_MS } from "./index.ts";
@@ -74,6 +74,8 @@ export interface SeatRequestDeps {
    * runner is free, and its wait is inside its own deadline. Absent, never.
    */
   puttingBack?: () => boolean;
+  /** The runner is held, or something waits for it: a request that only onebrowser's code may work is then left untaken. Absent, never. */
+  busy?: () => boolean;
   /** Card P1d: the site of an open run (`running`, or `timeout` with its late visit owed) this node has in its store, else null. */
   runSite?: (run: string) => SeatSite | null;
 }
@@ -120,6 +122,21 @@ export function sitesInOrder(data: Record<string, unknown>): SeatSite[] {
 
 /** Card P1c (contract §14.2): a node that does not hold the first site a request names waits this long before taking it for the sites it does. */
 export const FIRST_SITE_WAIT_MS = 20_000;
+
+/** Contract gemini-by-code §3: a request that only onebrowser's code may work is not worked later than this after it was opened; its sender withdraws it then. */
+export const CODE_LATE_MS = 60_000;
+
+/** Whether a document's body asks for onebrowser's code alone. */
+function codeOnly(data: Record<string, unknown>): boolean {
+  const body = data["body"];
+  return !!body && typeof body === "object" && (body as { driver?: unknown }).driver === "code";
+}
+
+/** Whether a document was opened within CODE_LATE_MS, by `openedAt`, or `createdAt` where that is missing; a time that is missing or can't be read is no. */
+export function openedLately(data: Record<string, unknown>, now: number): boolean {
+  const said = data["openedAt"] ?? data["createdAt"];
+  return typeof said === "string" && now - Date.parse(said) <= CODE_LATE_MS;
+}
 
 /** A long-run check (`{check: {run}}`) names no site: it goes to the node that started the run, by the document's `node` (§10.7), whatever sites this one holds. */
 function isCheck(data: Record<string, unknown>): boolean {
@@ -222,7 +239,7 @@ export class SeatRequests {
     if (!(await this.#deps.chromeRunning().catch(() => false))) return;
     let open: FirestoreDocument[];
     try {
-      const looked = (await session.store.where(`users/${session.owner}/bridge/v1`, "requests", "status", "open", POLL_LOOK)).filter((d) => !isProgramDocument(d.data) && d.data["route"] !== "video");
+      const looked = (await session.store.where(`users/${session.owner}/bridge/v1`, "requests", "status", "open", POLL_LOOK)).filter((d) => !isProgramDocument(d.data) && d.data["route"] !== "video" && d.data["route"] !== "speech");
       open = [];
       for (const d of looked) if ((this.#deps.leases?.mine(d.data) ?? true) || (await this.#goneCheck(d))) open.push(d);
     } catch (error) {
@@ -230,7 +247,7 @@ export class SeatRequests {
       return;
     }
     // Asked after the query too: a hold may have gone while it ran.
-    open = open.filter((d) => this.#ours(d));
+    open = open.filter((d) => this.#ours(d) && !(codeOnly(d.data) && this.#deps.busy?.() === true));
     if (!open.length) return;
     for (const path of this.#claimed) if (!open.some((d) => d.path === path)) this.#claimed.delete(path);
     this.#running = true;
@@ -268,6 +285,14 @@ export class SeatRequests {
     if (typeof request === "string") {
       this.#deps.record({ level: "warn", type: "bridge.request_invalid", msg: `a request was answered invalid: ${request}` });
       await this.#finish(store, doc.path, "error", { error: { code: "invalid", message: request } }, lease);
+      return;
+    }
+    if (request.driver === "code" && !openedLately(doc.data, this.#now())) {
+      const { message, kind, sent, detail } = codeRefusal(request.site, `it was not opened within the last ${CODE_LATE_MS / 1000} seconds, or its time can't be read`);
+      const wrote = await this.#finish(store, doc.path, "error", { error: { code: "unavailable", message, detail: { kind, sent } } }, lease);
+      if (wrote.lost) return;
+      if (wrote.written) this.#deps.record({ level: "warn", type: "bridge.request_failed", msg: `a seat request for ${request.site} ended unavailable: ${detail}${triedWords(wrote.tries)}` });
+      else this.#unwritten("error", wrote);
       return;
     }
     // Card P1c (§14.2): of the sites a request names, this node considers only those it holds, in the request's order. A hold may have gone between the

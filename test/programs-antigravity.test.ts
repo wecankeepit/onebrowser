@@ -4,14 +4,15 @@
  * are the adapter's reading.
  */
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, writeFileSync } from "node:fs";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ANTIGRAVITY_MODELS, ANTIGRAVITY_SANDBOX_TOOL, antigravityAdapter, antigravityArgs, antigravityLook, antigravityParser, antigravityUntil, removeAntigravitySession } from "../src/programs/antigravity.ts";
 import { buildCatalog } from "../src/programs/catalog.ts";
 import { PROGRAM_TURN_MAX_BYTES } from "../src/programs/folder.ts";
 import { parseConfig } from "../src/config/load.ts";
+import { Kept } from "../src/programs/keep.ts";
 import { ProgramPool } from "../src/programs/pool.ts";
 import { ProgramService } from "../src/programs/service.ts";
 import { checkRequest, runProgramTurn, type TurnDeps } from "../src/programs/turn.ts";
@@ -508,5 +509,170 @@ describe("the antigravity surface in the program service", () => {
     const doc = svc.catalog("antigravity")!;
     expect(doc).toMatchObject({ site: "antigravity", provider: "google", permissions: ["plan", "default", "accept-edits", "auto"] });
     expect(doc.tools.map((t) => t.label)).toEqual(["sandboxed shell"]);
+  });
+});
+
+describe("an antigravity turn that is to leave nothing (contract program-seats §37)", () => {
+  const WORKING = "some small working files of Antigravity's own";
+  const TITLE = "a short title made from the question, in Antigravity's list of conversations";
+  const OTHER = "99999999-2222-3333-4444-555555555555";
+  const TURN = ["initialize", "session/new", "session/prompt", "session/close"];
+  const LOOK = ["initialize", "session/new", "session/close"];
+  it("removes its conversation and what else bears its id, then starts the program once, and names what can't be judged, on a good turn and a failed one", async () => {
+    for (const s of [{ steps: [{ text: ANSWER }], makeFiles: true }, { promptError: "the model went away", makeFiles: true }] as AcpScenario[]) {
+      const r = rig();
+      const notes = join(r.home, ".gemini", "onebrowser-agy", "annotations");
+      mkdirSync(notes, { recursive: true });
+      writeFileSync(join(notes, `${FAKE_SESSION}.pbtxt`), "x");
+      writeFileSync(join(notes, "99999999-2222-3333-4444-555555555555.pbtxt"), "his");
+      r.fake.scenario(s);
+      const kept = new Kept();
+      /** What was still there of the conversation at each start. */
+      const starts: unknown[] = [];
+      r.deps.startOnce = async (surface) => (starts.push([surface, r.sessionDirs()]), true);
+      const result = await runProgramTurn(r.deps, request({ keep: false, kept }));
+      if (result.ok) result.cleanup();
+      expect(starts).toEqual([["antigravity", { conversations: [], brain: [] }]]);
+      expect(r.sessionDirs()).toEqual({ conversations: [], brain: [] });
+      expect(readdirSync(notes)).toEqual(["99999999-2222-3333-4444-555555555555.pbtxt"]);
+      expect(kept.list().map((k) => k.what)).toEqual([WORKING]);
+      expect(r.store.unkeptTurns()).toEqual([]);
+    }
+  });
+
+  it("names the conversation where it couldn't be removed, and leaves the turn marked", async () => {
+    const r = rig();
+    r.fake.scenario({ steps: [{ text: ANSWER }], makeFiles: true });
+    r.deps.adapter = () => ({ ...antigravityAdapter, removeSession: () => false });
+    const kept = new Kept();
+    let starts = 0;
+    r.deps.startOnce = async () => (starts++, true);
+    ok(await runProgramTurn(r.deps, request({ keep: false, kept }))).cleanup();
+    expect(kept.list().map((k) => k.what)).toEqual(["Antigravity's own copy of the conversation", TITLE, WORKING]);
+    expect(starts).toBe(0);
+    expect(r.store.unkeptTurns()).toMatchObject([{ session: FAKE_SESSION }]);
+  });
+
+  it("names the title where that start didn't happen, failed or was too slow, and never loses the answer", async () => {
+    const ways: [TurnDeps["startOnce"], number?][] = [[undefined], [async () => false], [() => { throw new Error("no"); }], [() => new Promise(() => undefined), 300]];
+    for (const [startOnce, budget] of ways) {
+      const r = rig();
+      r.fake.scenario({ steps: [{ text: ANSWER }], makeFiles: true });
+      if (startOnce) r.deps.startOnce = startOnce;
+      const kept = new Kept(budget);
+      const result = ok(await runProgramTurn(r.deps, request({ keep: false, kept })));
+      result.cleanup();
+      expect(result.text).toBe(ANSWER);
+      expect(kept.list()).toEqual([
+        { what: TITLE, why: "Antigravity clears it the next time it starts" },
+        { what: WORKING, why: "they look encrypted and don't say which conversation they are from" },
+      ]);
+      expect(r.store.unkeptTurns()).toEqual([]);
+    }
+  });
+
+  /** The service over the fake program alone: any other command fails the test. */
+  function service(scenario: AcpScenario, now?: () => number) {
+    const fake = makeFakeAcp("fake-agy-k37");
+    fake.scenario(scenario);
+    const home = mkdtempSync(join(tmpdir(), "agy-k37-"));
+    const config = parseConfig(`${configYaml()}\nprograms:\n  enabled: true\n  surfaces:\n    claude-code: { enabled: false }\n    codex: { enabled: false }\n    antigravity: { enabled: true, binary: ${fake.bin} }\n`).programs;
+    const store = new Store(":memory:");
+    const events: { level: string; type: string; msg: string }[] = [];
+    const children: ChildProcess[] = [];
+    const started = (child: ChildProcess) => (children.push(child), child);
+    const none = () => { throw new Error("no other program is started here"); };
+    const svc = new ProgramService({
+      config: () => config, store, root: join(home, "program-work"), env: () => ({ PATH: process.env["PATH"], HOME: home }), home, record: (e) => events.push(e), pressure: () => 1, look: none, ...(now ? { now } : {}),
+      spawn: ((bin: string, args: string[], o: object) => (bin === fake.bin ? started(spawn(bin, args, o as never)) : none())) as never,
+    });
+    const methods = () => fake.received().map((m) => m.method).filter(Boolean);
+    return { svc, fake, store, events, home, methods, children };
+  }
+
+  it("uses the sign-in look for it, past its ten minutes and before the ending, and none after an ordinary turn", async () => {
+    const { svc, methods } = service({ steps: [{ text: ANSWER }], makeFiles: true });
+    const kept = new Kept();
+    ok(await svc.turn(request({ keep: false, kept }))).cleanup();
+    // The look before a first turn, the turn, and the look after it.
+    expect(methods().filter((m) => m !== "session/close")).toEqual([...LOOK, ...TURN, ...LOOK].filter((m) => m !== "session/close"));
+    expect(kept.list().map((k) => k.what)).toEqual([WORKING]);
+    ok(await svc.turn(request({ requestId: "ag-2" }))).cleanup();
+    expect(methods().filter((m) => m === "initialize")).toHaveLength(4);
+  });
+
+  it("doesn't start one beside another turn", async () => {
+    const { svc, methods } = service({ steps: [{ text: ANSWER }], makeFiles: true, holdOn: "HELD" });
+    let stop = false;
+    const other = svc.turn(request({ requestId: "other", cancelled: () => stop, input: [{ role: "user", content: "HELD" }] }));
+    await vi.waitFor(() => expect(methods()).toContain("session/prompt"), 10_000);
+    const kept = new Kept();
+    ok(await svc.turn(request({ requestId: "mine", keep: false, kept }))).cleanup();
+    expect(kept.list().map((k) => k.what)).toEqual([TITLE, WORKING]);
+    // The first look and the two turns.
+    expect(methods().filter((m) => m === "initialize")).toHaveLength(3);
+    stop = true;
+    await other;
+    await svc.close();
+  }, 30_000);
+
+  it("doesn't start one beside another look, which may have begun before the conversation was gone", async () => {
+    let now = Date.parse("2026-12-27T12:00:00Z");
+    const { svc, fake, methods, children } = service({ steps: [], makeFiles: true, holdOn: "HELD" }, () => now);
+    const kept = new Kept();
+    let looking = false;
+    const cancelled = () => {
+      if (looking || !methods().includes("session/prompt")) return looking;
+      // The kept look is too old by now, and the page asks for the catalog.
+      fake.scenario({ sessionAfterMs: 5_000 });
+      now += 11 * 60_000;
+      svc.catalog("antigravity");
+      return (looking = true);
+    };
+    failed(await svc.turn(request({ keep: false, kept, cancelled, deadlineMs: now + 3_600_000, input: [{ role: "user", content: "HELD" }] })));
+    expect(looking).toBe(true);
+    expect(kept.list().map((k) => k.what)).toEqual([TITLE, WORKING]);
+    // The first look, the turn and the page's look, which was not waited for.
+    await vi.waitFor(() => expect(methods().filter((m) => m === "initialize")).toHaveLength(3), 4_000);
+    for (const child of children) child.kill("SIGKILL");
+    await svc.close();
+  }, 30_000);
+
+  it("clears a marked turn's title with the first look of the next start, and adds no second one", async () => {
+    for (const signedOut of [false, true]) {
+      const { svc, store, events, home, methods } = service(signedOut ? { authError: true } : {});
+      const conversations = join(home, ".gemini", "onebrowser-agy", "conversations");
+      mkdirSync(conversations, { recursive: true });
+      writeFileSync(join(conversations, `${FAKE_SESSION}.db`), "x");
+      const id = store.startProgramTurn({ requestId: "cut", surface: "antigravity", model: null, effort: null, tools: [], permission: null, inputChars: 1, filesIn: 0 });
+      store.markUnkept(id, "program", FAKE_SESSION);
+      const second = store.startProgramTurn({ requestId: "cut-2", surface: "antigravity", model: null, effort: null, tools: [], permission: null, inputChars: 1, filesIn: 0 });
+      store.markUnkept(second, "program", OTHER);
+      writeFileSync(join(conversations, `${OTHER}.db`), "x");
+      svc.start();
+      // Before anything can ask for a look, as the heartbeat does here.
+      expect(readdirSync(conversations)).toEqual([]);
+      svc.catalog("antigravity");
+      const said = () => events.filter((e) => e.type === "program.unkept");
+      await vi.waitFor(() => expect(said()).toHaveLength(2), 10_000);
+      svc.catalog("antigravity");
+      await vi.waitFor(() => expect(store.unkeptTurns()).toEqual([]));
+      expect(methods().filter((m) => m === "initialize")).toHaveLength(1);
+      expect(methods()).not.toContain("session/prompt");
+      expect(said().map((e) => [e.level, e.msg.includes(TITLE), e.msg.includes(WORKING)])).toEqual([0, 1].map(() => ["info", signedOut, true]));
+      expect(JSON.stringify(said())).not.toMatch(/1111|9999/);
+      await svc.close();
+    }
+  }, 30_000);
+
+  it("leaves an ordinary turn's annotations where they were", () => {
+    const home = mkdtempSync(join(tmpdir(), "agy-notes-"));
+    const notes = join(home, ".gemini", "onebrowser-agy", "annotations");
+    mkdirSync(notes, { recursive: true });
+    writeFileSync(join(notes, `${FAKE_SESSION}.pbtxt`), "x");
+    expect(removeAntigravitySession(FAKE_SESSION, home)).toBe(true);
+    expect(readdirSync(notes)).toHaveLength(1);
+    expect(removeAntigravitySession("*", home, undefined, true)).toBe(false);
+    expect(readdirSync(notes)).toHaveLength(1);
   });
 });

@@ -4,7 +4,7 @@
  * two's `captureTgifSource`, the locator remembering in the store.
  *
  * The manager's ruling: every M40 model call, the hop chooser's included, uses
- * the front page's key (`front_page.api_key`, `env:GEMINI_API_KEY`), resolved
+ * the front page's key (`front_page.api_key`; none where the settings name none), resolved
  * through the secrets module as the front page resolves it; no second key. It
  * is resolved at the first hop asked for, so a source that needs no hop never
  * waits on it, and a missing key fails only the sources that do, with the
@@ -132,8 +132,15 @@ export const CAPTURE_PICTURES: PicturesOption = {
   select: (extracted) => (isTgifExtracted(extracted) ? [...(extracted.icon ? [{ n: 0, url: extracted.icon }] : []), ...extracted.images.map((image) => ({ n: image.n, url: image.src }))] : []),
 };
 
-/** The front page's key, by reference, when the config has no front page block to name it. */
-export const GEMINI_KEY_REF = "env:GEMINI_API_KEY";
+/**
+ * Google's key for the paid calls, by the reference the settings name (`front_page.api_key`). Where they name none, no such call is made, whatever the environment holds: a key taken out
+ * of the settings is one its owner doesn't want spent (27 December 2026).
+ */
+export async function geminiKey(config: Pick<ResolvedConfig, "front_page">, secrets: { resolve: (ref: string) => Promise<string> }): Promise<string> {
+  const ref = config.front_page?.api_key;
+  if (ref === undefined) throw new Error("the settings name no key for Gemini (front_page.api_key), so it isn't asked");
+  return secrets.resolve(ref);
+}
 
 export interface CapturingDeps {
   registry: Registry;
@@ -743,7 +750,7 @@ export function bmoretgifAsk(deps: Pick<CapturingDeps, "config" | "secrets" | "c
   const block = config.bmoretgif;
   if (!block) throw new Error("there is no bmoretgif block in the config");
   let key: Promise<string> | null = null;
-  return bmoretgifModels(deps, block.model, () => (key ??= deps.secrets.resolve(config.front_page?.api_key ?? GEMINI_KEY_REF)), { models: block.models, resolve: (ref) => deps.secrets.resolve(ref) }).ask;
+  return bmoretgifModels(deps, block.model, () => (key ??= geminiKey(config, deps.secrets)), { models: block.models, resolve: (ref) => deps.secrets.resolve(ref) }).ask;
 }
 
 /**
@@ -760,7 +767,7 @@ export function cardPromptDeps(
   const block = config.bmoretgif;
   if (!block) throw new Error("there is no bmoretgif block in the config");
   let key: Promise<string> | null = null;
-  const apiKey = () => (key ??= deps.secrets.resolve(config.front_page?.api_key ?? GEMINI_KEY_REF));
+  const apiKey = () => (key ??= geminiKey(config, deps.secrets));
   const { ask, image, check } = bmoretgifModels(deps, block.model, apiKey, { models: block.models, resolve: (ref) => deps.secrets.resolve(ref) });
   const reencoder = (deps.reencoder ?? (() => chromeReencoder(deps.registry, "anon")))();
   // `check` beside the prompt edit's deps: finishing pictures re-checks the cards it changed (ab33d9b); a prompt edit is not checked.
@@ -773,7 +780,6 @@ export function capturingAssemble(deps: CapturingDeps): Assemble {
     const config = deps.config();
     const block = config.bmoretgif;
     if (!block) throw new Error("there is no bmoretgif block in the config");
-    const keyRef = config.front_page?.api_key ?? GEMINI_KEY_REF;
     // The run's sources (plan 289b728): the asked ones, in the block's order, or all of them.
     const asked = options?.sources ? new Set(options.sources) : null;
     const chosen = asked ? block.sources.filter((source) => asked.has(source.id)) : block.sources;
@@ -787,7 +793,7 @@ export function capturingAssemble(deps: CapturingDeps): Assemble {
     const stage = options?.runId ?? draft;
     // Resolved once, at the first call that needs it: a hop, or a page's extraction.
     let key: Promise<string> | null = null;
-    const apiKey = () => (key ??= deps.secrets.resolve(keyRef));
+    const apiKey = () => (key ??= geminiKey(config, deps.secrets));
     /**
      * A recording make (plan ae7e658): no model call without a kept answer. No hop is chosen and no page extracted
      * (a source whose listings are not kept is carried, as one not re-read is); collation answers from kept answers

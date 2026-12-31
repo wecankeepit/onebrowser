@@ -10,11 +10,11 @@
  * storage, a URL or a log.
  */
 import { redact } from "./redact.js";
-import { placeChatMessages, sendFailed, ago, fallbackLine, figures as figuresOf, keyCards, keyOutcomeWords, linkParts, money, monthWords, moved, notes as notesOf, planRows, schemeBody, schemeTag, tightestWords, READ_NO_RESULT, readingWords, readOutcome, REVOKE_SENTENCE, createRefresher, sealedDetail } from "./payments-view.js";
+import { placeChatMessages, sendFailed, ago, fallbackLine, figures as figuresOf, keyCards, keyOutcomeWords, linkParts, money, monthWords, moved, notes as notesOf, planRows, companyOf, againWords, refreshTitle, refreshLines, refreshAllWords, schemeBody, schemeTag, tightestWords, READ_NO_RESULT, readingWords, readOutcome, REVOKE_SENTENCE, createRefresher, sealedDetail } from "./payments-view.js";
 
 const TOKEN_KEY = "onebrowser.token";
 const $ = (id) => document.getElementById(id);
-const ui = { overview: $("overview"), figures: $("ov-figures"), strip: $("ov-connected"), subHead: $("sub-head"), keysHead: $("keys-head"), ovPlans: $("ov-plans"), ovPlansEmpty: $("ov-plans-empty"), fallback: $("ov-fallback"), need: $("ov-need"), needBlock: $("k-need-block"), read: $("ov-read"), readBlock: $("k-read-block"), rest: $("ov-rest"), restBlock: $("k-rest-block"), ovPaygEmpty: $("ov-payg-empty"), ovNotes: $("ov-notes"), ovAt: $("ov-at"), pgList: $("pg-list"), pgEmpty: $("pg-empty"), pgHint: $("pg-hint"), subs: $("subs"), subsEmpty: $("subs-empty"), accounts: $("accounts"), empty: $("empty"), note: $("note"), dialog: $("token-dialog"), tokenForm: $("token-form"), tokenInput: $("token-input"), tokenCancel: $("token-cancel") };
+const ui = { overview: $("overview"), figures: $("ov-figures"), strip: $("ov-connected"), subHead: $("sub-head"), keysHead: $("keys-head"), ovPlans: $("ov-plans"), refreshRow: $("ov-refresh-row"), refreshAll: $("ov-refresh-all"), refreshSaid: $("ov-refresh-said"), ovPlansEmpty: $("ov-plans-empty"), fallback: $("ov-fallback"), need: $("ov-need"), needBlock: $("k-need-block"), read: $("ov-read"), readBlock: $("k-read-block"), rest: $("ov-rest"), restBlock: $("k-rest-block"), ovPaygEmpty: $("ov-payg-empty"), ovNotes: $("ov-notes"), ovAt: $("ov-at"), pgList: $("pg-list"), pgEmpty: $("pg-empty"), pgHint: $("pg-hint"), subs: $("subs"), subsEmpty: $("subs-empty"), accounts: $("accounts"), empty: $("empty"), note: $("note"), dialog: $("token-dialog"), tokenForm: $("token-form"), tokenInput: $("token-input"), tokenCancel: $("token-cancel") };
 
 function getToken() {
   try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; }
@@ -42,7 +42,7 @@ async function call(method, path, body) {
   let answer = null;
   try { answer = await response.json(); } catch { /* no body */ }
   if (response.status === 401) { if (!ui.dialog.open) ui.dialog.showModal(); throw new Error("sign in with the API token first"); }
-  if (!response.ok) throw Object.assign(new Error((answer && answer.message) || `the daemon answered ${response.status}`), { code: answer && answer.error, holder: answer && answer.holder });
+  if (!response.ok) throw Object.assign(new Error((answer && answer.message) || `the daemon answered ${response.status}`), { code: answer && answer.error, holder: answer && answer.holder, nextAt: answer && answer.nextAt });
   return answer;
 }
 
@@ -80,9 +80,10 @@ function checked(account) {
 
 let catalog = [];
 
-function providerOptions(select, otherLabel) {
+/** `forPlan`: a subscription is the company's, so its list does not name the paid APIs. */
+function providerOptions(select, otherLabel, forPlan = false) {
   select.replaceChildren();
-  for (const p of catalog) select.append(el("option", { value: p.id, textContent: p.name }));
+  for (const p of catalog) select.append(el("option", { value: p.id, textContent: forPlan ? companyOf(p.name) : p.name }));
   select.append(el("option", { value: "other", textContent: "Another provider…" }));
   const sync = () => { otherLabel.hidden = select.value !== "other"; };
   select.addEventListener("change", sync);
@@ -133,38 +134,41 @@ function tileLink(href, text, title) {
 }
 
 /**
- * Card P1b and P1c: "Read now" for a tile whose verdict rests on a page's reading. The owner's own press posts to the page's read route, which has
- * its own hourly cap, and a refusal is shown in the route's words. The read runs a minute or so, so the tile shows it: the button is off and says what it
- * is reading, since when, with a running clock; the page-states route (a GET that starts nothing) is looked at every 5 seconds until the page's last visit
- * changes or three minutes pass; then the outcome is said in plain words. The state is kept here, not in the tile, because the tile is drawn again.
+ * "Refresh" on a plan's row: its usage now, from each of its sources (plan-refresh.ts). A program, the provider's API or a Claude question answers within the request. A page
+ * takes a minute or so: the page-states route (a GET that starts nothing) is looked at every 5 seconds until its last visit changes or three minutes pass. The state is
+ * kept here, not in the row, because the rows are drawn again. Nothing here runs but at a press.
  */
-const readNow = new Map();
+const refreshing = new Map();
 const READ_POLL_MS = 5000;
 const READ_GIVE_UP_MS = 3 * 60_000;
 let lastOverview = null;
 const clock = (t) => new Date(t).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-function readNowBlock(r) {
-  const state = readNow.get(r.readPageId);
-  const wrap = el("div", { className: "why read" });
+/** A button's running clock, brought on by the second below. */
+function runClock(button, startedAt) {
+  button.classList.add("busy");
+  button.disabled = true;
+  button.dataset.readStarted = String(startedAt);
+  button.textContent = readingWords(Date.now() - startedAt);
+}
+
+function refreshButton(r) {
+  const button = el("button", { type: "button", className: "refresh", title: refreshTitle(r.refresh) }, "Refresh");
+  button.setAttribute("aria-label", `Refresh ${r.name}`);
+  const state = refreshing.get(r.id);
   if (state && state.busy) {
-    const busy = el("button", { type: "button", className: "read-now busy", disabled: true });
-    busy.dataset.readStarted = String(state.startedAt);
-    busy.dataset.readLabel = r.readPageLabel || "";
-    busy.textContent = readingWords(r.readPageLabel, clock(state.startedAt), Date.now() - state.startedAt);
-    wrap.append(busy);
-    return wrap;
+    runClock(button, state.startedAt);
+    return button;
   }
-  const button = el("button", { type: "button", className: "read-now", title: "Read this provider's page in your Chrome now (once an hour at most)" }, "Read now");
-  button.addEventListener("click", () => void pressReadNow(r));
-  wrap.append(button);
-  if (state && state.text) {
-    const outcome = el("span", { className: "read-outcome" }, " ", state.text);
-    outcome.dataset.tone = state.tone || "";
-    if (state.href) outcome.append(" ", goLink(state.href, "open the page"));
-    wrap.append(outcome);
+  // Off only where nothing of it can be read yet; it comes back by itself.
+  if (r.refresh.every((s) => s.nextAt)) {
+    const next = r.refresh.map((s) => s.nextAt).sort()[0];
+    button.disabled = true;
+    button.dataset.againAt = next;
+    button.textContent = againWords(next);
   }
-  return wrap;
+  button.addEventListener("click", () => void pressRefresh(r));
+  return button;
 }
 
 async function pageStateOf(pageId) {
@@ -172,43 +176,112 @@ async function pageStateOf(pageId) {
   return answer.pages.find((p) => p.id === pageId) || null;
 }
 
-async function pressReadNow(r) {
-  const pageId = r.readPageId;
-  if (readNow.get(pageId)?.busy) return;
-  let before = null;
-  try { before = (await pageStateOf(pageId))?.lastAt ?? null; } catch { /* the press still goes; any change of the last visit then counts */ }
-  const state = { busy: true, startedAt: Date.now(), before, text: "", tone: "", href: "" };
-  readNow.set(pageId, state);
-  if (lastOverview) renderOverview(lastOverview);
+/** The overview fetched and drawn again; null (and what is drawn stays) where it could not be. */
+async function overviewNow() {
   try {
-    await call("POST", `/api/payments/pages/${encodeURIComponent(pageId)}/read`);
-  } catch (error) {
-    // A refusal, in the route's own words.
-    Object.assign(state, { busy: false, text: error.message, tone: "bad" });
-    say(error.message, "bad");
-    if (lastOverview) renderOverview(lastOverview);
-    return;
+    const ov = await call("GET", "/api/payments/overview");
+    renderOverview(ov);
+    return ov;
+  } catch {
+    return null;
   }
-  say(`Reading ${r.provider}'s page now. It takes a minute or two; the tile updates when it has been read.`, "ok");
-  while (Date.now() - state.startedAt < READ_GIVE_UP_MS) {
+}
+
+/** When a plan's figures from a source were read, to see whether a page brought newer ones. */
+function readTimes(ov, planId) {
+  const plan = ov ? ov.plans.find((p) => p.id === planId) : null;
+  if (!plan) return "";
+  const page = plan.allowance && plan.allowance.parts ? plan.allowance.parts.filter((p) => p.source === "page") : plan.allowance ? [plan.allowance] : [];
+  return JSON.stringify([page.map((p) => p.at), plan.planCredit ? plan.planCredit.at : null]);
+}
+
+/** One source asked now. Never throws: a refusal or a failure is a result, in the route's words. */
+async function readSource(r, source) {
+  const name = source.name ? { name: source.name } : {};
+  const before = readTimes(lastOverview, r.id);
+  let answer;
+  try {
+    answer = await call("POST", `/api/payments/subscriptions/${encodeURIComponent(r.id)}/refresh`, { how: source.how });
+  } catch (error) {
+    if (error.nextAt) {
+      await overviewNow();
+      return { ...name, result: "wait", text: againWords(error.nextAt) };
+    }
+    return { ...name, result: "not", text: error.message };
+  }
+  if (answer.outcome !== "started") {
+    await overviewNow();
+    return answer.outcome === "current" ? { ...name, result: "current", text: `already current, read ${ago(answer.at)}` } : { ...name, result: "read", text: "" };
+  }
+  const started = Date.now();
+  while (Date.now() - started < READ_GIVE_UP_MS) {
     await wait(READ_POLL_MS);
     let page = null;
-    try { page = await pageStateOf(pageId); } catch { continue; }
-    if (page && page.lastAt && page.lastAt !== state.before) {
-      let ov = null;
-      try { ov = await call("GET", "/api/payments/overview"); } catch { /* the outcome is said without the overview's figures */ }
-      const plan = ov ? ov.plans.find((p) => p.readPageId === pageId) : null;
-      const fix = ov ? ov.needsYou.find((n) => n.id.endsWith(`:${pageId}`) && ["signed_out", "permission", "challenge"].includes(n.kind)) : null;
-      const said = readOutcome({ code: page.code, at: clock(page.lastAt), credit: plan ? plan.planCredit : null, codeWords: PAGE_CODES, fix });
-      Object.assign(state, { busy: false, text: said.text, tone: said.tone, href: said.href || "" });
-      if (ov) renderOverview(ov);
-      void loadPages();
-      return;
-    }
+    try { page = await pageStateOf(answer.page); } catch { continue; }
+    if (!page || !page.lastAt || page.lastAt === answer.lastAt) continue;
+    const ov = await overviewNow();
+    void loadPages();
+    const fix = ov ? ov.needsYou.find((n) => n.id.endsWith(`:${answer.page}`) && ["signed_out", "permission", "challenge"].includes(n.kind)) : null;
+    const why = readOutcome({ code: page.code, at: clock(page.lastAt), newer: !ov || readTimes(ov, r.id) !== before, codeWords: PAGE_CODES, fix });
+    return why ? { ...name, result: "not", ...why } : { ...name, result: "read", text: "" };
   }
-  Object.assign(state, { busy: false, text: READ_NO_RESULT, tone: "" });
-  if (lastOverview) renderOverview(lastOverview);
+  return { ...name, result: "not", text: READ_NO_RESULT };
 }
+
+/** Pages are read one after another, whichever buttons were pressed; a page read that opening this page began goes first. */
+let pageLine = Promise.resolve();
+function readInLine(r, source) {
+  const turn = pageLine.then(async () => {
+    const from = Date.now();
+    while (refresher.running && Date.now() - from < READ_GIVE_UP_MS) await wait(Math.min(READ_POLL_MS, 1000));
+    return readSource(r, source);
+  });
+  pageLine = turn.catch(() => undefined);
+  return turn;
+}
+
+/** A press on a row: every source of it that can be read now. A second press while it runs is the first one. */
+function pressRefresh(r) {
+  const going = refreshing.get(r.id);
+  if (going && going.busy) return going.done;
+  const state = { busy: true, startedAt: Date.now(), results: [], done: null };
+  refreshing.set(r.id, state);
+  state.done = Promise.all(
+    r.refresh.map((s) => {
+      if (s.nextAt && Date.parse(s.nextAt) > Date.now()) return { ...(s.name ? { name: s.name } : {}), result: "wait", text: againWords(s.nextAt) };
+      return s.how === "page" ? readInLine(r, s) : readSource(r, s);
+    }),
+  ).then((results) => {
+    Object.assign(state, { busy: false, results });
+    if (lastOverview) renderOverview(lastOverview);
+    return results;
+  });
+  if (lastOverview) renderOverview(lastOverview);
+  return state.done;
+}
+
+let refreshingAll = null;
+let refreshAllSaid = "";
+
+function renderRefreshAll(rows) {
+  ui.refreshRow.hidden = !rows.some((r) => r.refresh.length);
+  ui.refreshSaid.textContent = refreshingAll ? "" : refreshAllSaid;
+  if (refreshingAll) return runClock(ui.refreshAll, refreshingAll);
+  ui.refreshAll.classList.remove("busy");
+  ui.refreshAll.disabled = false;
+  delete ui.refreshAll.dataset.readStarted;
+  ui.refreshAll.textContent = "Refresh all";
+}
+
+ui.refreshAll.addEventListener("click", async () => {
+  if (refreshingAll || !lastOverview) return;
+  refreshingAll = Date.now();
+  // The rows' own presses: programs and APIs go together, pages stand in line, and what is within its hour is left.
+  const presses = planRows(lastOverview, providerLabel).map(async (r) => ({ plan: r.name, results: r.refresh.length ? await pressRefresh(r) : [{ result: "not", text: "nothing here can read it" }] }));
+  refreshAllSaid = refreshAllWords(await Promise.all(presses));
+  refreshingAll = null;
+  if (lastOverview) renderOverview(lastOverview);
+});
 
 /** Card PD1: what opening the page asks of the routes that already exist: a key's check, and a page's read (the button's own route, with its limits, holds and refusals). */
 const refresher = createRefresher({
@@ -233,27 +306,41 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void loadOverview();
 });
 
-// The running clock on a button that is reading.
+// The running clock on a button that is reading, and the end of a wait; it asks nothing of the daemon.
 setInterval(() => {
   for (const node of document.querySelectorAll("[data-read-started]")) {
     const started = Number(node.dataset.readStarted);
-    node.textContent = readingWords(node.dataset.readLabel, clock(started), Date.now() - started);
+    node.textContent = readingWords(Date.now() - started);
+  }
+  // Its hour is over: the button can be pressed again.
+  for (const node of document.querySelectorAll("[data-again-at]")) {
+    if (Date.parse(node.dataset.againAt) > Date.now()) continue;
+    delete node.dataset.againAt;
+    node.disabled = false;
+    node.textContent = "Refresh";
   }
 }, 1000);
+
+/** One window: its name, its bar, how much is used, and when it starts again. */
+function windowBar(w) {
+  const bar = el("div", { className: "bar" }, el("i"));
+  bar.firstChild.style.width = `${w.used}%`;
+  const row = el("div", { className: "win" }, el("span", {}, w.name), bar, el("span", {}, w.words));
+  row.dataset.tone = w.tone;
+  if (w.resetsAt) row.append(el("span", { className: "reset" }, resetText(w.resetsAt)));
+  if (w.sub) row.append(el("span", { className: "reset" }, w.sub));
+  return row;
+}
 
 function planRow(r) {
   const node = el("div", { className: "plan" });
   if (r.move) node.dataset.move = r.move;
   const who = el("div", {}, el("div", { className: "who" }, dot(r.move === "you" ? "warn" : r.connected ? "ok" : ""), el("span", { className: "name" }, tileLink(r.pageUrl, r.name, `${r.provider}'s own page for ${r.name}`)), el("span", { className: "price" }, r.price)), el("div", { className: "price" }, r.provider));
   const alw = el("div", { className: "alw" });
-  for (const w of r.windows) {
-    const bar = el("div", { className: "bar" }, el("i"));
-    bar.firstChild.style.width = `${w.used}%`;
-    const row = el("div", { className: "win" }, el("span", {}, w.name), bar, el("span", {}, `${w.used}% used`));
-    row.dataset.tone = w.tone;
-    if (w.resetsAt) row.append(el("span", { className: "reset" }, resetText(w.resetsAt)));
-    if (w.sub) row.append(el("span", { className: "reset" }, w.sub));
-    alw.append(row);
+  for (const w of r.windows) alw.append(windowBar(w));
+  for (const part of r.parts) {
+    const age = el("span", { className: part.stale ? "age stale" : "age" }, part.read);
+    alw.append(el("div", { className: "part" }, el("span", { className: "part-name" }, part.name), age), ...part.windows.map(windowBar));
   }
   if (r.extras.length) alw.append(el("div", { className: "extras" }, r.extras.join(" · ")));
   if (r.note) {
@@ -268,13 +355,19 @@ function planRow(r) {
     alw.append(line);
   }
   if (r.credit) alw.append(el("div", { className: "why credit" }, r.credit));
-  if (r.readPageId) alw.append(readNowBlock(r));
+  const state = refreshing.get(r.id);
+  for (const said of state && !state.busy ? refreshLines(state.results) : []) {
+    const line = el("div", { className: "why refresh-said" }, said.text);
+    line.dataset.tone = said.tone;
+    if (said.href) line.append(" ", goLink(said.href, "open the page"));
+    alw.append(line);
+  }
   if (r.program) {
     const line = el("div", { className: "why program" }, r.program.since ? `${r.program.text} since ${localTime(r.program.since)}` : r.program.text);
     line.dataset.tone = r.program.tone;
     alw.append(line);
   }
-  const when = el("div", { className: r.stale ? "when stale" : "when" }, r.read);
+  const when = el("div", { className: r.stale ? "when stale" : "when" }, r.read ? el("div", {}, r.read) : "", r.refresh.length ? refreshButton(r) : "");
   node.append(who, alw, when);
   return node;
 }
@@ -385,6 +478,7 @@ function renderOverview(ov) {
   const rows = planRows(ov, nameOf);
   ui.subHead.textContent = ov.plans.length ? `${money(ov.top.plansUsd)} a month · allowance read about hourly` : "";
   ui.ovPlans.replaceChildren(...rows.map(planRow));
+  renderRefreshAll(rows);
   ui.ovPlansEmpty.hidden = rows.length > 0;
   const order = fallbackLine(ov);
   ui.fallback.hidden = order.length === 0 || !order.some((p) => p.read);
@@ -554,8 +648,8 @@ function renderPages(answer) {
       const button = el("button", { type: "button" }, "Read now");
       button.disabled = p.held || (p.nextReadNowAt !== null && Date.parse(p.nextReadNowAt) > Date.now());
       button.addEventListener("click", () => void readPageNow(p, button));
-      const state = p.lastAt ? `${PAGE_CODES[p.code] || p.code} · ${when(p.lastAt)}` : "not read yet";
-      return el("li", {}, el("div", { className: "head" }, el("span", { className: "name" }, p.label), el("span", { className: "meta" }, `${providerLabel(p.provider)} · ${p.kind === "plan" ? "plan" : "balance or spend"}`), button), el("div", { className: "meta" }, state));
+      const state = p.lastAt ? `${PAGE_CODES[p.code] || p.code} · ${when(p.lastAt)}${p.by ? ` · read by ${p.by === "code" ? "onebrowser, no AI" : "Claude"}` : ""}` : "not read yet";
+      return el("li", {}, el("div", { className: "head" }, el("span", { className: "name" }, p.label), el("span", { className: "meta" }, `${p.about || providerLabel(p.provider)} · ${p.kind === "plan" ? "plan" : "balance or spend"}`), button), el("div", { className: "meta" }, state));
     }),
   );
   ui.pgEmpty.hidden = rows.length > 0;
@@ -674,7 +768,7 @@ async function load() {
     if (catalog.length === 0) {
       catalog = (await call("GET", "/api/payments/providers")).providers;
       providerOptions($("add-provider"), $("add-other-label"));
-      providerOptions($("sub-provider"), $("sub-other-label"));
+      providerOptions($("sub-provider"), $("sub-other-label"), true);
       $("sub-provider").addEventListener("change", fillPlans);
       fillPlans();
     }
@@ -861,10 +955,10 @@ $("preview-read").addEventListener("click", async () => {
 let reviewKeys = [];
 let reviewSubs = [];
 
-function providerSelect(value) {
+function providerSelect(value, forPlan = false) {
   const select = el("select");
   select.append(el("option", { value: "", textContent: "which provider?" }));
-  for (const p of catalog) select.append(el("option", { value: p.id, textContent: p.name }));
+  for (const p of catalog) select.append(el("option", { value: p.id, textContent: forPlan ? companyOf(p.name) : p.name }));
   const known = catalog.some((p) => p.id === value);
   if (value && !known) select.append(el("option", { value, textContent: value.replace(/^other:/, "") + " (not in the catalog)" }));
   select.value = value || "";
@@ -882,7 +976,7 @@ async function buildReview(answer) {
   for (const row of answer.subscriptions) {
     const listed = existing.some((s) => s.provider === row.provider && s.plan.toLowerCase() === row.plan.toLowerCase());
     const include = el("input", { type: "checkbox", checked: !listed && row.confidence !== "low" });
-    const provider = providerSelect(row.provider);
+    const provider = providerSelect(row.provider, true);
     const plan = el("input", { type: "text", value: row.plan, maxLength: 80 });
     const price = el("input", { type: "text", value: row.priceUsd === null ? "" : String(row.priceUsd), placeholder: "price, $", inputMode: "decimal" });
     const interval = el("select", null, el("option", { value: "month", textContent: "per month" }), el("option", { value: "year", textContent: "per year" }));

@@ -28,11 +28,13 @@ import { zonedToUtc } from "../bmoretgif/ics.ts";
 import { dayIn } from "../front-page/files.ts";
 import { answerOf, WITHHELD } from "../seats/snippets.ts";
 import { redact } from "./redact.ts";
-import { allPages, pageProvider, providerName, sameProvider, type PageRead, type PageSpec } from "./providers.ts";
+import { allPages, pageProvider, pageSubject, providerName, sameProvider, type PageRead, type PageSpec } from "./providers.ts";
 import { pageAllowed, pagesListed, pagesOn } from "./pages-config.ts";
 import type { PaygReadings } from "./readings.ts";
 import { nodeLabel, PLAN_CREDIT_FRESH_MS, PLAN_CREDIT_HOURLY_MS, PLAN_CREDIT_IN_USE_MS, PLAN_CREDIT_READ_EVERY_MS, PLAN_CREDIT_SIGNED_OUT_TURN_MS, PLAN_CREDIT_SIGNED_OUT_WAIT_MS, signedOutCode } from "./plan-credit.ts";
 import { ownZone } from "../config/zone.ts";
+import { differing, figuresFrom, heldIn, shapeOf, unreadIn } from "./figures.ts";
+import { AGREE, type CodeVisit, type Made, type PageTrust } from "./page-code.ts";
 
 /** The call's limits: effort 1, a small step cap (a visit takes about six) and a few minutes. */
 export const PAGE_EFFORT = 1;
@@ -128,6 +130,7 @@ export const PAGE_SCHEMA: Record<string, unknown> = {
         subscriptionUsd: { type: "number", minimum: 0, description: "the dollars of the row labelled subscription credits, the plan's own credit still left" },
         topupUsd: { type: "number", minimum: 0, description: "the dollars of the row labelled top-up credits" },
         spentPeriodUsd: { type: "number", minimum: 0, description: "the dollars of the row labelled spent this period" },
+        grantedUsd: { type: "number", minimum: 0, description: "the dollars the subscription credits row says were provided this period" },
       },
     },
     dueUsd: { type: "number", description: "what is owed for this month, in US dollars" },
@@ -146,7 +149,7 @@ const WORDS: Record<PageRead, string> = {
   due: "the amount due this month (dueUsd)",
   promo: "each promotional credit the page lists, only where it states the amount remaining and the amount it was (promo: its name, remainingUsd, ofUsd, and expiresAt as YYYY-MM-DD where the page gives an expiry). A promotional credit is not the balance: leave it out of balanceUsd",
   spent: "the spend in US dollars and whether it is for the day or the month (spentUsd, period)",
-  split: "the credit as the page divides it, in US dollars: the row labelled subscription credits (split.subscriptionUsd), the row labelled top-up credits (split.topupUsd) and the row labelled spent this period (split.spentPeriodUsd). Give each only where the page states it with that label; a total, a balance or any other row is not one of them",
+  split: "the credit as the page divides it, in US dollars: the row labelled subscription credits (split.subscriptionUsd), the row labelled top-up credits (split.topupUsd), the row labelled spent this period (split.spentPeriodUsd) and what the subscription credits row says was provided this period (split.grantedUsd). Give each only where the page states it with that label; a total, a balance or any other row is not one of them",
 };
 
 /** The call's words. The scan code is given once, to be copied character for character; nothing of the page is asked for beyond `reads`. */
@@ -196,7 +199,7 @@ export interface PageReading {
   spentUsd: number | null;
   period: "day" | "month" | null;
   /** Card N1: the credit as the page divides it (what the plan grants left, the account holder's own top-up, this period's spend); null unless the page stated both of the first two. */
-  split: { subscriptionUsd: number; topupUsd: number; spentPeriodUsd: number | null } | null;
+  split: { subscriptionUsd: number; topupUsd: number; spentPeriodUsd: number | null; grantedUsd?: number } | null;
 }
 
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
@@ -356,8 +359,9 @@ export function readingFrom(answer: unknown, page: PageSpec, when: { at: Date; z
     const part = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1e7 ? cents(v) : null);
     const subscriptionUsd = part(sp?.["subscriptionUsd"]);
     const topupUsd = part(sp?.["topupUsd"]);
+    const grantedUsd = part(sp?.["grantedUsd"]);
     // Both halves or none: a plan credit with no top-up beside it (or the reverse) is not a division the gate may rest on.
-    if (subscriptionUsd !== null && topupUsd !== null) reading.split = { subscriptionUsd, topupUsd, spentPeriodUsd: part(sp?.["spentPeriodUsd"]) };
+    if (subscriptionUsd !== null && topupUsd !== null) reading.split = { subscriptionUsd, topupUsd, spentPeriodUsd: part(sp?.["spentPeriodUsd"]), ...(grantedUsd !== null ? { grantedUsd } : {}) };
   }
   // A good answer holding none of the figures asked for is a page that did not state them.
   const figures = [reading.plan, reading.renewsOn, reading.usage, reading.extras, reading.promo, reading.balanceUsd, reading.dueUsd ?? null, reading.spentUsd, reading.split].filter((v) => v !== null).length;
@@ -413,8 +417,16 @@ interface Visit {
   at: Date;
   /** The page's text was read under a clean scan. */
   readClean: boolean;
+  /** The page's build (`shapeOf`), where the code read it. */
+  shape?: string[];
+  /** What the code read on it and what it only saw spoken of. */
+  made?: Made;
+  /** The code's own visit just before Claude's, not compared yet. */
+  beside?: Visit | null;
   /** The call's tool words in order. */
   trail: string[];
+  /** onebrowser's own code read it, and no AI model. */
+  by?: "code";
   steps: number;
   ms: number;
   /** The event's `; calls: ...` text. */
@@ -434,6 +446,8 @@ export interface PageState {
   id: string;
   provider: string;
   providerName: string;
+  /** What the page is about, in the owner's words: their plan ("Google AI Pro") for a plan page, the provider's API for a console page. */
+  about: string;
   kind: "plan" | "console";
   label: string;
   reads: PageRead[];
@@ -442,6 +456,8 @@ export interface PageState {
   lastAt: string | null;
   code: string | null;
   held: boolean;
+  /** Who read the page last: onebrowser's own code or Claude; null where it isn't known. */
+  by: "code" | "claude" | null;
   heldWhy: string | null;
   /** When the owner's button may read it again. */
   nextReadNowAt: string | null;
@@ -478,6 +494,9 @@ export interface PageReaderDeps {
    * (at most every 20 minutes) and at least hourly, so the plan credit the gate rests on stays fresh. Absent: only the daily slot reads it.
    */
   hermesUsedAt?: () => number | null;
+  /** The page read by onebrowser's own extension, with no AI model (src/payments/page-code.ts), behind `payments.pages_code`; and what is remembered of each page's agreement. */
+  byCode?: (url: string) => Promise<CodeVisit> | null;
+  trust?: PageTrust;
   /** Card NC1: this node's name (config `node`); absent or empty is "mini". A visit's state records it, and the wait after a signed-out visit applies only to a visit made by this node. */
   node?: () => string | null | undefined;
 }
@@ -526,6 +545,21 @@ export class PageReader {
     return (this.#deps.now ?? (() => new Date()))();
   }
 
+  /** Whether the extension reads account pages here at all. */
+  #codeOn(): boolean {
+    return this.#deps.config()?.pages_code === true && this.#deps.byCode !== undefined && this.#deps.trust !== undefined;
+  }
+
+  /** Whether the code reads this page alone: its figures were Claude's often enough. */
+  #alone(id: string): boolean {
+    return this.#codeOn() && this.#deps.trust!.sure(id);
+  }
+
+  /** Whether the page can be read now: by the code alone, or while Claude can run. */
+  #able(id: string): boolean {
+    return this.#alone(id) || this.#deps.driver().ok;
+  }
+
   /** Card NC1: whether the page's last visit was this node's own and ended signed out (or sent elsewhere). A state another node's visit left, or one with no node, is not: only the node that visited waits. */
   #signedOutHere(pageId: string): boolean {
     const row = this.#deps.store.paygPageState(pageId);
@@ -545,6 +579,7 @@ export class PageReader {
         id: page.id,
         provider,
         providerName: providerName(provider),
+        about: pageSubject(page, subs),
         kind: page.kind,
         label: page.label,
         reads: [...page.reads],
@@ -552,6 +587,7 @@ export class PageReader {
         lastAt: state?.lastAt ?? null,
         code: state?.code ?? null,
         held: !!state?.heldAt,
+        by: this.#deps.trust?.by(page.id) ?? null,
         heldWhy: state?.heldWhy ?? null,
         nextReadNowAt: state && now - Date.parse(state.lastAt) < READ_NOW_EVERY_MS ? new Date(Date.parse(state.lastAt) + READ_NOW_EVERY_MS).toISOString() : null,
       };
@@ -583,7 +619,7 @@ export class PageReader {
     if (opts.manual && state.nextReadNowAt) return "paced";
     if (this.#running) return "reading";
     if (this.#deps.makeRunning()) return "make_running";
-    if (!this.#deps.driver().ok) return "driver_waiting";
+    if (!this.#able(id)) return "driver_waiting";
     return null;
   }
 
@@ -614,7 +650,7 @@ export class PageReader {
     const used = this.#deps.hermesUsedAt?.() ?? null;
     if (used === null || at.getTime() - used > PLAN_CREDIT_IN_USE_MS) return;
     if (!pageAllowed(this.#deps.config()?.pages, PLAN_CREDIT_PAGE_ID) || this.#deps.blocked?.()) return;
-    if (this.#running || this.#deps.makeRunning() || !this.#deps.driver().ok) return;
+    if (this.#running || this.#deps.makeRunning() || !this.#able(PLAN_CREDIT_PAGE_ID)) return;
     const page = allPages().find((p) => p.id === PLAN_CREDIT_PAGE_ID);
     if (!page) return;
     const state = (await this.pages()).find((p) => p.id === page.id);
@@ -664,7 +700,7 @@ export class PageReader {
     for (const end = Date.now() + waitMs; this.#running && Date.now() < end; ) await sleep(500);
     if (fresh()) return true;
     if (this.#running) return false;
-    if (!pageAllowed(this.#deps.config()?.pages, PLAN_CREDIT_PAGE_ID) || this.#deps.blocked?.() || this.#deps.makeRunning() || !this.#deps.driver().ok) return false;
+    if (!pageAllowed(this.#deps.config()?.pages, PLAN_CREDIT_PAGE_ID) || this.#deps.blocked?.() || this.#deps.makeRunning() || !this.#able(PLAN_CREDIT_PAGE_ID)) return false;
     const state = (await this.pages()).find((p) => p.id === page.id);
     if (!state?.applies || state.held || this.#running) return false;
     // Card NC1: the turn is refused at once within ten minutes of a visit that found the page signed out; after that, one new try per turn.
@@ -707,15 +743,17 @@ export class PageReader {
 
   /** The schedule's minute: the due pages one after another when nothing stops them. */
   async tick(at: Date = this.#now()): Promise<void> {
-    if (this.#running || this.#deps.blocked?.() || this.#deps.makeRunning() || !this.#deps.driver().ok) return;
-    const due = await this.due(at);
+    if (this.#running || this.#deps.blocked?.() || this.#deps.makeRunning()) return;
+    const due = (await this.due(at)).filter((id) => this.#able(id));
     // A look awaited above: another read (card N1's) may have started in the meantime.
     if (!due.length || this.#running) return;
     const slot = this.#slot(at)!;
     this.#running = true;
     try {
       for (const id of due) {
-        if (this.#deps.blocked?.() || this.#deps.makeRunning() || !this.#deps.driver().ok) break;
+        if (this.#deps.blocked?.() || this.#deps.makeRunning()) break;
+        // Claude gone in the meantime: the pages the code reads alone go on.
+        if (!this.#able(id)) continue;
         this.#tried.set(id, slot.day);
         await this.#read(allPages().find((p) => p.id === id)!).catch((error: Error) => this.#deps.record({ level: "warn", type: "payments.page", msg: `${id}: the visit broke (${error.name})` }));
       }
@@ -730,8 +768,9 @@ export class PageReader {
    * browse is not configured.
    */
   async #read(page: PageSpec): Promise<PageOutcome | null> {
-    let visit = await this.#visit(page);
+    let visit = await this.#look(page);
     if (!visit) return null;
+    const first = visit;
     let steps = visit.steps;
     let ms = visit.ms;
     let calls = visit.calls;
@@ -739,9 +778,9 @@ export class PageReader {
     // (a page that fills in late shows a zero before its figures arrive).
     const none = visit.code === "not_on_page" && visit.readClean;
     const zero = !none && visit.code === "ok" && visit.reading !== null && (await this.#zeroAgainstHistory(page, visit.reading));
-    if ((none || zero) && !this.#deps.blocked?.() && !this.#deps.makeRunning() && this.#deps.driver().ok) {
+    if ((none || zero) && !this.#deps.blocked?.() && !this.#deps.makeRunning() && this.#able(page.id)) {
       await (this.#deps.settle ?? ((wait: number) => new Promise<void>((done) => setTimeout(done, wait))))(SETTLE_MS);
-      const again = await this.#visit(page);
+      const again = visit.by === "code" ? await this.#codeVisit(page) : await this.#visit(page);
       if (again) {
         steps += again.steps;
         ms += again.ms;
@@ -752,6 +791,8 @@ export class PageReader {
         else if (zero) visit = { ...visit, code: "zero_unconfirmed", reading: null };
       } else if (zero) visit = { ...visit, code: "zero_unconfirmed", reading: null };
     } else if (zero) visit = { ...visit, code: "zero_unconfirmed", reading: null };
+    // The two readings are compared only where the first one stands: a figure read before the page had filled in proves nothing.
+    if (first.beside) calls = `${calls}${this.#besideClaude(page, first, visit === first)}`;
     const { code, reading, at } = visit;
     const kept = code === "ok" && reading ? this.#keep(page, reading, at) : 0;
     const hold = HOLDS[code] ?? null;
@@ -762,7 +803,7 @@ export class PageReader {
     this.#deps.record({
       level,
       type: "payments.page",
-      msg: `${page.id}: ${code}${code === "ok" ? `; ${kept} figure${kept === 1 ? "" : "s"} kept` : ""}${hold ? "; the page is held" : ""}; ${steps} steps, ${ms} ms${calls}`,
+      msg: `${page.id}: ${code}${code === "ok" ? `; ${kept} figure${kept === 1 ? "" : "s"} kept` : ""}${hold ? "; the page is held" : ""}; ${steps} steps, ${ms} ms${this.#codeOn() ? `; read by ${visit.by === "code" ? "code" : "Claude"}` : ""}${calls}`,
     });
     this.#deps.sawPage?.(page.id, code, at.getTime());
     return { page: page.id, code, figures: kept };
@@ -784,6 +825,70 @@ export class PageReader {
       if ((zeroBalance && (last.balanceUsd ?? 0) > 0) || (zeroSpent && (last.spentUsd ?? 0) > 0)) return true;
     }
     return false;
+  }
+
+  /** One visit, by whoever it falls to. While a page isn't the code's alone, the code looks first and Claude's visit is the one that counts; the two are compared. */
+  async #look(page: PageSpec): Promise<Visit | null> {
+    if (!this.#codeOn()) return this.#visit(page);
+    const trust = this.#deps.trust!;
+    const own = await this.#codeVisit(page);
+    if (trust.sure(page.id)) {
+      const doubt = own?.made ? trust.doubt(page.id, own.made) : own?.readClean ? "its figures don't hold together" : null;
+      if (!doubt) {
+        if (own) trust.read(page.id, "code", own.at, own.code === "ok" ? undefined : own.shape);
+        return own;
+      }
+      trust.again(page.id, own!.at);
+      this.#deps.record({ level: "info", type: "payments.page", msg: `${page.id}: Claude reads it beside the code again (${doubt})` });
+    }
+    // A key or a check on the page: Claude isn't sent there.
+    if (own && own.code in HOLDS) return own;
+    if (this.#deps.blocked?.() || this.#deps.makeRunning() || !this.#deps.driver().ok) {
+      // Claude's half can't be done now: the page stays due, for when it can.
+      this.#tried.delete(page.id);
+      this.#deps.record({ level: "info", type: "payments.page", msg: `${page.id}: Claude couldn't read it beside the code just now; it stays due` });
+      return null;
+    }
+    const theirs = await this.#visit(page);
+    return theirs && { ...theirs, beside: own };
+  }
+
+  /** What the code made of the page beside Claude's reading, kept for the hand-over and said for the event. */
+  #besideClaude(page: PageSpec, theirs: Visit, stands: boolean): string {
+    const trust = this.#deps.trust!;
+    const own = theirs.beside!;
+    if (!stands || theirs.code === "zero_unconfirmed" || !own.reading || !own.made || !theirs.reading || !theirs.readClean || (theirs.code !== "ok" && theirs.code !== "not_on_page")) {
+      trust.read(page.id, "claude", theirs.at);
+      return `; the code: ${own.calls.replace(/^; /, "") || "not compared"}`;
+    }
+    const differs = theirs.code === "ok" ? differing(own.reading, theirs.reading) : ["Claude found no figure"];
+    trust.compared(page.id, differs, own.made, own.shape ?? [], theirs.at);
+    return differs.length ? `; the code differs in ${differs.join(", ")}` : `; the code's figures are the same${trust.sure(page.id) ? ", and it reads this page alone from now on" : ` (1 of ${AGREE})`}`;
+  }
+
+  /** One visit by onebrowser's own code: the page's text behind the key scan, and the figures it names for certain. Null where browse is not configured. */
+  async #codeVisit(page: PageSpec): Promise<Visit | null> {
+    const running = this.#deps.byCode!(page.url);
+    if (!running) return null;
+    const got = await running.catch((error: Error): CodeVisit => ({ code: "failed", why: `it broke (${error.name})`, ms: 0 }));
+    const at = this.#now();
+    const visit = { reading: null, at, readClean: false, trail: [], by: "code" as const, steps: 0, ms: got.ms };
+    if (got.code !== "text") {
+      return { ...visit, code: got.code === "absent" ? "chrome_absent" : got.code, calls: `; ${got.why}` };
+    }
+    const zone = this.#deps.seats()?.timezone ?? ownZone();
+    const answer = figuresFrom(got.text, page, dayIn(zone, at));
+    // Card w2-tinker: a labelled page's figures are those under its own headings.
+    if (page.labelled) {
+      const own = labelledFigures(got.text, page.labelled);
+      const figures = "figures" in own ? own.figures : {};
+      Object.assign(answer, { code: "figures" in own ? "ok" : "not_on_page", balanceUsd: figures.balance, dueUsd: figures.due });
+    }
+    const made = readingFrom(answer, page, { at, zone });
+    const shape = shapeOf(got.text);
+    if ("why" in made) return { ...visit, readClean: true, code: made.why, calls: "" };
+    const held = heldIn(made.reading);
+    return { ...visit, readClean: true, code: made.reading.code, reading: made.reading, shape, made: { held, unread: unreadIn(got.text, page, held) }, calls: "" };
   }
 
   /** One call on a page: its gate, its answer and its code; nothing is stored here. Null when browse is not configured. */
@@ -940,7 +1045,7 @@ export class PageReader {
   async #consoleRows(page: PageSpec, reading: PageReading, at: Date): Promise<void> {
     const provider = pageProvider(page);
     // Card N1: the division of the credit is the provider's, kept once, not once per key.
-    if (reading.split) this.#deps.store.addPlanCreditReading({ provider, at: at.toISOString(), subscriptionUsd: reading.split.subscriptionUsd, topupUsd: reading.split.topupUsd, spentPeriodUsd: reading.split.spentPeriodUsd });
+    if (reading.split) this.#deps.store.addPlanCreditReading({ provider, at: at.toISOString(), subscriptionUsd: reading.split.subscriptionUsd, topupUsd: reading.split.topupUsd, spentPeriodUsd: reading.split.spentPeriodUsd, grantedUsd: reading.split.grantedUsd ?? null });
     for (const account of (await this.#deps.accounts()).filter((a) => sameProvider(a.provider, provider))) {
       // A page that reads promotional credits states them whole, none included; a page that does not read them leaves the last stated ones standing.
       this.#deps.ledger.recordPage(account.id, { balanceUsd: reading.balanceUsd, spentUsd: reading.spentUsd, period: reading.period, ...(reading.dueUsd != null ? { note: `${reading.dueUsd < 0 ? "-" : ""}$${Math.abs(reading.dueUsd).toFixed(2)} due this month` } : {}), ...(page.reads.includes("promo") ? { promo: reading.promo ?? [] } : {}) }, at, page.id);

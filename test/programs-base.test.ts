@@ -68,6 +68,12 @@ describe("the turn's folder", () => {
     }
   });
 
+  it("names the type of a video or a sound a program left", () => {
+    const folder = makeTurnFolder(root(), "media-types");
+    for (const name of ["a.mp4", "b.webm", "c.mov", "d.mp3", "e.m4a", "f.wav", "g.ogg"]) writeFileSync(join(folder.dir, name), "x");
+    expect(listArtifacts(folder).artifacts.map((a) => a.mime).sort()).toEqual(["audio/mp4", "audio/mpeg", "audio/ogg", "audio/wav", "video/mp4", "video/quicktime", "video/webm"]);
+  });
+
   it("writes inbox files under safe names and lists artifacts outside the inbox only", () => {
     const folder = makeTurnFolder(root(), "r");
     expect(safeName("../../etc/passwd")).toBe("passwd");

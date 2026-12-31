@@ -671,7 +671,7 @@ describe("nothing in the page or its rules names anybody", () => {
     for (const file of files) {
       expect(existsSync(join(PAGE_DIR, file)), file).toBe(true);
       // The two collections are named by the shared recorder's own name; that name stands nowhere else.
-      expect(readFileSync(join(PAGE_DIR, file), "utf8").replace(/\bwikiware(Visits|Days)\b/g, ""), file).not.toMatch(forbidden);
+      expect(readFileSync(join(PAGE_DIR, file), "utf8").replace(/\bwikiware(Visits|Days|-asked)\b/g, ""), file).not.toMatch(forbidden);
     }
   });
 });

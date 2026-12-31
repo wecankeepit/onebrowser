@@ -7,7 +7,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync } from
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CODEX_EFFORTS, CODEX_KEYS, CODEX_PERMISSIONS, CODEX_TOOLS, codexAdapter, codexArgs, codexParser, codexUntil } from "../src/programs/codex.ts";
+import { CODEX_EFFORTS, CODEX_FLAGS, CODEX_KEYS, CODEX_PERMISSIONS, CODEX_TOOLS, codexAdapter, codexArgs, codexParser, codexUntil } from "../src/programs/codex.ts";
+import { Kept } from "../src/programs/keep.ts";
 import { ProgramPool } from "../src/programs/pool.ts";
 import { runProgramTurn, type TurnDeps } from "../src/programs/turn.ts";
 import type { ProgramRequest, TurnResult } from "../src/programs/types.ts";
@@ -300,5 +301,30 @@ describe("a codex turn", () => {
     expect(failed(await runProgramTurn(r.deps, request({ tools: ["none", "web search"] })))).toMatchObject({ error: "invalid" });
     expect(failed(await runProgramTurn(r.deps, request({ tools: ["none"], permission: "workspace-write" })))).toMatchObject({ error: "invalid" });
     expect(readdirSync(r.root)).toEqual([]);
+  });
+});
+
+describe("a codex turn that is to leave nothing (contract program-seats §37)", () => {
+  const lines = [{ type: "item.completed", item: { id: "i", type: "agent_message", text: ANSWER } }, { type: "turn.completed", usage: { input_tokens: 1, output_tokens: 1 } }];
+  it("names Codex's own log, once it ran, and nothing where it was never started", async () => {
+    const r = rig();
+    r.fake.scenario({ lines });
+    const kept = new Kept();
+    ok(await runProgramTurn(r.deps, request({ keep: false, kept }))).cleanup();
+    expect(kept.list()).toEqual([{ what: "Codex's own log", why: "what it holds isn't known yet, and it is one log for all its turns" }]);
+    const none = new Kept();
+    r.deps.binary = () => "/no/such/codex";
+    failed(await runProgramTurn(r.deps, request({ keep: false, kept: none })));
+    expect(none.list()).toEqual([]);
+  });
+
+  it("doesn't name it for a turn in the box, whose Codex home goes with the turn", async () => {
+    const r = rig();
+    r.fake.scenario({ lines });
+    r.deps.switches = async () => CODEX_FLAGS;
+    r.deps.box = () => ({ command: r.fake.bin, prefix: [], env: { HOME: r.root, CODEX_HOME: r.root, TMPDIR: r.root, CODEX_REFRESH_TOKEN_URL_OVERRIDE: "x" }, unrenewed: "x" });
+    const kept = new Kept();
+    ok(await runProgramTurn(r.deps, request({ keep: false, kept, tools: ["web search"], permission: "read-only", webOnly: {} }))).cleanup();
+    expect(kept.list()).toEqual([]);
   });
 });

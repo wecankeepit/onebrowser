@@ -2,7 +2,8 @@
  * The `antigravity` surface (program seats, contract §17 and §19): Google's Antigravity CLI, `agy acp`, on the owner's
  * Google account (`oauth-personal`). The CLI is Google's own, installed by Google's installer, and is used through a supported
  * interface (the Agent Client Protocol, JSON-RPC lines over stdio), unmodified, in its own sign-in. onebrowser never reads a
- * token, never calls `agy usage` and no Google endpoint itself.
+ * token and calls no Google endpoint itself. What is left of the plan it asks Google's own command, `agy usage --json` (src/payments/limit-readers.ts;
+ * until 27 December 2026 that was ruled out here): about 3 s, no tokens.
  *
  * MEASURED 7 DECEMBER 2026 (agy 1.5.25, signed in, Google AI Pro): initialize (protocolVersion 1), `session/new {cwd,
  * mcpServers: []}` (about 10 s: it starts the language server), `session/prompt`, `session/close`; the model and thinking level
@@ -347,19 +348,21 @@ function isDataDiskFolder(root: string, dataDir: string): boolean {
  * Remove the conversation and brain folder of the turn's own session under our own app-data folder: by the id the program's own
  * stream gave (checked against a uuid pattern), never by listing, and only where the real path stays inside `<home>/.gemini` or
  * is the data disk's own `agy-app-data` folder that `~/.gemini/onebrowser-agy` links to (`dataDir` names its parent).
+ * `whole` (contract program-seats §37) takes the conversation's file under `annotations` too. True where nothing under that id is left.
  */
-export function removeAntigravitySession(sessionId: string, home: string, dataDir?: string): void {
-  if (!SESSION_ID.test(sessionId) || !home) return;
+export function removeAntigravitySession(sessionId: string, home: string, dataDir?: string, whole = false): boolean {
+  if (!SESSION_ID.test(sessionId) || !home) return false;
   try {
     const gemini = realpathSync(join(home, ".gemini"));
     const root = realpathSync(join(gemini, ANTIGRAVITY_APP_DATA));
     // Inside `~/.gemini`, or, where the folder is the link to the data disk, exactly that folder's own real path and no other.
-    if (!root.startsWith(gemini + sep) && !(dataDir && isAbsolute(dataDir) && isDataDiskFolder(root, dataDir))) return;
-    for (const target of [join(root, "conversations", `${sessionId}.db`), join(root, "conversations", `${sessionId}.db-wal`), join(root, "conversations", `${sessionId}.db-shm`), join(root, "brain", sessionId)]) {
-      rmSync(target, { recursive: true, force: true });
-    }
+    if (!root.startsWith(gemini + sep) && !(dataDir && isAbsolute(dataDir) && isDataDiskFolder(root, dataDir))) return false;
+    const targets = [join(root, "conversations", `${sessionId}.db`), join(root, "conversations", `${sessionId}.db-wal`), join(root, "conversations", `${sessionId}.db-shm`), join(root, "brain", sessionId), ...(whole ? [join(root, "annotations", `${sessionId}.pbtxt`)] : [])];
+    for (const target of targets) rmSync(target, { recursive: true, force: true });
+    return !targets.some((target) => existsSync(target));
   } catch {
     // Never fatal: a folder that is not there has nothing to remove.
+    return false;
   }
 }
 
@@ -461,6 +464,16 @@ export const antigravityAdapter: Adapter = {
   parser: (settings, prompt) => antigravityParser(settings ?? { tools: [], folder: "" }, prompt ?? ""),
   fixedEnv: () => ({ AGY_CLI_DISABLE_AUTO_UPDATE: "true" }),
   removeSession: removeAntigravitySession,
+  // No `unsaid`: the prompt is sent into a session that has been named. Measured on a real turn with a made-up word in it (27 December 2026): after the removal the word is in no log and no
+  // other file, but a title of a few words made from the question stands in `conversation_summaries.db` until the program next starts, which takes the whole row out. So it is started once,
+  // by the look below, which asks nothing; its database is never written to from here. What can't be judged is `implicit`: a file of 300 to 400 bytes a start, under an id of its own.
+  leaves: {
+    name: "Antigravity",
+    stays: [
+      { what: "some small working files of Antigravity's own", why: "they look encrypted and don't say which conversation they are from" },
+    ],
+    untilStart: { what: "a short title made from the question, in Antigravity's list of conversations", why: "Antigravity clears it the next time it starts" },
+  },
   prepare: (home, dataDir) => void ensureAntigravityAppData(home, dataDir),
   loginCheck: { args: [], signedIn: () => null, drive: antigravityLook, ttlMs: 10 * 60_000 },
 };

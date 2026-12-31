@@ -145,7 +145,7 @@ export function watched(deps: WatchDeps): Watched[] {
   // Card PA1: the AI that sorts the stories is one thing for all the pages, which share the front page's settings; it goes with the first page's job.
   // A row is kept of it from its first trouble on.
   const sorting = sortingOf(read.map(({ runs }) => runs), deps.now, known("page-model", FRONT_AI));
-  if (pages[0] && (sorting.trouble || kept("page-model", FRONT_AI))) {
+  if (pages[0] && pages.some((page) => page.block.api_key !== undefined) && (sorting.trouble || kept("page-model", FRONT_AI))) {
     const { good, trouble } = sorting;
     const thing = { kind: "page-model" as const, name: FRONT_AI, label: "The front page's AI", identity: jobIdentity(pageJobName(pages[0].id)), limitDays: KINDS["page-model"], needsBad: true, trouble: true };
     const before = known("page-model", FRONT_AI);

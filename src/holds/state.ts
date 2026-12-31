@@ -7,7 +7,7 @@ import { startOfDay, startOfNextDay } from "../policy/pacing.ts";
 import { dayStart as seatDayStart, nextDayStart as seatNextDayStart, SEAT_CLIENTS } from "../seats/turn-day.ts";
 import { ENGINE_CADENCES } from "../engines/ids.ts";
 import { engineFor, engineIds } from "../engines/index.ts";
-import { dayKey, type Challenge, type ChallengeKind } from "../store/index.ts";
+import { dayKey, RUN_STARTING, type Challenge, type ChallengeKind } from "../store/index.ts";
 import { DOWNLOADS_KEY, SITE_STOP_KEY, VIDEO_DAILY_LIMIT, VIDEO_MIN_GAP_MS } from "../consumers/abcd/video.ts";
 import { samePage, WALL_READ_HERE, type Registry } from "../registry/index.ts";
 /** Card CW1: a copy of a wall seen listed in the holder's hold document, once for each row. */
@@ -278,6 +278,7 @@ export class RegistryHoldState implements HoldStateAdapter {
       inputFnv: run.inputFnv,
       by: run.by,
       address: run.address,
+      ...(run.endedWhy === RUN_STARTING ? { starting: true as const } : {}),
     }));
   }
 
@@ -356,7 +357,7 @@ export class RegistryHoldState implements HoldStateAdapter {
           nextCheckAt: new Date(run.nextCheckAt).toISOString(),
           ...(run.address !== null ? { address: run.address } : {}),
           finishedAt: run.state === "timeout" ? new Date(this.#now()).toISOString() : null,
-          endedWhy: null,
+          endedWhy: run.starting ? RUN_STARTING : null,
         });
         continue;
       }
@@ -380,6 +381,7 @@ export class RegistryHoldState implements HoldStateAdapter {
         finishedAt: null,
         reportChars: null,
         reportFnv: null,
+        endedWhy: run.starting ? RUN_STARTING : null,
       });
     }
     const owed = doc.owed;

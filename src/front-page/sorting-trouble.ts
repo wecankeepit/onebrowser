@@ -41,6 +41,9 @@ export interface PageSorting {
   link: { text: string; url: string } | null;
 }
 
+/** How the reason of a source begins that was read and that nobody sorted: it says nothing of its site. */
+export const NOT_SORTED = "not sorted today: ";
+
 function faultOf(run: Pick<SortRun, "state" | "reason">): Fault | null {
   const reason = run.reason ?? "";
   if (run.state !== "failed") return null;
@@ -56,8 +59,9 @@ function faultOf(run: Pick<SortRun, "state" | "reason">): Fault | null {
   return /could not be reached/.test(reason) ? { kind: "down", why: "it could not be reached" } : null;
 }
 
-/** Whether a source's failed run says nothing of its site: the AI couldn't be used at all, or was out of order for every source. */
+/** Whether a source's failed run says nothing of its site: it was read and nobody could sort it, the AI couldn't be used at all, or was out of order for every source. */
 export function sortingFault(run: SortRun, trouble: SortingTrouble | null): boolean {
+  if (run.reason?.startsWith(NOT_SORTED)) return true;
   const fault = faultOf(run);
   return fault !== null && (fault.kind !== "down" || (trouble !== null && run.at >= trouble.first));
 }
@@ -92,6 +96,8 @@ export function sortingOf(bySource: readonly (readonly SortRun[])[], now: number
   return { good: none.good, trouble: { kind: last.kind, why: last.why, first: first.at, last: last.at, oneDay: first.day === last.day, some: good?.day === first.day } };
 }
 
+const sentence = (words: string): string => `${words[0]!.toUpperCase()}${words.slice(1)}`;
+
 function storiesWords(trouble: SortingTrouble): string {
   const day = dayWords(trouble.first);
   if (!trouble.oneDay) return `no stories have been sorted since ${day}`;
@@ -109,10 +115,9 @@ const HELP: Readonly<Record<Fault["kind"], string>> = {
 /** For the list of failing things and its notice, after "The front page's AI: ". */
 export const troubleWords = (trouble: SortingTrouble): string => `${trouble.why}; ${storiesWords(trouble)}${HELP[trouble.kind]}`;
 
-/** The page's own sentence about its stories, the only one a reader of the hosted copy gets. */
+/** The hosted copy's one sentence about its stories: it has no unsorted headlines, so what it shows is older. */
 export function olderWords(trouble: SortingTrouble): string {
-  const words = storiesWords(trouble);
-  return `${words[0]!.toUpperCase()}${words.slice(1)}${trouble.oneDay && trouble.some ? "; a source that wasn't sorted shows its older ones." : ", so this page shows older ones."}`;
+  return `${sentence(storiesWords(trouble))}${trouble.oneDay && trouble.some ? "; a source that wasn't sorted shows its older ones." : ", so this page shows older ones."}`;
 }
 
 export function pageSorting(trouble: SortingTrouble): PageSorting {
@@ -127,7 +132,7 @@ export function pageSorting(trouble: SortingTrouble): PageSorting {
   const url = kind === "credit" || kind === "limit" ? keyTilePageOf(PROVIDER) : kind === "key" ? keysUrlOf(PROVIDER) : null;
   return {
     since: trouble.first,
-    lines: [`The AI that sorts these stories ${kind === "down" ? "didn't work" : "can't be used"}: ${why}.`, olderWords(trouble), help],
+    lines: [`The AI that sorts these stories ${kind === "down" ? "didn't work" : "can't be used"}: ${why}.`, `${sentence(storiesWords(trouble))}: a source that was read and not sorted shows its site's own headlines.`, help],
     link: url === null ? null : { text: `Open ${AT}'s page for this key`, url },
   };
 }
@@ -135,5 +140,5 @@ export function pageSorting(trouble: SortingTrouble): PageSorting {
 /** What a source says in place of the model's own words, where the AI couldn't be used at all; the page's top says why. */
 export function notSortedNote(run: Pick<SortRun, "state" | "reason"> | null): string | null {
   const fault = run ? faultOf(run) : null;
-  return fault !== null && fault.kind !== "down" ? "not sorted today: the AI that sorts the stories couldn't be used" : null;
+  return fault !== null && fault.kind !== "down" ? `${NOT_SORTED}the AI that sorts the stories couldn't be used` : null;
 }

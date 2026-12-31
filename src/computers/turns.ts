@@ -70,6 +70,8 @@ export interface TurnStore {
   me: () => { id: string; place: string } | null;
   /** A throw: it couldn't be read. */
   read: () => Promise<{ version: string; data: Record<string, unknown> } | null>;
+  /** False: whoever keeps the document strikes out who is gone, and no computer here does (docs/joining-ceremony.md, section 4). */
+  strikes?: () => boolean;
   /** Only if the document still is that version (null: isn't there): its new version, or false where somebody was first. A throw: no answer, so it may have landed, or may yet. */
   write: (version: string | null, change: Change) => Promise<string | false>;
 }
@@ -342,7 +344,7 @@ export class TurnShares {
     }
     const wants = Object.fromEntries(Object.entries(taking).filter((entry): entry is [string, number] => typeof entry[1] === "number"));
     const hand = Object.keys(taking).filter((program) => taking[program] === "hand").sort();
-    const strike = this.#strikes(shared);
+    const strike = this.#deps.store.strikes?.() === false ? null : this.#strikes(shared);
     const over = rise && shared.lost > 0;
     const stands = mine !== null && mine.place === me.place && mine.no === no && same(mine.has, has) && same(mine.wants, wants) && mine.hand.join() === hand.join();
     if (stands && !waits && !anew && !over && !strike) return { change: null, parts };
@@ -370,6 +372,33 @@ export class TurnShares {
     this.#goBy({});
     this.#due = 0;
     return "alone";
+  }
+
+  /**
+   * A place given by the computer that keeps the document, together with the document's count (src/joining/joining.ts): nothing of it can have been lost before, so it
+   * needn't listen first. The one that begins the document goes on with all it had. On disk before it counts; a throw leaves everything as it was.
+   */
+  begins(id: string, { n, at, has }: Pick<Kept, "n" | "at" | "has">): void {
+    const kept: Kept = { id, n, at, has: some(has), leaving: false };
+    this.#deps.save(kept);
+    this.#kept = kept;
+    this.#limit = { ...kept.has };
+    this.#seen = n;
+    this.#wrote = at;
+    this.#shared = null;
+    this.#listens = null;
+    this.#gaveBack = null;
+    this.#due = this.#fails = this.#refused = 0;
+  }
+
+  /** The document was changed by another, as whoever keeps it knows at once. */
+  soon(): void {
+    this.#due = this.#fails = 0;
+  }
+
+  /** The place whose turns it still goes by, with a list or after one; null: it counts alone, or is about to. */
+  get under(): string | null {
+    return this.#kept === null || this.#kept.leaving ? null : this.#kept.id;
   }
 
   /** On its way off the shared page: it starts nothing more by the list, and takes its row out if nothing runs. */

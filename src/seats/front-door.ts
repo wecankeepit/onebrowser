@@ -14,6 +14,8 @@ import type { LevelTable, OpenRouterRow, SeatSite } from "./catalog.ts";
 import { SEAT_SITES, takesOf } from "./catalog.ts";
 import { drivable } from "./read.ts";
 import { resolve } from "./resolve.ts";
+import { PAGE_MODES, NAMES_ITS_MODEL, PAGE_SITES } from "./page-turn.ts";
+import { SITE_DRIVERS } from "./sites.ts";
 import type { SeatAnswer, SeatTurnRequest } from "./turn.ts";
 import type { StoredSeatCatalog } from "../store/index.ts";
 import type { SharedGroups } from "../programs/groups.ts";
@@ -137,6 +139,23 @@ export function webHeartbeat(deps: Pick<FrontDoorDeps, "store" | "runner" | "win
   // Card P1c (contract §14.2, bloomwinnow's answer of 23 December): a site whose seat another node holds has no block here. A word of ours for it
   // ("elsewhere") could hide the holder's own "used up"; what says "not here" is the site's line in `seats` with `drivable: false`, which is always listed.
   return Object.fromEntries(SEAT_SITES.filter((site) => !deps.elsewhere?.(site)).map((site) => [site, webSiteState(deps, site, running, now)]));
+}
+
+/** What the page driver takes on a site, and whether it can now (contract proposals/gemini-by-code.md §2). */
+export interface CodeState {
+  ok: boolean;
+  modes: string[];
+  maxChars: number;
+  /** It takes a request that names a model the page's button already shows; false where that button names none. */
+  named: boolean;
+}
+
+/**
+ * The heartbeat's `code`: each site the page driver knows, listed also where it is switched off. `ok` is the runner's own word, and false besides where no
+ * request is looked for: the owner's Chrome closed, or seat requests not taken here.
+ */
+export function codeHeartbeat(runner: { codeOk(site: SeatSite): boolean }, looks: boolean): Record<string, CodeState> {
+  return Object.fromEntries(PAGE_SITES.map((site) => [site, { ok: looks && runner.codeOk(site), modes: [...PAGE_MODES], maxChars: SITE_DRIVERS[site].pasteLimit, named: NAMES_ITS_MODEL[site] }]));
 }
 
 /** The runner's own lane, shared by the three sites: a turn, a waiting request or a make holds it. */

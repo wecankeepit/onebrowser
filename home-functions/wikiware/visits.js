@@ -17,6 +17,7 @@ const KINDS = ["press", "link", "type", "picture", "frame", "box", "text"];
 const WHERE = ["page", "box"];
 const NAME = /^(?!.*\d{3})[a-z][a-z0-9-]{0,19}(#[a-z][\w-]{0,30}|(\.[a-z][\w-]{0,30}){0,2})$/i;
 const REF = /^[A-Za-z0-9][\w-]{0,63}$/;   // where the site keeps the words itself
+const ADDRESS = /^[a-z0-9.-]{1,80}(:\d{1,5})?\/[\w\-./~%+@:,]{0,200}$/i;   // where a link led, without its query
 const COLOR = /^([0-9a-f]{6}|edge)?$/;
 const ROBOT = /bot\b|crawl|spider|slurp|headless|preview|lighthouse|monitor|facebookexternalhit|curl|python|wget/i;
 let day = "", parts = 0, told = 0;
@@ -58,7 +59,7 @@ function clean(p) {
         if (t === null || a === null) return null;
         if (s[1] === "scroll") return [t, "scroll", s[2], a];
         const b = whole(s[4], -9999, 999_999);
-        return s[1] === "click" && b !== null ? [t, "click", s[2], a, b, is(NAME, s[5]) ? s[5] : ""] : null;
+        return s[1] === "click" && b !== null ? [t, "click", s[2], a, b, is(NAME, s[5]) ? s[5] : "", ...(is(ADDRESS, s[6]) ? [wordsOf(s[6])] : [])] : null;
     }).filter(Boolean);
     out.sketches = list(p.sketches, 4).map((k) => {
         if (!k || !WHERE.includes(k.where)) return null;

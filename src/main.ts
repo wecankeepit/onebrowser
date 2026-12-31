@@ -44,6 +44,7 @@ import { leftOut } from "./config/left-out.ts";
 import { answersCatalog, AskService } from "./ask/index.ts";
 import { ASK_ORDER } from "./ask/order.ts";
 import { HomeService } from "./home/service.ts";
+import { Devices } from "./tailscale/devices.ts";
 import { TailscaleSetup } from "./tailscale/setup.ts";
 import { writeOwner } from "./config/set-owner.ts";
 import { ProgramSetUp, runStep } from "./ask/set-up.ts";
@@ -94,14 +95,19 @@ import { dailyTest } from "./seats/daily.ts";
 import { setGoogleSearchProfile } from "./engines/index.ts";
 import { scheduleFolderProbe } from "./seats/folder-probe.ts";
 import { downloadsDir, probeFolders, takeFile, trashPlaces } from "./seats/images.ts";
+import { SpeechRunner } from "./seats/speech.ts";
 import { SeatRunner } from "./seats/turn.ts";
 import { hostPasteboard } from "./seats/pasteboard.ts";
 import { Handoffs } from "./seats/handoff.ts";
+import { PageTrust, visitByCode } from "./payments/page-code.ts";
+import { PageLine } from "./seats/page-line.ts";
+import { promptFolder, PromptReads } from "./seats/prompt-reads.ts";
 import { PROGRAM_MEDIA_MAX_BYTES } from "./programs/folder.ts";
 import { Bridge, hasWebSeats } from "./seats/bridge/index.ts";
 import { createStartTiming, watchEventLoop } from "./start-timing.ts";
 import { chromeWatcher } from "./seats/bridge/chrome.ts";
 import { heartbeatGone, SeatRequests } from "./seats/bridge/requests.ts";
+import { SpeechRequests } from "./seats/bridge/speech.ts";
 import { VideoRequests } from "./seats/bridge/video.ts";
 import { makeVideoRoute, VIDEO_CONCURRENT } from "./consumers/abcd/video.ts";
 import { bmoretgifAdapter, feedsAdapter, pageAdapter, paymentsAdapter, seatsReadingAdapter } from "./holds/job-adapters.ts";
@@ -127,6 +133,9 @@ import { Holds } from "./holds/manager.ts";
 import { Unchecked } from "./holds/unchecked.ts";
 import { clearRestartMark, restartMarkFile, takeRestartMark } from "./holds/restart-mark.ts";
 import { turnsFile } from "./computers/file.ts";
+import { askComputer } from "./joining/ask.ts";
+import { joinFile } from "./joining/file.ts";
+import { Joining } from "./joining/joining.ts";
 import type { TurnStore } from "./computers/turns.ts";
 import { peerNodes } from "./holds/peers.ts";
 import { dashboardField, PeerNodes } from "./holds/peer-nodes.ts";
@@ -150,10 +159,11 @@ import { assertCredentialFileSafe, assertEnvFileSafe, EnvFileUnsafeError, ENV_FI
 import { parseJsonSafely } from "./config/safe-parse.ts";
 import { HeldKeys, NODE_KEYS_SERVICE } from "./node-keys/held.ts";
 import { LostComputers } from "./node-keys/lost.ts";
-import { configNames, gogClientPath, NOTIFY_URL } from "./node-keys/names.ts";
+import { accountIdOf, configNames, gogClientPath, NOTIFY_URL } from "./node-keys/names.ts";
 import { NodeKeys } from "./node-keys/service.ts";
 import { makeGateCheck } from "./home-archive/gate-check.ts";
 import { LOOKED, makeOneLook } from "./home-archive/one-look.ts";
+import { makeResume, RESUMED } from "./home-archive/resume.ts";
 import { AddressNotice, createNotifier, type NotifierContext } from "./notify/index.ts";
 import { homedir } from "node:os";
 import { guardMarksEvent, lookForMacTools, sayMissingToolsTo } from "./spawn-guard.ts";
@@ -175,7 +185,7 @@ import { BRIDGE_AUTH_FILE, CONFIG_DIR, CONFIG_FILE, DAEMON_ERROR_LOG, DAEMON_LOG
 import { BmoretgifRunner } from "./bmoretgif/runner.ts";
 import { enabledSources, listedSources, starredSources } from "./bmoretgif/source-settings.ts";
 import { BMORETGIF_DIR, BmoretgifFiles } from "./bmoretgif/files.ts";
-import { bmoretgifAsk, budgetRefusal, capturingAssemble, cardPromptDeps, elsewhereSource, GEMINI_KEY_REF, readForAssembly, restingSource } from "./bmoretgif/assemble.ts";
+import { bmoretgifAsk, budgetRefusal, capturingAssemble, cardPromptDeps, elsewhereSource, geminiKey, readForAssembly, restingSource } from "./bmoretgif/assemble.ts";
 import { recordFile, seedStandingRecord } from "./bmoretgif/record.ts";
 import { placeLookup } from "./bmoretgif/places.ts";
 import { PRIMARY_SETTLE } from "./bmoretgif/collate.ts";
@@ -202,7 +212,8 @@ import { PageReader, PLAN_CREDIT_PAGE_ID } from "./payments/pages.ts";
 import { pageAllowed, pagesOn } from "./payments/pages-config.ts";
 import { planCreditVerdict, planSignedOutWords, signedOutHere } from "./payments/plan-credit.ts";
 import { PlanAllowances } from "./payments/allowance.ts";
-import { readCodexLimits } from "./payments/codex-limits.ts";
+import { limitReaders } from "./payments/limit-readers.ts";
+import { PlanRefresh } from "./payments/plan-refresh.ts";
 import { ProgramLimits, rateLimitFeed, recordProgramReport } from "./payments/program-limits.ts";
 import { PaygReadings } from "./payments/readings.ts";
 import { Interpreter } from "./payments/interpret.ts";
@@ -216,7 +227,7 @@ import { defaultKeyStore } from "./payments/default-store.ts";
 import { Sealer } from "./payments/seal.ts";
 import { Spend } from "./payments/spend.ts";
 import { surfaceWindows } from "./programs/windows.ts";
-import { noteSeatEnding, webHeartbeat, webPlacement } from "./seats/front-door.ts";
+import { codeHeartbeat, laneBusy, noteSeatEnding, webHeartbeat, webPlacement } from "./seats/front-door.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -849,7 +860,33 @@ async function main(): Promise<void> {
   configStore.on("change", () => defaultPick.refresh());
   // The document the turns are divided in is on the shared page, whose service is made further down.
   let homeTurns: TurnStore | null = null;
-  const turnStore: TurnStore = { me: () => homeTurns?.me() ?? null, read: async () => homeTurns!.read(), write: async (version, change) => homeTurns!.write(version, change) };
+  // The list in the settings goes first; without it, the computers that joined each other by a code (docs/joining-ceremony.md). What is left from a list goes on where it was.
+  const listed = (): readonly string[] => configStore.current.config.computers;
+  const devices = new Devices();
+  const joining: Joining = new Joining({
+    file: joinFile(join(DATA_DIR, "joined.json")),
+    pair: async () => {
+      if (heldKeys.unreadable || (await heldKeys.ensurePair()) !== "ready") return null;
+      const [half, privateKey] = [heldKeys.half(), await heldKeys.privateHalf()];
+      return half && privateKey ? { publicKey: half.publicKey, privateKey } : null;
+    },
+    devices,
+    ask: askComputer,
+    mayLook: () => true,
+    name: () => configStore.current.config.node,
+    bySettings: () => listed().length > 0,
+    takes: () => programs.takes(),
+    running: () => programs.runningNow(),
+    turns: () => programs.turns,
+    record: (event) => registry.record(event),
+  });
+  const byJoining = (): boolean => listed().length === 0 && joining.places().length > 0;
+  const turnStore: TurnStore = {
+    me: () => (byJoining() ? joining.store.me() : (homeTurns?.me() ?? null)),
+    read: async () => (byJoining() ? joining.store.read() : homeTurns!.read()),
+    write: async (version, change) => (byJoining() ? joining.store.write(version, change) : homeTurns!.write(version, change)),
+    strikes: () => !byJoining(),
+  };
   const programs: ProgramService = new ProgramService({
     underWay: (label) => registry.underWay(label),
     config: () => configStore.current.config.programs,
@@ -872,7 +909,7 @@ async function main(): Promise<void> {
     // Card PS1: a "signed out" said while this machine's own line was down is no look.
     lineDown: (from, to) => registry.ownLine.downBetween(from, to),
     peerHeartbeat: (node) => peerHeartbeat(node),
-    computers: { list: () => configStore.current.config.computers, store: turnStore, ...turnsFile(join(DATA_DIR, "computers.json")) },
+    computers: { list: () => (byJoining() ? joining.places() : listed()), self: () => (byJoining() ? joining.self() : configStore.current.config.node), store: turnStore, ...turnsFile(join(DATA_DIR, "computers.json")) },
     onSharesChange: () => beatForShares(),
     limits: (surface, windows, at) => {
       const n = recordProgramReport(store, planAllowances, surface, { windows }, at);
@@ -1036,8 +1073,8 @@ async function main(): Promise<void> {
   const lostComputers = new LostComputers({
     file: join(DATA_DIR, "lost-computers.json"),
     self: () => configStore.current.config.node,
-    peers: () => nodeKeys.peers(),
-    heartbeat: (peer) => peerHeartbeats.heartbeat(peer),
+    peers: () => nodeKeys.everyPeer(),
+    heartbeat: async (peer) => (nodeKeys.peers().includes(peer) ? peerHeartbeats.heartbeat(peer) : nodeKeys.saidBy(peer)),
     names: () => configNames(configStore.current.config),
     accounts: () => keyCopies.rows(),
   });
@@ -1059,6 +1096,9 @@ async function main(): Promise<void> {
     config: () => configStore.current.config.payments,
     seats: () => configStore.current.config.seats ?? null,
     browse: (request) => browse.run(request),
+    // The extension's visit takes the browser's one queue, as Claude's does.
+    byCode: (url) => browse.exclusive(() => visitByCode(pageLine, url)),
+    trust: new PageTrust(join(DATA_DIR, "payments-pages-by-code.json")),
     makeRunning: () => bmoretgif.status.running,
     driver: () => seatRunner.driverState(),
     driverSaid: (text) => seatRunner.driverSaid(text),
@@ -1098,7 +1138,21 @@ async function main(): Promise<void> {
     allowances: planAllowances,
     on: () => configStore.current.config.payments?.program_limits === true,
     record: (event) => registry.record(event),
-    readers: () => [{ surface: "codex", ready: () => programs.surfaces().includes("codex") && existsSync(programs.binary("codex")), read: () => programs.lookAtSignIn("codex").then(() => readCodexLimits({ binary: programs.binary("codex"), env: process.env })) }],
+    readers: () => limitReaders(programs),
+  });
+  // The Refresh buttons of the plans' rows: read at the owner's press alone.
+  const planRefresh = new PlanRefresh({
+    plans: () => store.paygSubscriptions(),
+    accounts: () => payments.accounts(),
+    check: (id) => payments.check(id),
+    blocked: () => paymentsJob.blocked(),
+    pages: paygPages,
+    programs: programLimits,
+    allowances: planAllowances,
+    asks: () => registry.config.browse !== undefined && registry.config.browse !== null,
+    ask: (request) => browse.run(request),
+    driver: () => seatRunner.driverState(),
+    record: (event) => registry.record(event),
   });
   const programLimitsTimer = setInterval(() => void programLimits.tick().catch(() => undefined), 60_000);
   programLimitsTimer.unref?.();
@@ -1146,6 +1200,7 @@ async function main(): Promise<void> {
     ledger: paygLedger,
     chat: chatLog,
     pages: paygPages,
+    refresh: planRefresh,
     allowances: planAllowances,
     fetch: (url, init) => fetch(url, init),
     record: (event) => registry.record(event),
@@ -1179,6 +1234,9 @@ async function main(): Promise<void> {
   const nodeKeys = new NodeKeys({
     config: () => configStore.current.config,
     held: heldKeys,
+    known: () => joining.keyIsKnown,
+    joined: joining.keys,
+    heard: (node, name, document) => lostComputers.saw(node, document, name),
     secrets: new SecretResolver(),
     gogClient,
     session: () => bridge.session(),
@@ -1196,6 +1254,8 @@ async function main(): Promise<void> {
   const answersOnly = (): boolean => configStore.current.config.programs?.cloud_may_use_tools !== true;
   let asker: AskService | null = null;
   const lentSurfaces = (): ProgramSurface[] => (answersOnly() ? (asker?.cloudSurfaces() ?? []) : programs.surfaces());
+  // Whether bloomwinnow's seat requests are taken here. The web sites signed in to in the person's own Chrome are theirs: lent only with the tools.
+  const takesSeats = (): boolean => !answersOnly() && (configStore.current.config.seats?.bridge?.take_requests ?? false);
   const bridge: Bridge = new Bridge({
     // Card LC6: a Firestore call that reached nobody says our own line was down; the Archive's stop asks for it.
     callFailed: (error) => registry.ownLine.failed(error),
@@ -1243,6 +1303,8 @@ async function main(): Promise<void> {
     taking: () => configStore.current.config.seats?.bridge?.take_requests ?? false,
     // Card h2: whether the driver can run, for the heartbeat.
     driver: () => seatRunner.driverState(),
+    code: (running) => codeHeartbeat(seatRunner, running && takesSeats()),
+    speech: (running) => speechRunner.heartbeat(running && takesSeats()),
   });
   // Card P4: the bridge's beat does spend, the sealer and the profile on the mini only; another node that holds `job-payments` does them here.
   if (!isMini(nodeName)) {
@@ -1383,6 +1445,19 @@ async function main(): Promise<void> {
   sweepFiles();
   // Card x1: the references the handoff extension in the owner's Chrome fetches a turn's files by.
   const handoffs = new Handoffs();
+  // The same extension's line for the turns it works itself (config `seats.page_driver`).
+  const pageLine = new PageLine(() => Boolean(configStore.current.config.seats?.page_driver.length) || configStore.current.config.seats?.speech !== undefined || configStore.current.config.payments?.pages_code === true);
+  // A text read aloud on Google AI Studio's page (config `seats.speech`, off by default), in the same queue as every other use of the owner's Chrome.
+  const speechRunner = new SpeechRunner({ line: pageLine, store, config: () => configStore.current.config.seats?.speech ?? null, exclusive: (job) => browse.exclusive(job), chromeRunning, record: (event) => registry.record(event) });
+  // The owner's own prompts, three trial days, once they start it on this computer; it waits its turn at the browser as a seat's turn does.
+  const promptReads = new PromptReads({
+    line: pageLine,
+    exclusive: (job) => browse.exclusive(job),
+    folder: promptFolder(),
+    ownTurns: (since) => store.seatTurns(2_000).filter((turn) => turn.startedAt >= since.toISOString()),
+    record: (event) => registry.record(event),
+  });
+  setInterval(() => void promptReads.tick().catch((error: Error) => registry.record({ level: "warn", type: "seat.prompt_read", msg: `the reading of the owner's prompts failed: ${error.name}` })), 60_000).unref();
   const seatRunner = new SeatRunner({
     underWay: (label) => registry.underWay(label),
     lines: seatLines,
@@ -1394,6 +1469,7 @@ async function main(): Promise<void> {
     },
     platform: process.platform,
     handoff: handoffs,
+    pageLine,
     store,
     config: () => configStore.current.config.seats,
     // Card u2 (plan 65e29de): a request's file, one GET from bloomwinnow's outbox.
@@ -1405,6 +1481,7 @@ async function main(): Promise<void> {
     // Front door card F3: a site's sign-in, usage limit or check, kept so placement passes it over.
     ended: (request, answer) => noteSeatEnding(store, (event) => registry.record(event), request, answer),
     exclusive: (job) => browse.exclusive(job),
+    queued: () => browse.held,
     makeRunning: () => bmoretgif.status.running,
     pasteboard: hostPasteboard(undefined, process.platform),
     // Card w2a: the folder a local probe arms a structure read in (a file only this machine's sessions can make).
@@ -1454,6 +1531,7 @@ async function main(): Promise<void> {
   void bridge.start();
   registry.quietPeers.start();
   nodeKeys.start();
+  joining.start();
   keyCopies.start();
   // Whether this process may list the download folder and write the Trash (plan a330465): a launchd agent's rights are
   // its own, not a shell's. Said once in the log; a refusal shows again as a row on the first picture turn.
@@ -1506,8 +1584,8 @@ async function main(): Promise<void> {
     elsewhere: seatElsewhere,
     peerHolds: seatPeerHolds,
     session: () => bridge.session(),
-    // The web sites signed in to in the person's own Chrome are theirs: lent only with the tools.
-    taking: () => !answersOnly() && (configStore.current.config.seats?.bridge?.take_requests ?? false),
+    taking: takesSeats,
+    busy: () => laneBusy({ runner: seatRunner, makeRunning: () => bmoretgif.status.running }) || browse.held,
     chromeRunning,
     turn: (request) => (request.candidates ? seatPlacement.place(request) : seatRunner.turn(request)),
     // Card EA1: the page is put back after an answer that has gone out; nothing more is taken until the runner is free.
@@ -1680,6 +1758,7 @@ async function main(): Promise<void> {
     bridge,
     nodeKeys,
     computers: programs.turns,
+    joining: { it: joining, devices, sent: (id) => heldKeys.namesSentTo(id).map((name) => keyCopies.rows().find((row) => row.id === accountIdOf(name))?.label ?? name) },
     lostComputers,
     // Card TH1: what this machine lacks, from what the daemon already holds in memory and in the store; it asks nothing of a site, a peer, the key store or the bridge.
     thisMachine: () => {
@@ -1751,12 +1830,17 @@ async function main(): Promise<void> {
       lookedSince: (since) => store.eventsOfType(LOOKED, { since, limit: 1 }).length > 0,
       record: (event) => registry.record(event),
     }),
+    archiveResume: makeResume({
+      archive: registry.homeArchive,
+      resumedSince: (since) => store.eventsOfType(RESUMED, { since, limit: 1 }).length > 0,
+      record: (event) => registry.record(event),
+    }),
     gateCheck: makeGateCheck({
       worker: () => configStore.current.config.home_archive?.job?.child ?? null,
       secrets: (names) => new SecretResolver().resolveAll(Object.fromEntries(names.map((name) => [name, `env:${name}`])), new Set(names)),
     }),
     // Cards P1 and P2: pay-per-use keys in the Keychain (service onebrowser.payg), their rows in the store; the page's view.
-    payments: { accounts: paygAccounts, view: payments, subscriptions: paygSubscriptions, interpreter: new Interpreter({ run: (request) => browse.run(request), record: (event) => registry.record(event) }), pages: paygPages, pagesDaily: () => pagesOn(configStore.current.config.payments?.pages),
+    payments: { accounts: paygAccounts, view: payments, subscriptions: paygSubscriptions, interpreter: new Interpreter({ run: (request) => browse.run(request), record: (event) => registry.record(event) }), pages: paygPages, refresh: planRefresh, pagesDaily: () => pagesOn(configStore.current.config.payments?.pages),
       // Card PC1: who runs payments now, and its page's address where its heartbeat says one: the owner's page links to it.
       chatHolder: async () => {
         const holder = registry.holds?.holder(PAYMENTS_IDENTITY) ?? null;
@@ -1765,6 +1849,9 @@ async function main(): Promise<void> {
       },
       chat: paymentsChat },
     handoffs,
+    pageLine,
+    promptLook: { line: pageLine, exclusive: (job) => browse.exclusive(job), folder: join(DATA_DIR, "prompt-look"), record: (event) => registry.record(event) },
+    promptReads,
     seats: { reader: seatReader, store, runner: seatRunner, noteReading: (site, why) => registry.noteSeatReading(site, why), onStored: seatStored, readsHere: (site) => seatsReading.allows(site), chromeRunning, limits: seatLimits, publish: seatPublish },
     logger,
     configStore,
@@ -1835,7 +1922,7 @@ async function main(): Promise<void> {
           bake(
             {
               files: bmoretgifFiles,
-              keys: { gemini: () => frontPageSecrets.resolve(configStore.current.config.front_page?.api_key ?? GEMINI_KEY_REF), resolve: (ref) => frontPageSecrets.resolve(ref) },
+              keys: { gemini: () => geminiKey(configStore.current.config, frontPageSecrets), resolve: (ref) => frontPageSecrets.resolve(ref) },
               progress,
             },
             options,
@@ -2173,6 +2260,17 @@ async function main(): Promise<void> {
     record: (event) => registry.record(event),
     leases,
   }).start();
+  // bloomwinnow's `speech` requests (contract proposals/aistudio-by-code.md §4), looked for only where a text can be read aloud now.
+  new SpeechRequests({
+    underWay: (label) => registry.underWay(label),
+    session: () => bridge.session(),
+    taking: () => takesSeats() && speechRunner.shut() === null,
+    speak: (body, signal) => speechRunner.speak(body, signal),
+    refresh: () => bridge.refreshToken(),
+    upload: (id, n, file) => bridge.upload(id, n, file),
+    record: (event) => registry.record(event),
+    leases,
+  }).start();
 
 
   // The daemon's own egress, for the service block. One request at start and
@@ -2478,6 +2576,7 @@ async function main(): Promise<void> {
         keepalive.stop();
         passWatch.stop();
         registry.quietPeers?.stop();
+        joining.stop();
         nodeKeys.stop();
         keyCopies.stop();
         maintenance.stop();

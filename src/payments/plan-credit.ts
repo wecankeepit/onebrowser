@@ -73,6 +73,30 @@ export function planCreditVerdict(last: Pick<PlanCreditRow, "at" | "subscription
   return { out: false };
 }
 
+/** What a billing page's division of the credit says of the plan's own month. `ofUsd` null: the page did not say what the plan gave, and it can't be told. */
+export interface PlanCreditMonth {
+  ofUsd: number | null;
+  usedPercent: number;
+}
+
+/**
+ * The plan's month, from one reading. What was spent this period covers every credit of the account, the top-up too, so left + spent is what the plan gave only
+ * while the plan's credit lasts: Nous draws on that first. In order: the page's own "provided this period"; left + spent while some is left; else
+ * not known, with the plan's credit all used. Null where the reading says nothing of the month.
+ */
+export function planCreditMonth(credit: Pick<PlanCreditRow, "subscriptionUsd" | "spentPeriodUsd" | "grantedUsd">): PlanCreditMonth | null {
+  const figure = (n: number | null | undefined): number | null => (n !== null && n !== undefined && Number.isFinite(n) && n >= 0 ? n : null);
+  const left = Math.max(0, credit.subscriptionUsd);
+  const spent = figure(credit.spentPeriodUsd);
+  const granted = figure(credit.grantedUsd);
+  if (granted === null && spent === null) return null;
+  // More left than the plan gave this period (credit carried over): the whole is what is left, never "$30 of $22".
+  const ofUsd = granted !== null ? Math.max(granted, left) : left > 0 ? Math.round((left + spent!) * 100) / 100 : null;
+  if (ofUsd === null) return spent! > 0 ? { ofUsd, usedPercent: 100 } : null;
+  if (ofUsd === 0) return null;
+  return { ofUsd, usedPercent: Math.round((100 * (ofUsd - left)) / ofUsd) };
+}
+
 /** The Payments row's words: "plan credit $28.40 left, top-up $4.25 untouched". */
 export function planCreditWords(credit: Pick<PlanCreditRow, "subscriptionUsd" | "topupUsd">): string {
   return `plan credit ${usd(credit.subscriptionUsd)} left, top-up ${usd(credit.topupUsd)} untouched`;

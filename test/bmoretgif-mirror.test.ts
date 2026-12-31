@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Store } from "../src/store/index.ts";
 import { BmoretgifMirror, mergeMeta, MIRROR_EDIT_DEBOUNCE_MS } from "../src/bmoretgif/mirror.ts";
+import { issueHash } from "../src/bmoretgif/preview.ts";
 import { BmoretgifRunner } from "../src/bmoretgif/runner.ts";
 import { Registry } from "../src/registry/index.ts";
 import { parseConfig } from "../src/config/load.ts";
@@ -424,5 +425,95 @@ describe("one issue at a time, the loop given back between them (card S1, fix A)
     const said: string[] = [];
     await mirror(undefined, { slowMs: 0, slow: (unit) => said.push(unit) }).publish("at start");
     expect(said).toEqual(["weekend 2026-10-16", "weekend 2026-10-09", "meta"]);
+  });
+});
+
+describe("the loop turns while a weekend's pictures and pages are read", () => {
+  const FRIDAY = "2026-10-23";
+  const sha = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 32);
+  const preview = (n: number, pages: number, extra: Record<string, unknown> = {}) => {
+    const folder = join(root, FRIDAY, "preview", String(n));
+    mkdirSync(folder, { recursive: true });
+    for (let k = 1; k <= pages; k++) writeFileSync(join(folder, `page-00${k}.jpg`), jpeg(100 * n + k));
+    writeFileSync(join(folder, "meta.json"), JSON.stringify({ friday: FRIDAY, n, at: "2026-10-22T12:00:00.000Z", docId: "d", issueHash: issueHash(root, FRIDAY), pages, images: 1, imagesDropped: 0, imageBytes: 1, cards: [{ page: 1, id: "a" }], published: null, ...extra }));
+  };
+  /** The issue as one version of it: its title and its pictures' size say which. */
+  const version = (n: number) => weekend(FRIDAY, [{ id: "a", picture: 1_000 + n }, { id: "b", picture: 2_000 + n }], { title: `version ${n}` });
+  const versionsIn = (docs: PublishedDoc[]) => {
+    const size = (id: string) => Buffer.from(docs.find((d) => d.path.endsWith(`/pictures/${id}`))!.data.base64 as string, "base64").length - 4;
+    const own = docs.find((d) => d.path === `bmoretgif/${FRIDAY}`)!.data;
+    return { issue: (JSON.parse(own.issue as string) as { title: string }).title, a: size("a") - 1_000, b: size("b") - 2_000, current: (own.preview as { current: boolean } | null)?.current };
+  };
+  /** Something done while the loop is given back: the places' first batches are asked for after the files were read and before the documents are made. */
+  const meanwhile = (change: (time: number) => void) => {
+    const asked = store.bmoretgifPlacesWithCoordinates.bind(store);
+    let times = 0;
+    const spy = vi.spyOn(store, "bmoretgifPlacesWithCoordinates").mockImplementation((...args) => {
+      if (args.length > 0) change(++times);
+      return asked(...args);
+    });
+    return { spy, times: () => times };
+  };
+
+  it("publishes the bytes it always did", async () => {
+    weekend("2026-10-16", [{ id: "early", picture: 50 }, { id: "words-only" }]);
+    version(1);
+    preview(1, 2);
+    store.saveBmoretgifPlace({ address: "1 Example St", state: "matched", matched_address: null, lat: 39.3, lon: -76.6, geoid: null, source: "census" } as never);
+    // Taken from the mirror as it was when it read each weekend in one stretch.
+    expect(sha((await mirror().documents()).docs)).toBe("a60eee379085997101cea13a80b89775");
+  });
+
+  it("gives the loop back at every file", async () => {
+    weekend(FRIDAY, Array.from({ length: 20 }, (_, i) => ({ id: `card-${i}`, picture: 100 })));
+    preview(1, 5);
+    let turns = 0;
+    let going = true;
+    const turn = () => {
+      turns += 1;
+      if (going) setImmediate(turn);
+    };
+    setImmediate(turn);
+    await mirror().documents();
+    going = false;
+    expect(turns).toBeGreaterThanOrEqual(25);
+  });
+
+  it("an edit while the files are read: the weekend is read again, never half of each", async () => {
+    version(1);
+    preview(1, 1);
+    const { times } = meanwhile((time) => {
+      if (time === 1) version(2);
+    });
+    expect(versionsIn((await mirror().documents()).docs)).toEqual({ issue: "version 2", a: 2, b: 2, current: false });
+    expect(times()).toBe(2);
+  });
+
+  it("a picture alone put in place of another, a new preview, and a file that went are noticed too", async () => {
+    version(1);
+    meanwhile((time) => {
+      if (time === 1) writeFileSync(join(root, FRIDAY, "images", "a.jpg"), jpeg(1_007));
+      if (time === 2) preview(1, 1);
+    });
+    const docs = (await mirror().documents()).docs;
+    expect(versionsIn(docs)).toMatchObject({ a: 7, b: 1, current: true });
+    vi.restoreAllMocks();
+    meanwhile((time) => {
+      if (time === 1) rmSync(join(root, FRIDAY, "images", "a.jpg"));
+    });
+    expect((await mirror().documents()).docs.map((d) => d.path)).toEqual([`bmoretgif/${FRIDAY}/pictures/b`, `bmoretgif/${FRIDAY}/preview/1`, `bmoretgif/${FRIDAY}`, "bmoretgif/meta"]);
+  });
+
+  it("a weekend that changes every time is read in one stretch in the end, and whole", async () => {
+    version(0);
+    const { times } = meanwhile((time) => version(time));
+    expect(versionsIn((await mirror().documents()).docs)).toMatchObject({ issue: "version 2", a: 2, b: 2 });
+    expect(times()).toBe(2);
+  });
+
+  it("a file that can't be used stops the pass with its own reason, as before", async () => {
+    version(1);
+    writeFileSync(join(root, FRIDAY, "images", "a.jpg"), "not a picture");
+    expect(await mirror().publish("test")).toMatchObject({ written: 0, skipped: "nothing published (test): the image of a is not a JPEG" });
   });
 });

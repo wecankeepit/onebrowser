@@ -609,7 +609,103 @@ describe("the yes for sorting (card NU8)", () => {
     expect(sorterPosts).toEqual([]);
     answer = true;
     await press();
-    expect(sorterPosts).toEqual([{ programs: ["claude-code", "codex"] }]);
+    expect(sorterPosts).toEqual([{ programs: ["claude-code", "codex"], models: { "claude-code": "m-1", codex: "m-2" } }]);
+  });
+});
+
+describe("a source nobody sorted (contract program-seats §35)", () => {
+  const plain = (count: number, fresh: (n: number) => boolean | null = (n) => n % 2 === 0) => ({
+    readAt: "2026-10-04T09:03:00.000Z",
+    referenceAt: "2026-10-03T09:03:00.000Z",
+    links: Array.from({ length: count }, (_, i) => ({ n: i + 1, url: `https://www.example.test/own-${i + 1}`, text: `Own headline ${i + 1}`, fresh: fresh(i + 1) })),
+  });
+  const unsorted = (over: Partial<FrontSource> = {}) => sourceOf({ state: "failed", stale: true, outputDay: "2026-10-03", reason: "not sorted today: Claude Code has used up its allowance until Fri 9:00 PM", plain: plain(3), ...over });
+  const texts = (at: Document) => [...at.querySelectorAll("#source-example ol.plain a")].map((a) => a.textContent);
+
+  it("shows the site's own headlines in its order, in every format, and not the older sorted stories", async () => {
+    for (const format of ["drudge", "articles", "narrative"]) {
+      const at = (await open({ sources: [unsorted()] }, undefined, { "onebrowser.front.format": format })).document;
+      expect(texts(at), format).toEqual(["Own headline 1", "Own headline 2", "Own headline 3"]);
+      expect(at.querySelector("#source-example .unread")!.textContent).toBe("Not sorted yet: these are the site's own headlines, in its order. Last try: Claude Code has used up its allowance until Fri 9:00 PM");
+      expect(at.querySelector("#source-example .read")!.textContent).toMatch(/^3 headlines · read .* · 1 new over the past 24 hours$/);
+      expect(at.getElementById("sources")!.textContent).not.toMatch(/COUNCIL|council|not read today|Show all/);
+    }
+  });
+
+  it("puts the site's words in as text and links only http(s) addresses", async () => {
+    const odd = plain(2);
+    Object.assign(odd.links[0]!, { text: "<img src=x>", url: "javascript:alert(1)" });
+    const at = (await open({ sources: [unsorted({ plain: odd })] })).document;
+    expect(at.querySelector("#source-example ol.plain img")).toBeNull();
+    expect(at.querySelector("#source-example ol.plain li")!.textContent).toBe("<img src=x>");
+    expect(texts(at)).toEqual(["Own headline 2"]);
+  });
+
+  it("shows the first forty and the rest at a press, also after a redraw", async () => {
+    const window = await open({ sources: [unsorted({ plain: plain(52) })] });
+    const at = window.document;
+    expect(texts(at)).toHaveLength(40);
+    const more = at.querySelector("#source-example .plain-more") as HTMLButtonElement;
+    expect(more.textContent).toBe("Show all 52");
+    more.click();
+    expect(texts(at)).toHaveLength(52);
+    expect(at.querySelector(".plain-more")).toBeNull();
+    expect(at.activeElement!.textContent).toBe("Own headline 41");
+    (at.getElementById("format-articles") as HTMLButtonElement).click();
+    expect(texts(at)).toHaveLength(52);
+  });
+
+  it("New only and folding work as for any other source", async () => {
+    const window = await open({ sources: [unsorted({ plain: plain(5) })] }, undefined, { "onebrowser.front.newOnly": "1" });
+    const at = window.document;
+    expect(texts(at)).toEqual(["Own headline 2", "Own headline 4"]);
+    expect(at.querySelector("#source-example .read")!.textContent).toMatch(/^2 new of 5 over the past 24 hours · read /);
+    (at.querySelector("#source-example .source-toggle") as HTMLButtonElement).click();
+    expect((at.getElementById("body-example") as HTMLElement).hidden).toBe(true);
+    const none = (await open({ sources: [unsorted({ plain: plain(5, () => false) })] }, undefined, { "onebrowser.front.newOnly": "1" })).document;
+    expect(texts(none)).toEqual([]);
+    expect(none.querySelector("#source-example .quiet")!.textContent).toBe("nothing new since the last read");
+    const first = (await open({ sources: [unsorted({ plain: plain(2, () => null) })] }, undefined, { "onebrowser.front.newOnly": "1" })).document;
+    expect(texts(first)).toHaveLength(2);
+    expect(first.querySelector("#source-example .quiet")!.textContent).toBe("no earlier read to compare");
+  });
+
+  it("stands below the one page in the Drudge view, which names it as not sorted, and not as not read", async () => {
+    const onePage = { day: "2026-10-04", generatedAt: "2026-10-04T09:20:00.000Z", model: "m", pageSize: 4, pool: 9, sources: ["a"], missing: ["example", "c"], taste: { sampled: 0, of: null }, making: false, splash: [{ source: "a", label: "Paper A", url: "https://a.example.test/1", text: "x", headline: "BIG ONE", fresh: true, throughVia: false }], picks: [] };
+    const at = (await open({ sources: [sourceOf({ id: "a", label: "Paper A" }), unsorted(), sourceOf({ id: "c", label: "Paper C", state: "failed" })], onePage })).document;
+    expect([...at.querySelectorAll("section.source")].map((s) => s.id)).toEqual(["source-one-page", "source-example"]);
+    expect([...at.querySelectorAll("#source-one-page p.quiet")].map((p) => p.textContent)).toEqual(["Not in it, not read today: Paper C", "Not in it, not sorted yet: The Daily Example. Its own headlines are below."]);
+  });
+
+  it("is offered beside the question about the AI, and at a press asked for without another question; Stop reading ends it", async () => {
+    const programs = [{ program: "claude-code", name: "Claude Code", company: "Anthropic", model: "m-1" }];
+    const sorter = { state: "ask", programs, others: [], agreed: [], changed: [], plain: false, reads: false, next: null, turns: 9, turns_most: 12 };
+    const buttons = (at: Document) => [...at.querySelectorAll("#sorter button")] as HTMLButtonElement[];
+    const press = async (window: Awaited<ReturnType<typeof open>>, words: string) => {
+      buttons(window.document).find((b) => b.textContent === words)!.click();
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    };
+    sorterPosts.length = 0;
+    let window = await open({ sources: [sourceOf()], sorter });
+    expect(buttons(window.document).map((b) => b.textContent)).toEqual(["Yes, sort with Claude Code", "Show the headlines unsorted"]);
+    expect(window.document.getElementById("sorter")!.textContent).toContain("No page is read or sent before you say yes.");
+    await press(window, "Show the headlines unsorted");
+    expect(sorterPosts).toEqual([{ plain: true }]);
+    // Where no program is there to ask about, it is offered too.
+    window = await open({ sources: [sourceOf()], sorter: { ...sorter, state: "none", programs: [], next: { text: "Install Claude Code." } } });
+    expect(buttons(window.document).map((b) => b.textContent)).toEqual(["Show the headlines unsorted"]);
+    window = await open({ sources: [unsorted({ state: "skipped", reason: "not sorted today: you asked for the headlines unsorted" })], sorter: { ...sorter, plain: true, reads: true } });
+    expect(window.document.querySelector("#source-example .unread")!.textContent).toBe("Not sorted yet: these are the site's own headlines, in its order.");
+    expect(window.document.getElementById("sorter")!.textContent).toContain("the pages are read every day and when you press Refresh, and nothing of them goes to an AI.");
+    // The question waits behind a press, with the yes in it.
+    expect(window.document.querySelector("#sorter details")!.textContent).toContain("Nothing is sent to it before you say yes.");
+    expect(buttons(window.document).map((b) => b.textContent)).toEqual(["Stop reading", "Yes, sort with Claude Code"]);
+    await press(window, "Stop reading");
+    expect(sorterPosts.at(-1)).toEqual({ stop: true });
+    // A yes that can't be used just now: read all the same, and said.
+    window = await open({ sources: [unsorted()], sorter: { ...sorter, agreed: ["Codex"], reads: true } });
+    expect(window.document.getElementById("sorter")!.textContent).toContain("Until then the pages are read and shown unsorted.");
+    expect(buttons(window.document).map((b) => b.textContent)).toEqual(["Yes, sort with Claude Code", "Stop sorting"]);
   });
 });
 

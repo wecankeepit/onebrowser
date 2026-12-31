@@ -27,7 +27,7 @@ import { dayStart } from "./turn-day.ts";
 import { BrowseStream, PAGE_READS, escapeDecodedAt, nearestSnippet, refusedWords, type Violation } from "../browse/stream.ts";
 export { escapeDecodedAt, nearestSnippet };
 import type { BrowseConfig, SeatsConfig } from "../config/schema.ts";
-import type { SeatTurnEnd, Store, StoredSeatCatalog } from "../store/index.ts";
+import { RUN_STARTING, type SeatRun, type SeatTurnEnd, type Store, type StoredSeatCatalog } from "../store/index.ts";
 import type { CatalogMode, OpenRouterRow, SeatLevelLines, SeatSite, ToolKind } from "./catalog.ts";
 import { TEMPORARY_PICKER_WORDS, temporaryPickerDiffers, connectorNames, elsewhereWords, FILE_CAPS, cutAboveSOf, videoSecondsOf, fileCapOf, totalCapOf, limitsConfigured, limitsFor, refusingOf, SEAT_SITES, SITE_RULES, boundLines, buttonStop, ladderName, stopName, TOOL_KINDS, withLimits, withRefusing } from "./catalog.ts";
 import { checkFacts, copyScanned, factsOf, factsOfFile, fileFacts, filesRoot, FileTooLarge, kindOf, localFileOf, localInRoot, makeTurnDir, removeFiles, turnFilePath, type FileFacts, type SeatFile, type SeatFileClaim } from "./files.ts";
@@ -35,11 +35,13 @@ import { productHomeOf } from "./product.ts";
 import { cutLine, cutVideo, videoLength, videoTotalRefusal, VIDEO_SECONDS_SLACK, type CutDeps } from "./cut.ts";
 import type { Candidate } from "../programs/types.ts";
 import type { Handoffs } from "./handoff.ts";
+import type { PageLine } from "./page-line.ts";
+import { pageTakes, pageTurn, pageWhyNot } from "./page-turn.ts";
 import type { Pasteboard } from "./pasteboard.ts";
 import { drivable, levelTable, notDrivable } from "./read.ts";
 import { resolve, type SeatRequest, type SeatSelection } from "./resolve.ts";
 import { MENTIONS_STAY_TEXT } from "../claude-env.ts";
-import { SITE_DRIVERS, type SiteDriver } from "./sites.ts";
+import { moreOf, SITE_DRIVERS, type MoreRead, type SiteDriver } from "./sites.ts";
 import { DOWNLOAD_WAIT_MS, IMAGES_MAX, type NotTaken, type Take, type TakenFile, type TakenImage, type TakenKind, type TakeOptions } from "./images.ts";
 import { canon, compose, copyAgrees, replacements, fnv1a, linksFrom, gateForm, gateLength, LONG_FNS, TURN_FNS, joinReply, pageCodeName, unreadKind, answerOf, parseSnippet, pieces, SLICE, heldBack, replySlices, snippetsFor, stripWrapper, withoutIconLines, type PageFn, type SeatMessage, type SnippetResult, type Snippets } from "./snippets.ts";
 export { pageCodeName };
@@ -116,7 +118,7 @@ export function temporaryOffered(site: SeatSite, mode: CatalogMode): boolean {
  * runner's own words (never a page's), for each code with more than one cause; null for a code with one. The kinds the
  * contract began with (`site_error`: cut, continue, page; `unavailable`: chrome_closed, not_in_catalog, locked, long,
  * too_large, tools, not_drivable, not_temporary), and those the runner's causes added (said to the manager with the
- * build): `unavailable` not_configured, no_pasteboard; `rate_limited` busy, budget, site; `timeout` deadline, reply,
+ * build): `unavailable` not_configured, no_pasteboard, code (`codeRefusal`, never read from words); `rate_limited` busy, budget, site; `timeout` deadline, reply,
  * no_answer; `failed` snippet, steps, violation, cli_exit, page_read, temporary, pasteboard, read, empty, dialog,
  * runner; `input_mismatch` piece, box, changed; `sent_before_gate` key, page_changed.
  */
@@ -230,12 +232,22 @@ const AGAIN: Readonly<Record<string, string>> = {
   schedule: "Trying again with the same input will not help.",
   needs_input: "Trying again will not help until the owner answers it there.",
   driver: "Trying again will not help until the driver can run again.",
+  code: "Another seat can take it at once.",
   cancelled: "",
   // Card u2: a refused file's kinds, by code and kind, since `site` names a rate limit's kind too.
   "file_refused:fetch": "Trying again can help.",
   "file_refused:site": "Trying again with the same file will not help.",
   file_refused: "Trying again with the same request will not help.",
 };
+
+/**
+ * Contract gemini-by-code §3: the answer to a request that only onebrowser's code may work (`driver: "code"`) where the code didn't take it or ended before
+ * Send, whatever the reason: one code and kind, so that its sender can go to another seat at once.
+ */
+export function codeRefusal(site: string, why: string): { error: "unavailable"; kind: "code"; detail: string; message: string; sent: false } {
+  const detail = `only onebrowser's own code may work this request: ${why.replace(/; nothing was sent$/, "")}; nothing was sent`;
+  return { error: "unavailable", kind: "code", detail, message: operatorMessage(site, "unavailable", "code", detail), sent: false };
+}
 
 /** The error as the owner reads it (card e1): the site first, the runner's words, and whether trying again can help. */
 export function operatorMessage(site: string, error: SeatError, kind: string | null, detail: string): string {
@@ -393,6 +405,8 @@ export const MEDIA_STEPS = 2;
 export const LINKS_STEPS = 2;
 /** The tools menu's steps (card x7): open, read, a submenu, read, Escape, and spare, granted before it. */
 export const TOOLS_STEPS = 8;
+/** Card MT1: more of them where a submenu the page shows on some visits is opened for a click and read again after it. */
+export const MORE_STEPS = 4;
 /**
  * Card n3: a tools mark a turn set may be tested again by one request this long after it was set or last tested: let
  * through to the tools read, which clears it (none on), renews it (still on, refused there as before), or leaves it
@@ -407,7 +421,7 @@ export const GO_ON_STEPS = 16;
 /** What the driver's one line may name as standing in the way, each a stop (`#stopped`). */
 const SIGN_WORDS = /\b(sign(ed)?[- ]?in|log(ged)?[- ]?in)\b/i;
 const CHECK_WORDS = /\b(verif|(?:re|h)?captcha|human|security check)/i;
-const LIMIT_WORDS = /\b(limit|too many|try again later)\b/i;
+export const LIMIT_WORDS = /\b(limit|too many|try again later)\b/i;
 const DIALOG_WORDS = /\b(consent|terms|upgrade|payment|subscribe)\b/i;
 /**
  * Card GS1: words of a check, a consent or a payment that `#stopped` has no rule for: beside a sign-in they keep a turn from going on, no more.
@@ -585,7 +599,7 @@ export const HANDOFF_MOVE_MS = 20_000;
 /** Card t1c: the tools rule a turn reads its menu by: the mode's own where the driver gives one, else the site's. */
 export function toolsRuleOf(d: SiteDriver, mode: string): SiteDriver["tools"] {
   const own = d.tools.byMode?.[mode];
-  return own ? { ...d.tools, ...own, ...(own.completeName === undefined ? { completeName: undefined } : {}) } : d.tools;
+  return own ? { ...d.tools, ...own, ...(own.completeName === undefined ? { completeName: undefined } : {}), ...(own.sub === null ? { subEntry: undefined } : {}) } : d.tools;
 }
 
 /**
@@ -650,6 +664,25 @@ export const SCHEDULE_PHRASES = new RegExp(
   "i",
 );
 
+/** bloomwinnow's form of a later turn, one user message (contract §5.7): this line first, the earlier prompts and answers, then a line that says the new prompt follows. */
+const LATER_TURN = /^The conversation so far, in order:[ \t]*\r?\n/;
+const NEW_PROMPT = /^\[The prompt to answer now\][ \t]*\r?$/gm;
+
+/**
+ * Whether Task's input asks for a schedule, a reminder or a recurrence, by its words. A first answer is read for the coarse words. In a later turn of a conversation only the new prompt is, what
+ * follows the last line that announces it, since an answer before it may say "weekly" of anything; the rest is read for the phrases, as a `grade` is, and so are the instructions beside it.
+ */
+export function asksForSchedule(step: string | undefined, input: readonly SeatMessage[]): boolean {
+  const text = compose(input);
+  if (step !== "respond") return SCHEDULE_PHRASES.test(text);
+  const said = input.filter((m) => m.role === "user" && m.content.trim() !== "");
+  const whole = said[0]?.content.trim() ?? "";
+  const mark = said.length === 1 && LATER_TURN.test(whole) ? [...whole.matchAll(NEW_PROMPT)].at(-1) : undefined;
+  const prompt = mark ? whole.slice(mark.index + mark[0].length).trim() : "";
+  // Not in that form, or with nothing after the line: read as ever.
+  return prompt === "" ? SCHEDULE_WORDS.test(text) : SCHEDULE_WORDS.test(prompt) || SCHEDULE_PHRASES.test(text);
+}
+
 export const NO_CARD_CLICK =
   "Never click any control in the reply place, or in a card that asks for an approval, a choice or a confirmation. If one stands, touch nothing else, still run the codes above, and begin your one line with STANDING: then only the card's own button labels, each in double quotes, separated by commas, nothing else.";
 
@@ -707,6 +740,8 @@ export interface SeatTurnRequest extends SeatRequest {
   acceptSiteSearch?: boolean;
   chat?: "temporary" | "ordinary";
   acting?: boolean;
+  /** Contract gemini-by-code §3: only the page driver may work it; it never goes to Claude's. Absent, the page driver tries first where it can, and Claude's after it. */
+  driver?: "code";
   /** Card u2 (plan 65e29de): files into the box with the last user message, in order; images only, one a turn. */
   files?: SeatFileClaim[];
   /** Card b1: taken from the bridge, so it waits for a busy runner up to its deadline; never set by the route. */
@@ -776,7 +811,7 @@ export type SeatAnswer =
   | {
       ok: true;
       turnId: number;
-      response: { text: string; by: SeatSelection["by"] & { label: string | null; chat?: "temporary" | "ordinary"; memory?: "on" | "off" | null; memorySaved?: boolean | null; acting?: true; files?: number }; artifacts: SeatArtifact[]; finish: "stop"; reply: SeatReply; media?: SeatMedia; links?: { url: string; label: string }[]; linksTruncated?: true; linksRead?: false; chips?: { shown: number; read: number } };
+      response: { text: string; by: SeatSelection["by"] & { label: string | null; /** Contract gemini-by-code §4: who worked the turn. */ driver?: "code" | "claude"; chat?: "temporary" | "ordinary"; memory?: "on" | "off" | null; memorySaved?: boolean | null; acting?: true; files?: number }; artifacts: SeatArtifact[]; finish: "stop"; reply: SeatReply; media?: SeatMedia; links?: { url: string; label: string }[]; linksTruncated?: true; linksRead?: false; chips?: { shown: number; read: number } };
       /** The images' and files' bytes, for the bridge's upload only (cards a1, f2); never sent by the route or kept in the record. */
       files?: { name: string; mime: string; data: Buffer }[];
       /** The input as the box read it back at the gate, canonical (plan 550496d); whether the raw text differed. */
@@ -866,6 +901,8 @@ export interface SeatRunnerDeps {
   config: () => SeatsConfig | null;
   /** The browse runner's exclusive queue: a job holding the owner's Chrome, after any browse call queued. */
   exclusive: <T>(job: (config: BrowseConfig) => Promise<T>) => Promise<T> | null;
+  /** Whether that queue holds anything now; a request that only onebrowser's code may work is then refused, not queued. Absent, never. */
+  queued?: () => boolean;
   makeRunning: () => boolean;
   pasteboard: Pasteboard;
   record: (event: { level: EventLevel; type: string; msg: string }) => void;
@@ -932,6 +969,10 @@ export interface SeatRunnerDeps {
    * turn uses it only where the page shows the extension present; otherwise the site's own way (paste, input) stands.
    */
   handoff?: Handoffs;
+  /** The line to onebrowser's extension for the page driver (page-turn.ts), which works the plainest turn with no AI model. Absent, no turn uses it. */
+  pageLine?: PageLine;
+  /** A test's: the page driver's waits and limits divided by this. */
+  pageHurry?: number;
   /** Card x6: seconds above which a video is cut into parts, over the catalog's figure (0: never); a few seconds in tests, with a short clip. */
   cutAboveS?: number;
   /** Card x8: the most seconds of video a request may carry in one message, over the catalog's figure (0: none); a few seconds in tests, with a short clip. */
@@ -1023,6 +1064,20 @@ export function askCode(rule: NonNullable<SiteDriver["browserQuestion"]>): strin
  */
 export function opensSub(t: Pick<SiteDriver["tools"], "sub" | "sub2">): string {
   return `open its ${t.sub} entry (a submenu)${t.sub2 ? ` and, in it, its ${t.sub2} entry (a submenu)` : ""}`;
+}
+
+/** Card MT1: a read's words for a submenu the page shows on some visits only: opened, and the code run again, only where the run saw its entry. */
+export function readsMore(t: Pick<SiteDriver["tools"], "sub">): string {
+  return `If that code's answer lists an entry ${t.sub}, open that entry (a submenu) and, with it open, run the same code again; if it lists none, open nothing more.`;
+}
+
+/**
+ * Card MT1: the words for one click on a tool's row. A row the read saw on the menu's top is clicked there, whatever submenu stands beside it;
+ * any other, where the menu showed one, is looked for on the menu and then in it.
+ */
+export function clicksTool(t: Pick<SiteDriver["tools"], "open" | "sub">, label: string, more: MoreRead | undefined): string {
+  if (!more?.shown || more.top.includes(label)) return `Open ${t.open} and click its entry "${label}" once`;
+  return `Open ${t.open} and click its entry "${label}" once (where the menu itself does not list it, open its ${t.sub} entry, a submenu, and click it there)`;
 }
 
 /** Card C2: the list a refusal names: `sub`, or `sub` then `sub2`. */
@@ -1124,14 +1179,25 @@ export function callerOf(request: Pick<SeatTurnRequest, "caller" | "fromBridge" 
 /** Card V4: thrown in the browser's queue, before a page is opened, where the site has gone to another node meanwhile. */
 class SeatElsewhere extends Error {}
 
-/** Card P1d: the hold's document written now (§14.2a); a failure is said and never changes the turn. */
-async function carried(deps: Pick<SeatRunnerDeps, "carry" | "record">, site: SeatSite, turnStart = false): Promise<void> {
+/** Card P1d: the hold's document written now (§14.2a); a failure is said, and changes the turn only where a long run's start control is about to be pressed. */
+async function carried(deps: Pick<SeatRunnerDeps, "carry" | "record">, site: SeatSite, turnStart = false): Promise<boolean> {
   try {
     await deps.carry?.(site, turnStart);
+    return true;
   } catch (error) {
     deps.record({ level: "warn", type: "seat.carry_failed", msg: `${site}: the hold's document could not be written with what is open or owed (${error instanceof Error ? error.message.slice(0, 80) : "unknown"})` });
+    return false;
   }
 }
+
+/** A long run written down before its start control is pressed (`write`; false: it could not be, and nothing may be pressed), and taken back where nothing was pressed after all. */
+interface StartRecord {
+  write: (path: string | null, by: Record<string, unknown>) => Promise<boolean>;
+  drop: () => void;
+}
+
+/** What a check says of a run whose start was cut off around its press. */
+const mayWords = (run: SeatRun): string => (run.endedWhy === RUN_STARTING ? "; its start was cut off around the press, so it may or may not have started" : "");
 
 export class SeatRunner {
   readonly #deps: SeatRunnerDeps;
@@ -1162,10 +1228,16 @@ export class SeatRunner {
       if (site && mark.site !== site) continue;
       // Card P1d (§14.2a, ruling 1): only the holder of the site puts anything back; what is left owed waits for the node that holds it (or for this one when it does).
       if (this.#deps.elsewhere?.(mark.site) === true) continue;
-      ok = (await this.#restoreSwitch(mark.site, mark.name)) && ok;
+      // One at a time: two that each read it off would each click its row, and the second click would put it off again.
+      const key = `${mark.site} ${mark.name}`;
+      const job = this.#restoring.get(key) ?? this.#restoreSwitch(mark.site, mark.name).finally(() => this.#restoring.delete(key));
+      this.#restoring.set(key, job);
+      ok = (await job) && ok;
     }
     return ok;
   }
+
+  readonly #restoring = new Map<string, Promise<boolean>>();
 
   async #restoreSwitch(site: SeatSite, name: string): Promise<boolean> {
     const driver = SITE_DRIVERS[site];
@@ -1291,6 +1363,9 @@ export class SeatRunner {
 
   /** One turn, its error (if any) given its kind and the owner's sentence (card e1). */
   async turn(request: SeatTurnRequest): Promise<SeatAnswer> {
+    // Said at once and not after a wait for the runner; asked again as the turn starts.
+    const why = request.driver === "code" ? this.#codeWhyNot(request) : null;
+    if (why !== null) return this.#answered(request, { ok: false, turnId: null, error: "unavailable", detail: why, trace: [] });
     if (request.check) {
       // A check's answer names its run's site, for the caller that started it only (an unknown run and another's alike).
       const run = typeof request.check.run === "string" ? this.#deps.store.seatRun(request.check.run) : null;
@@ -1301,10 +1376,12 @@ export class SeatRunner {
     // own deadline leaves; refused busy only when that would pass first.
     // Card g3 (googlong's claude.ai refusal of 01:56Z): every waiter is woken when a turn ends, and only the first to
     // start holds the runner; one that meets it held goes back to waiting while its deadline still leaves room.
-    const waits = request.fromBridge === true || request.waits === true;
+    // Contract gemini-by-code §3: one that only the code may work is never held for the runner; its sender has another seat for it.
+    const code = request.driver === "code";
+    const waits = !code && (request.fromBridge === true || request.waits === true);
     for (;;) {
       // Card EA1c: one that does not wait for another's turn still waits where only the page of an answered one is being put back. With nothing to wait for it takes the runner at once.
-      if (waits || this.puttingBack) await this.#waitFree(request, waits ? undefined : () => this.puttingBack);
+      if (waits || (this.puttingBack && !code)) await this.#waitFree(request, waits ? undefined : () => this.puttingBack);
       const answer = await this.#turn(request);
       if (waits && !answer.ok && answer.turnId === null && answer.error === "rate_limited" && /seat turn is already running/.test(answer.detail) && this.#room(request) > 0 && !request.cancelled?.()) continue;
       return this.#answered(request, answer);
@@ -1319,7 +1396,10 @@ export class SeatRunner {
     } catch {
       // What is kept of an ending never changes the answer.
     }
-    return out;
+    // Contract gemini-by-code §3: whatever ended it before Send is one answer for the caller; what is kept above is the ending's own (a check still stops the site).
+    // A turn that began and of which it isn't known that nothing was sent keeps its own error.
+    if (request.driver !== "code" || answer.ok || out.ok || answer.error === "invalid" || answer.error === "cancelled" || (answer.turnId !== null && answer.placed !== false)) return out;
+    return { ok: false, turnId: answer.turnId, ...codeRefusal(request.site, answer.detail), trace: answer.trace };
   }
 
   #shaped(request: SeatTurnRequest, answer: RunnerAnswer): SeatAnswer {
@@ -1543,7 +1623,7 @@ export class SeatRunner {
     if (!run || run.caller !== callerOf(request)) return { ok: false, turnId: null, error: "invalid", detail: "there is no long run by that id for this caller", trace };
     // Card s1 (3): a run ended `timeout` by its limit is visited once more, while its address is kept, by the caller
     // that started it: a report there is read; none, and its address goes, so later checks answer from the row.
-    if (run.state === "timeout" && !run.address) return { ok: false, turnId: null, error: "timeout", detail: `the long run had no report ${LONG_LIMIT_MS / 60_000} minutes after its start; it stands in the owner's history`, trace, placed: true };
+    if (run.state === "timeout" && !run.address) return { ok: false, turnId: null, error: "timeout", detail: `the long run had no report ${LONG_LIMIT_MS / 60_000} minutes after its start; it stands in the owner's history${mayWords(run)}`, trace, placed: true };
     const late = run.state === "timeout";
     if (run.state === "failed") return { ok: false, turnId: null, error: "failed", detail: run.endedWhy === "undelivered" ? "the long run's start could not be written to its caller, so the run was let go; it stands in the owner's history" : "the long run's conversation could not be checked as ours, so nothing of it was read", trace, placed: true };
     if (run.state === "done" && !run.address) return { ok: true, status: "ended", turnId: null, run: run.id, state: "done", reply: { chars: run.reportChars ?? 0, fnv: run.reportFnv ?? 0 }, trace };
@@ -1551,7 +1631,7 @@ export class SeatRunner {
     if (run.state === "running" && asked < Date.parse(run.nextCheckAt)) return { ok: true, status: "running", turnId: null, run: run.id, retryAfter: Math.max(1, Math.ceil((Date.parse(run.nextCheckAt) - asked) / 1000)), trace };
     if (this.#elsewhere(run.site, request)) return { ok: false, turnId: null, error: "unavailable", detail: elsewhereWords(run.site), trace };
     const driver = SITE_DRIVERS[run.site];
-    if (!driver.long || !run.address) return { ok: false, turnId: null, error: "unavailable", detail: `${run.site}'s report cannot be read, so the run cannot be checked`, trace };
+    if (!driver.long || !run.address) return { ok: false, turnId: null, error: "unavailable", detail: `${run.site}'s report cannot be read, so the run cannot be checked${mayWords(run)}`, trace };
     const waits = request.fromBridge === true || request.waits === true;
     if (waits || this.puttingBack) await this.#waitFree({ ...request, input: request.input?.length ? request.input : [{ role: "user", content: "check" }] }, waits ? undefined : () => this.puttingBack);
     if (this.#driver && (this.#driver.why === "signed_out" || !this.#driver.until || asked < Date.parse(this.#driver.until))) return { ok: false, turnId: null, error: "unavailable", detail: this.#driver.why === "signed_out" ? "the driver is signed out of Claude, so no seat turn can run" : "the driver is waiting out its Claude allowance, so no seat turn can run", trace };
@@ -1584,22 +1664,22 @@ export class SeatRunner {
         if (outcome.notOurs) this.#deps.store.updateSeatRun(run.id, { checks, state: "failed", finishedAt: at.toISOString() });
         else if (late) this.#deps.store.updateSeatRun(run.id, { checks, address: null });
         this.#deps.record({ level: "warn", type: "seat.long_check_failed", msg: `${run.site} ${run.mode}: a check of a long run ended ${outcome.error}: ${outcome.detail}; this check counts no turn` });
-        return { ok: false, turnId: null, error: outcome.error, detail: outcome.detail, trace, placed: true };
+        return { ok: false, turnId: null, error: outcome.error, detail: `${outcome.detail}${mayWords(run)}`, trace, placed: true };
       }
       if (outcome.runState === "running") {
         if (late) {
           // Its one late visit found no report: answered from the row from now on.
-          this.#deps.store.updateSeatRun(run.id, { checks, address: null });
+          this.#deps.store.updateSeatRun(run.id, { checks, address: null, endedWhy: null });
           this.#deps.record({ level: "info", type: "seat.long_checked", msg: `${run.site} ${run.mode}: a long run ended timeout had no report on its one late visit; later checks answer from its row` });
           return { ok: false, turnId: null, error: "timeout", detail: `the long run had no report ${LONG_LIMIT_MS / 60_000} minutes after its start; it stands in the owner's history`, trace, placed: true };
         }
         if (at.getTime() - Date.parse(run.startedAt) >= LONG_LIMIT_MS) {
-          this.#deps.store.updateSeatRun(run.id, { checks, state: "timeout", finishedAt: at.toISOString() });
+          this.#deps.store.updateSeatRun(run.id, { checks, state: "timeout", finishedAt: at.toISOString(), endedWhy: null });
           this.#deps.record({ level: "warn", type: "seat.long_timeout", msg: `${run.site} ${run.mode}: a long run had no report ${LONG_LIMIT_MS / 60_000} minutes after its start; it is left running in the owner's history` });
           return { ok: false, turnId: null, error: "timeout", detail: `the long run had no report ${LONG_LIMIT_MS / 60_000} minutes after its start; it stands in the owner's history`, trace, placed: true };
         }
         const wait = LONG_STEPS_S[Math.min(checks, LONG_STEPS_S.length - 1)]!;
-        this.#deps.store.updateSeatRun(run.id, { checks, nextCheckAt: new Date(at.getTime() + wait * 1000).toISOString() });
+        this.#deps.store.updateSeatRun(run.id, { checks, nextCheckAt: new Date(at.getTime() + wait * 1000).toISOString(), endedWhy: null });
         this.#deps.record({ level: "info", type: "seat.long_checked", msg: `${run.site} ${run.mode}: a long run is still running (check ${checks}); this check counts no turn; next in ${wait / 60} minutes` });
         return { ok: true, status: "running", turnId: null, run: run.id, retryAfter: wait, trace };
       }
@@ -1607,12 +1687,12 @@ export class SeatRunner {
       const text = outcome.text;
       const turnId = this.#deps.store.startSeatTurn({ requestId: request.requestId ?? null, site: run.site, mode: run.mode, inputChars: run.inputChars, inputFnv: run.inputFnv, method: null, pieces: null }, new Date(asked));
       this.#deps.store.finishSeatTurn(turnId, { ...outcome.end, by: { ...by, check: run.id.slice(0, 6) } }, at);
-      this.#deps.store.updateSeatRun(run.id, { checks, state: "done", finishedAt: at.toISOString(), reportChars: text.length, reportFnv: fnv1a(text) });
+      this.#deps.store.updateSeatRun(run.id, { checks, state: "done", finishedAt: at.toISOString(), reportChars: text.length, reportFnv: fnv1a(text), endedWhy: null });
       this.#deps.record({ level: "info", type: "seat.completed", msg: `${run.site} ${run.mode}: a long run's report read, ${text.length} characters (check ${checks}); counted as one turn` });
       return {
         ok: true,
         turnId,
-        response: { text, by: { ...by, label: by.label ?? null, chat: "ordinary", memory: null, memorySaved: null }, artifacts: [], finish: "stop", reply: { chars: text.length, fnv: fnv1a(text), from: "rendered" }, ...(outcome.media ? { media: outcome.media } : {}), ...(outcome.links ? { links: outcome.links.items, ...(outcome.links.cut ? { linksTruncated: true as const } : {}), ...(outcome.links.unread ? { linksRead: false as const } : {}) } : {}) },
+        response: { text, by: { ...by, label: by.label ?? null, driver: "claude", chat: "ordinary", memory: null, memorySaved: null }, artifacts: [], finish: "stop", reply: { chars: text.length, fnv: fnv1a(text), from: "rendered" }, ...(outcome.media ? { media: outcome.media } : {}), ...(outcome.links ? { links: outcome.links.items, ...(outcome.links.cut ? { linksTruncated: true as const } : {}), ...(outcome.links.unread ? { linksRead: false as const } : {}) } : {}) },
         input: { chars: run.inputChars, fnv: run.inputFnv, rawDiffers: null },
         trace,
       };
@@ -1629,6 +1709,10 @@ export class SeatRunner {
     if ("error" in refused) return { ok: false, turnId: null, ...refused, trace };
     const { selection, driver, mode, text, method, parts, mark } = refused;
     const now = this.#deps.now ?? (() => new Date());
+    // The page driver tries first; false once it has. A turn let through to test a tools mark needs the tools read, which it doesn't do.
+    let pageFirst = !mark && this.#paged(request);
+    if (!pageFirst && request.driver === "code") return { ok: false, turnId: null, error: "unavailable", detail: "one of the site's tools was on when it was last looked at, and the code can't look again", trace };
+    if (!pageFirst && this.#driverAway(now().getTime())) return { ok: false, turnId: null, ...this.#awayRefusal(), trace };
     const deadline = Math.min(request.deadlineMs ?? now().getTime() + SEAT_DEADLINE_MS.default, now().getTime() + SEAT_DEADLINE_MS.max);
     // Plan 0661ce1: each video or audio file's settle is time the turn must have, as the file's own wait is.
     const settling = (request.files ?? []).filter((f) => ["video", "audio"].includes(kindOf(f.mime))).length;
@@ -1710,14 +1794,20 @@ export class SeatRunner {
     // back and close its tabs under the close's own limit; the record, the restore and the event follow when it ends,
     // and the runner stays busy until then.
     let deferred = false;
+    let byPage = false;
+    // Whether the page driver sent the message: true from its start, since it can't be told if something here breaks, until its ending says otherwise.
+    let pageSent = false;
+    let pagePassed = false;
     const finishUp = async () => {
-      await this.#deps.pasteboard.clear().catch(() => undefined);
+      // The page driver uses no pasteboard, so what the owner has copied stays.
+      if (!byPage) await this.#deps.pasteboard.clear().catch(() => undefined);
       // Card u2: the turn's folder of files removed, whatever the outcome.
       removeFiles(fileDir);
       this.#deps.store.finishSeatTurn(turnId, end);
       const msg =
         `${driver.site} ${mode.id}: ${end.outcome === "ok" ? `answered ${end.replyChars} characters${end.error ? ` (${end.error})` : ""}` : end.error}; ` +
         `input ${text.length} characters by ${method}${parts.length > 1 ? ` in ${parts.length} pieces` : ""}, gate ${end.gate ?? "not reached"}, ` +
+        (byPage ? "worked by the page driver with no AI model, " : "") +
         `restored ${end.restored === null ? "unknown" : end.restored ? "yes" : "no"}` +
         (files.length ? `; files ${fileFacts(files)}` : "") +
         (cuts.length ? `; cut ${cuts.map((c) => `file ${c.n} (${c.seconds} s) into ${c.parts} parts in ${c.ms} ms`).join(", ")}` : "") +
@@ -1734,8 +1824,11 @@ export class SeatRunner {
       this.#release();
       // Card p1: a put-back still owed after this turn's two attempts (or none made): the daemon's own, once, now.
       if (owesNow && this.#deps.putBackRetry !== false) void this.#retryPutBack(driver.site);
+      // Card k5: so is a switch the turn could not read back on: it is the owner's own, and the site's next turn may be hours away.
+      if (switchLeft && this.#deps.putBackRetry !== false) void this.restoreSwitches(driver.site).catch(() => undefined);
     };
     let owesNow = false;
+    let switchLeft = false;
     let cardWords: string[] = [];
     // Card C5: the labels that refused the turn at its tools gate, for the turn's event only (the owner's own names), never an answer.
     let blocked: string[] = [];
@@ -1743,6 +1836,7 @@ export class SeatRunner {
     let cardShape: SessionOutcome["cardShape"] | null = null;
     const observe = (outcome: SessionOutcome) => {
       end = outcome.end;
+      byPage = outcome.page === true;
       if (outcome.cardWords?.length) cardWords = outcome.cardWords;
       if (outcome.cardRead) cardRead = outcome.cardRead;
       if (outcome.cardShape) cardShape = outcome.cardShape;
@@ -1783,13 +1877,14 @@ export class SeatRunner {
       // Card h2: a driver refusal sets the state (a spent allowance waits its stated reset, else DRIVER_WAIT_MS); any
       // turn the driver ran clears it.
       if (!outcome.ok && outcome.driver) this.#refusedBy(outcome.driver);
-      else this.#driver = null;
+      else if (!outcome.page) this.#driver = null;
       // Card SO1: what the turn says of whether the account is in: answered, or the site asked to sign in (a driver's own refusal says nothing of it).
       if (outcome.ok) this.#deps.sawSignIn?.(driver.site, "good");
       else if (!outcome.driver && outcome.error === "auth_required") this.#deps.sawSignIn?.(driver.site, "signed_out");
       if (outcome.tabsLeft) this.#deps.noteTabsLeft?.(driver.site, outcome.tabsLeft, outcome.tabsWhy);
       // Card k5: a switch the turn made and could not read back: said, the mark kept for the next turn or reading.
-      if (outcome.switchLeft) this.#deps.record({ level: "warn", type: "seat.not_restored", msg: `${driver.site}: it switched "${outcome.switchLeft}" off for the turn and could not read it back on; the mark is kept, and it is put back before the site's next turn or reading` });
+      switchLeft = outcome.switchLeft !== undefined;
+      if (outcome.switchLeft) this.#deps.record({ level: "warn", type: "seat.not_restored", msg: `${driver.site}: it switched "${outcome.switchLeft}" off for the turn and could not read it back on; the mark is kept, and it is tried once more now, and before the site's next turn or reading` });
       // A tool the turn turned on and could not turn off again in a new chat: not as found (card t1).
       if (outcome.toolsLeft?.length) this.#deps.noteRestore(driver.site, { found: "no tool turned on", left: `${outcome.toolsLeft.join(", ")} still on in a new chat` });
       // Card C5: the chat the turn used, for the attention row's words.
@@ -1822,7 +1917,7 @@ export class SeatRunner {
     const okAnswer = (outcome: SessionOutcome): RunnerAnswer => ({
           ok: true,
           turnId,
-          response: { text: outcome.text, by: { ...selection.by, tools: (outcome.end.by as { tools?: string[] } | null)?.tools ?? selection.by.tools, chat: ((outcome.end.by as { chat?: string } | null)?.chat ?? "temporary") as "temporary" | "ordinary", memory: (outcome.end.by as { memory?: "on" | "off" | null } | null)?.memory ?? null, memorySaved: (outcome.end.by as { memorySaved?: boolean | null } | null)?.memorySaved ?? null, label: outcome.label && STOP_PLACE.test(splitLabel(outcome.label, null).effort ?? "") ? splitLabel(outcome.label, null).model : outcome.label, ...(request.acting === true ? { acting: true as const } : {}), ...(callerFiles.length ? { files: (outcome.end.by as { files?: number } | null)?.files ?? 0 } : {}), ...(cuts.length ? { cut: cuts.map((c) => ({ n: c.n, parts: c.parts, seconds: c.seconds })) } : {}) }, artifacts: [...(outcome.images ?? []).map((im, i) => ({ kind: "image" as const, mime: im.mime, bytes: im.bytes, sha256: im.sha256, name: `image-${i + 1}.${im.ext}` })), ...(outcome.files ?? []).map((f, i) => ({ kind: f.kind, mime: f.mime, bytes: f.bytes, sha256: f.sha256, name: `file-${i + 1}.${f.ext}` }))], finish: "stop", reply: { chars: outcome.text.length, fnv: fnv1a(outcome.text), from: outcome.rendered ? "copy" : "rendered", ...(outcome.rendered ? { rendered: outcome.rendered } : {}) }, ...(outcome.media ? { media: outcome.media } : {}), ...(outcome.links ? { links: outcome.links.items, ...(outcome.links.cut ? { linksTruncated: true as const } : {}), ...(outcome.links.unread ? { linksRead: false as const } : {}) } : {}), ...(outcome.chips ? { chips: outcome.chips } : {}) },
+          response: { text: outcome.text, by: { ...selection.by, tools: (outcome.end.by as { tools?: string[] } | null)?.tools ?? selection.by.tools, chat: ((outcome.end.by as { chat?: string } | null)?.chat ?? "temporary") as "temporary" | "ordinary", memory: (outcome.end.by as { memory?: "on" | "off" | null } | null)?.memory ?? null, memorySaved: (outcome.end.by as { memorySaved?: boolean | null } | null)?.memorySaved ?? null, label: outcome.label && STOP_PLACE.test(splitLabel(outcome.label, null).effort ?? "") ? splitLabel(outcome.label, null).model : outcome.label, driver: outcome.page ? "code" as const : "claude" as const, ...(request.acting === true ? { acting: true as const } : {}), ...(callerFiles.length ? { files: (outcome.end.by as { files?: number } | null)?.files ?? 0 } : {}), ...(cuts.length ? { cut: cuts.map((c) => ({ n: c.n, parts: c.parts, seconds: c.seconds })) } : {}) }, artifacts: [...(outcome.images ?? []).map((im, i) => ({ kind: "image" as const, mime: im.mime, bytes: im.bytes, sha256: im.sha256, name: `image-${i + 1}.${im.ext}` })), ...(outcome.files ?? []).map((f, i) => ({ kind: f.kind, mime: f.mime, bytes: f.bytes, sha256: f.sha256, name: `file-${i + 1}.${f.ext}` }))], finish: "stop", reply: { chars: outcome.text.length, fnv: fnv1a(outcome.text), from: outcome.rendered ? "copy" : "rendered", ...(outcome.rendered ? { rendered: outcome.rendered } : {}) }, ...(outcome.media ? { media: outcome.media } : {}), ...(outcome.links ? { links: outcome.links.items, ...(outcome.links.cut ? { linksTruncated: true as const } : {}), ...(outcome.links.unread ? { linksRead: false as const } : {}) } : {}), ...(outcome.chips ? { chips: outcome.chips } : {}) },
           // The message as the page held it, runs of line breaks as one, in UTF-16 units (the contract's meaning, plan
           // 3fceb4c); `reformatted` where the site turned markdown into formatting and the gate's form agreed.
           input: { chars: canon(text).length, fnv: fnv1a(canon(text)), rawDiffers: end.rawDiffers, ...(end.timings?.["reformatted"] === 1 ? { reformatted: true as const } : {}), ...(callerFiles.length ? { files: callerFiles.map((f) => ({ n: f.n, sha256: f.sha256 })) } : {}) },
@@ -1886,17 +1981,72 @@ export class SeatRunner {
         .finally(() => finishUp());
       return { ok: false as const, turnId, error: early.error, detail: early.detail, trace, placed: early.placed };
     };
+    /**
+     * A long run is written down before its start control is pressed, in what decides on a second start: its row (this node, after a restart too) and the hold's document (the
+     * node that takes the site over). The request's own document needs no word of it: it is `working` since the take, and no node takes such a one again.
+     */
+    let recorded: string | null = null;
+    const runRow = (address: string | null, by: Record<string, unknown>, endedWhy: string | null): SeatRun => {
+      const at = now();
+      const g = gateForm(text);
+      return { id: randomBytes(12).toString("hex"), site: driver.site, mode: mode.id, caller: callerOf(request), requestId: request.requestId ?? null, startTurn: turnId, inputChars: canon(text).length, inputFnv: fnv1a(canon(text)), gateLen: [...g].length, gateFnv: fnv1a(g), by: { ...by }, address, startedAt: at.toISOString(), nextCheckAt: new Date(at.getTime() + LONG_STEPS_S[0]! * 1000).toISOString(), checks: 0, state: "running", finishedAt: null, reportChars: null, reportFnv: null, endedWhy };
+    };
+    const addressOf = (path: string) => `${new URL(driver.home).origin}${path}`;
+    const startRecord: StartRecord = {
+      write: async (path, by) => {
+        const row = runRow(path === null ? null : addressOf(path), by, RUN_STARTING);
+        try {
+          this.#deps.store.putSeatRun(row);
+        } catch {
+          return false;
+        }
+        recorded = row.id;
+        return carried(this.#deps, driver.site);
+      },
+      // Nothing was pressed: the slot is free at once. A document that lists the run all the same (a write that landed late) loses it at the next write.
+      drop: () => {
+        if (recorded) this.#deps.store.updateSeatRun(recorded, { state: "failed", finishedAt: now().toISOString(), address: null, endedWhy: "not pressed" });
+        recorded = null;
+      },
+    };
     try {
       const effortValues = mode.effort?.values ?? null;
       const session = () =>
         this.#deps.exclusive(async (config) => {
           // Card V4: the turn may have waited in the browser's queue; asked again as its page is about to be opened.
           if (this.#elsewhere(driver.site, request)) throw new SeatElsewhere();
+          if (pageFirst) {
+            pageFirst = false;
+            pageSent = true;
+            const siblings = mode.models.filter((m) => m.label !== selection.by.modelLabel).map((m) => ({ label: m.label, names: m.names ?? null }));
+            // Card k5's mark, as Claude's driver keeps it: written before the click, so that a turn that dies leaves word of what to put back.
+            const rule = driver.actingOffForAccount;
+            const ownSwitch = rule && {
+              mark: async () => {
+                this.#deps.store.markSeatSwitch(driver.site, rule.name, now());
+                await carried(this.#deps, driver.site);
+              },
+              clear: () => this.#deps.store.clearSeatSwitch(driver.site, rule.name),
+            };
+            const { outcome, passOn, unknown } = await pageTurn({ line: this.#deps.pageLine!, driver, selection, values: effortValues, siblings, text, ordinary: request.chat === "ordinary", deadline, cancelled: () => request.cancelled?.() === true, onStatus: (status, at) => (trace.push({ status, at }), request.onStatus?.(status, at)), now: () => now().getTime(), hurry: this.#deps.pageHurry, ...(ownSwitch ? { ownSwitch } : {}) });
+            pageSent = outcome.ok || outcome.placed === true;
+            if (!outcome.ok && unknown && (request.driver === "code" || !passOn)) this.#deps.record({ level: "info", type: "seat.page_controls", msg: `${driver.site}: controls beside the prompt box that the code doesn't know: ${unknown.join("; ")}` });
+            // A named model the button didn't show, with Claude away: the answer it had before the page driver looked.
+            if (!outcome.ok && passOn && outcome.end.timings?.["pageNamed"] === 0 && request.driver !== "code" && this.#driverAway(now().getTime())) return { ...outcome, ...this.#awayRefusal() };
+            // Nothing was sent, so the same request goes to the other driver, where the request allows it, Claude can run and the time is enough for it.
+            if (!passOn || request.driver === "code" || this.#driverAway(now().getTime()) || deadline - now().getTime() < least) return outcome;
+            this.#deps.record({ level: "info", type: "seat.page_passed", msg: `${driver.site} ${mode.id}: ${outcome.detail}; Claude's driver takes the turn. Counts: ${JSON.stringify(outcome.end.timings)}${unknown ? `. Controls not known there: ${unknown.join("; ")}` : ""}` });
+            if (outcome.tabsLeft) this.#deps.noteTabsLeft?.(driver.site, outcome.tabsLeft, outcome.tabsWhy);
+            request.onStatus?.("retried", now().toISOString());
+            trace.length = 0;
+            pagePassed = true;
+          }
           const one = new Session(this.#deps, config, driver, selection, sendText, sendMethod, sendParts, deadline, trace, effortValues, request.cancelled ?? null, request.onStatus ?? null, refused.searchOn, refused.named, request.chat === "ordinary");
           one.onEarly = (early) => answerNow?.(early);
           // Card EA1: an ordinary turn's ok answer goes out as soon as it is read whole; a long start's, and every failure's, as they were.
           one.onReady = request.long === true || request.whole === true ? null : (done) => readyNow?.(done);
           one.acting = request.acting === true;
+          one.browserOff = request.acting !== true || request.step === "grade" || request.step === "synthesize";
           one.links = request.links === true;
           one.structureTo = structureTargetOf(this.#deps.probeDir?.() ?? null, request.requestId ?? null);
           one.takesNothing = request.takesNothing === true;
@@ -1904,6 +2054,7 @@ export class SeatRunner {
           // Card lb2: and the mode it was owed in, where the debt keeps one.
           one.owedMode = this.#deps.store.seatRestoreOwed(driver.site)?.mode ?? null;
           one.long = request.long === true;
+          one.startRecord = startRecord;
           // Card n5: the mode's other models, so a partial match (a version, a name's last word) confirms only where it
           // is this model's alone.
           one.siblings = mode.models.filter((m) => m.label !== selection.by.modelLabel).map((m) => ({ label: m.label, names: m.names ?? null }));
@@ -1912,12 +2063,14 @@ export class SeatRunner {
           one.gateLen = gateLength(sendText);
           if (files.length) one.withFiles(files, SITE_RULES[driver.site].files.way, cuts, unread);
           one.reask = reask;
-          return one.run();
+          const outcome = await one.run();
+          if (pagePassed) outcome.end = { ...outcome.end, timings: { ...(outcome.end.timings ?? {}), pageDriver: 0 } };
+          return outcome;
         });
       const job = session();
       if (!job) {
         end = { ...end, error: "browse is not configured" };
-        return { ok: false, turnId, error: "unavailable", detail: "browse is not configured", trace };
+        return { ok: false, turnId, error: "unavailable", detail: "browse is not configured", trace, placed: false };
       }
       const gone = (error: unknown): "gone" => {
         if (!(error instanceof SeatElsewhere)) throw error;
@@ -1926,7 +2079,7 @@ export class SeatRunner {
       const first = await raced(job).catch(gone);
       if (first === "gone") {
         end = { ...end, error: elsewhereWords(driver.site) };
-        return { ok: false, turnId, error: "unavailable", detail: elsewhereWords(driver.site), trace };
+        return { ok: false, turnId, error: "unavailable", detail: elsewhereWords(driver.site), trace, placed: false };
       }
       if ("e" in first) return defer(job, first.e, false);
       if ("r" in first) return early(job, first.r, false);
@@ -1974,10 +2127,11 @@ export class SeatRunner {
       if (request.whole === true && end.outcome === "ok" && end.restored === null && !end.error) end = { ...end, error: PUT_BACK_UNFINISHED };
       // Start-and-check: the run's row, its address kept there only; the start counts as this one turn (limit 4).
       if (outcome.ok && request.long === true && outcome.long) {
-        const at = now();
-        const run = randomBytes(12).toString("hex");
-        const g = gateForm(text);
-        this.#deps.store.putSeatRun({ id: run, site: driver.site, mode: mode.id, caller: callerOf(request), requestId: request.requestId ?? null, startTurn: turnId, inputChars: canon(text).length, inputFnv: fnv1a(canon(text)), gateLen: [...g].length, gateFnv: fnv1a(g), by: { ...(outcome.end.by ?? {}) }, address: `${new URL(driver.home).origin}${outcome.long.path}`, startedAt: at.toISOString(), nextCheckAt: new Date(at.getTime() + LONG_STEPS_S[0]! * 1000).toISOString(), checks: 0, state: "running", finishedAt: null, reportChars: null, reportFnv: null });
+        // The row written before the press, now known to run; or a new one where the research began with no press of ours.
+        const row = runRow(addressOf(outcome.long.path), outcome.end.by ?? {}, null);
+        const run = recorded ?? row.id;
+        if (recorded) this.#deps.store.updateSeatRun(run, { address: row.address, nextCheckAt: row.nextCheckAt, state: "running", finishedAt: null, endedWhy: null });
+        else this.#deps.store.putSeatRun(row);
         this.#deps.record({ level: "info", type: "seat.long_started", msg: `${driver.site} ${mode.id}: a long run started; checks may read it from ${LONG_STEPS_S[0]! / 60} minutes on` });
         // Card P1d (ruling 3): the run is in the hold's document before the start is answered `running`; what was never written cannot be adopted.
         await carried(this.#deps, driver.site);
@@ -1987,7 +2141,7 @@ export class SeatRunner {
       return { ok: false, turnId, error: outcome.error, detail: outcome.detail, trace, placed: outcome.placed ?? false };
     } catch (error) {
       end = { ...end, error: `the runner broke: ${(error as Error).message}` };
-      return { ok: false, turnId, error: "failed", detail: end.error!, trace };
+      return { ok: false, turnId, error: "failed", detail: end.error!, trace, placed: pageSent };
     } finally {
       if (!deferred) await finishUp();
     }
@@ -2109,6 +2263,51 @@ export class SeatRunner {
     return { dir, files: going.map((f, i) => ({ ...f, n: i + 1 })), callerFiles: out, cuts, unread };
   }
 
+  /** Claude can't run now: signed out, or its allowance spent and its reset not yet reached. */
+  #driverAway(now: number): boolean {
+    return this.#driver !== null && (this.#driver.why === "signed_out" || !this.#driver.until || now < Date.parse(this.#driver.until));
+  }
+
+  #awayRefusal(): Refusal {
+    const { why, until } = this.#driver!;
+    return { error: "unavailable", detail: why === "signed_out" ? "the driver is signed out of Claude, so no seat turn can run" : `the driver is waiting out its Claude allowance${until ? ` until ${until}` : ""}, so no seat turn can run` };
+  }
+
+  /** Whether the page driver tries this request first: one it can do whole, with nothing owed on the site that only the other driver can put back, and no probe asked for. */
+  #paged(request: SeatTurnRequest): boolean {
+    if (!this.#deps.pageLine || !pageTakes(request, this.#deps.config()?.page_driver ?? [])) return false;
+    return !this.#owes(request.site as SeatSite) && structureTargetOf(this.#deps.probeDir?.() ?? null, request.requestId ?? null) === null;
+  }
+
+  /** Something an earlier turn left on the site is still to be put back. */
+  #owes(site: SeatSite): boolean {
+    const { store } = this.#deps;
+    return Boolean(store.seatRestoreOwed(site)) || Boolean(store.seatProductOwed(site)) || store.seatSwitchMarks().some((m) => m.site === site);
+  }
+
+  /** Contract gemini-by-code §2: the code can work a turn on the site now. */
+  codeOk(site: SeatSite): boolean {
+    return this.#codeShut(site, null) === null;
+  }
+
+  /** Why the code works nothing on the site now, whatever is asked, in words of our own; or null. */
+  #codeShut(site: SeatSite, request: SeatTurnRequest | null): string | null {
+    if (!(this.#deps.config()?.page_driver ?? []).some((on) => on === site)) return "it is not switched on for this site on this computer";
+    if (request?.byHand !== true && this.#deps.elsewhere?.(site) === true) return elsewhereWords(site);
+    if (!this.#deps.pageLine?.present) return "the owner's Chrome is not open, or onebrowser's extension is not loaded in it";
+    if (this.#owes(site)) return "something an earlier turn left on the site is still to be put back";
+    const [held] = this.#deps.store.seatSiteHolds((this.#deps.now ?? (() => new Date()))()).filter((h) => h.site === site);
+    if (held) return `the site is stopped here: it ${held.kind === "challenge" ? "showed a check" : held.kind === "signed_out" ? "asked to sign in" : "showed its usage limit"}`;
+    const today = this.turnsToday();
+    return today && today.count >= today.budget ? "the day's seat budget is spent" : null;
+  }
+
+  /** Why the code can't work this request now, or null. */
+  #codeWhyNot(request: SeatTurnRequest): string | null {
+    const why = pageWhyNot(request, this.#deps.config()?.page_driver ?? []) ?? this.#codeShut(request.site as SeatSite, request);
+    return why ?? (this.#paged(request) ? null : "a look at the page is asked for that only the other driver takes");
+  }
+
   /** What stops the turn before it opens anything, or what it will drive. */
   /** Card V4: asked where a turn is accepted and again as the browser is about to be opened. */
   #elsewhere(site: SeatSite, request: SeatTurnRequest): boolean {
@@ -2124,11 +2323,16 @@ export class SeatRunner {
     // Card h2: the driver cannot run; refused before anything opens. A spent allowance past its `until` lets one request
     // through as the trial, whose outcome sets the state again.
     const now = (this.#deps.now ?? (() => new Date()))().getTime();
-    if (this.#driver && (this.#driver.why === "signed_out" || !this.#driver.until || now < Date.parse(this.#driver.until))) {
-      return { error: "unavailable", detail: this.#driver.why === "signed_out" ? "the driver is signed out of Claude, so no seat turn can run" : `the driver is waiting out its Claude allowance${this.#driver.until ? ` until ${this.#driver.until}` : ""}, so no seat turn can run` };
+    // The page driver needs none of Claude, so a request it can do whole is let past while it is there.
+    if (request.driver === "code") {
+      const why = this.#codeWhyNot(request);
+      if (why !== null) return { error: "unavailable", detail: why };
+    } else if (this.#driverAway(now) && !(this.#paged(request) && this.#deps.pageLine?.present)) {
+      return this.#awayRefusal();
     }
     if (this.#busy) return { error: "rate_limited", detail: "a seat turn is already running" };
     if (this.#deps.makeRunning()) return { error: "rate_limited", detail: "a make is using the browser" };
+    if (request.driver === "code" && this.#deps.queued?.() === true) return { error: "rate_limited", detail: "something else is using the browser" };
     // The day's budget, the route and the bridge together (card t1-5); the heartbeat's seats stay offered.
     const today = this.turnsToday();
     if (today && today.count >= today.budget) return { error: "rate_limited", detail: "the day's seat budget is spent" };
@@ -2157,8 +2361,8 @@ export class SeatRunner {
       if (request.step !== "respond" && request.step !== "grade" && request.step !== "synthesize") return { error: "unavailable", detail: `${site}'s ${mode.id} mode runs only on an acting request at step "respond", "grade" or "synthesize", not "${request.step ?? "none"}"` };
       if (request.chat !== "ordinary") return { error: "unavailable", detail: `${site}'s ${mode.id} mode runs only in an ordinary chat in this build: its temporary chat is shown but not yet proven with it` };
       if (request.files?.length) return { error: "unavailable", detail: `${site}'s ${mode.id} mode takes no files in this build` };
-      // Card t1e: phrases on a grade or synthesize, the coarse words on a respond.
-      if ((request.step === "respond" ? SCHEDULE_WORDS : SCHEDULE_PHRASES).test(text)) return { error: "unavailable", detail: `${site}'s ${mode.id} mode was not started: a coarse word check reads the input as asking for a schedule, a reminder or a recurrence, which a run of ours never creates` };
+      // Card t1e: phrases on a grade or synthesize, the coarse words on a respond; of a later turn, on its new prompt.
+      if (asksForSchedule(request.step, request.input)) return { error: "unavailable", detail: `${site}'s ${mode.id} mode was not started: a coarse word check reads the input as asking for a schedule, a reminder or a recurrence, which a run of ours never creates` };
     }
     // The plain sum of the messages' content lengths against the published limit (card e1; plan 2727ba0), as bloomwinnow
     // counts it, so the two refusals agree whatever the join.
@@ -2185,7 +2389,7 @@ export class SeatRunner {
       if (this.#deps.store.seatLongStops().some((stop) => stop.site === site)) return { error: "rate_limited", detail: `${site} showed a usage limit on its research; long runs there wait for the owner` };
       this.#expireRuns();
       const running = this.#deps.store.seatRunRunning(site);
-      if (running) return { error: "rate_limited", detail: `${site} has a long run still running; one at a time a site`, retryAfter: Math.max(1, Math.ceil((Date.parse(running.nextCheckAt) - now) / 1000)) };
+      if (running) return { error: "rate_limited", detail: running.endedWhy === RUN_STARTING ? `${site} has a long run still running, or may have: a start was cut off around its press, and nothing presses it a second time; look in the owner's history there. Trying again after ${new Date(Date.parse(running.startedAt) + LONG_LIMIT_MS).toISOString().slice(0, 16)}Z can help` : `${site} has a long run still running; one at a time a site`, retryAfter: Math.max(1, Math.ceil((Date.parse(running.nextCheckAt) - now) / 1000)) };
     }
     for (const label of resolved.selection.tools) {
       const tool = mode.tools.find((t) => t.label === label)!;
@@ -2198,7 +2402,11 @@ export class SeatRunner {
     // Card k2: an acting request is a first answer only (step respond); a request that names an acting tool stays refused
     // above. Its catalog's `refusing` for tools is the turn's own gate to decide (acting tools left on there).
     // Card t1d: not gemini's Task (an `actingOnly` mode), which takes all three steps acting.
-    if (request.acting === true && request.step !== "respond" && !table?.actingOnly) return { error: "unavailable", detail: `an acting request is a first answer only (step "respond"), not "${request.step ?? "none"}"` };
+    // Card CO2: nor claude.ai's chat, where the owner's connectors stay on; a grade or a
+    // synthesize there acts in an ordinary chat, and the account's browser switch is put off for it (`browserOff`).
+    const later = request.step === "grade" || request.step === "synthesize";
+    if (request.acting === true && later && table?.actsWithConnectors && request.chat !== "ordinary") return { error: "unavailable", detail: `an acting request at step "${request.step}" runs only in an ordinary chat in ${site}'s ${mode.id} mode` };
+    if (request.acting === true && request.step !== "respond" && !table?.actingOnly && !(later && table?.actsWithConnectors)) return { error: "unavailable", detail: `an acting request is a first answer only (step "respond"), not "${request.step ?? "none"}"` };
     // Card u2 (plan 65e29de): files, before anything opens or is fetched; plan 01d7d55, an acting request carries none.
     if (request.files?.length) {
       const refused = this.#filesRefusal(site, mode.id, request);
@@ -2241,7 +2449,9 @@ export class SeatRunner {
  * A menu still filling at the code's looks, a submenu list that was not opened, and one opened that held no row the
  * site's read needs are told apart. Its kind stays `tools`; trying again will not help until the reading is fixed.
  */
-export function toolsUnreadDetail(d: SiteDriver, read: Pick<ToolsRead, "runs" | "items" | "steady" | "empty" | "listRead" | "rowSeen" | "runCounts" | "runSteady">): string {
+export function toolsUnreadDetail(d: SiteDriver, read: Pick<ToolsRead, "runs" | "items" | "steady" | "empty" | "listRead" | "rowSeen" | "runCounts" | "runSteady" | "more">): string {
+  // Card MT1: a submenu the page shows on some visits only is spoken of where this one showed it.
+  const sub = d.tools.subEntry && !read.more?.shown ? null : d.tools.sub;
   // Card lb2: each run's count named, so a run that saw nothing is told apart from the others (turn 256 kept totals only).
   const byRun = read.runCounts?.length ? ` (${read.runCounts.map((n, i) => `${n}${read.runSteady?.[i] === false ? " still filling" : ""}`).join(", ")} by run)` : "";
   const ran = `the menu code ran ${read.runs ?? 0} time(s) and read ${read.items ?? 0} item(s)${byRun}`;
@@ -2250,11 +2460,11 @@ export function toolsUnreadDetail(d: SiteDriver, read: Pick<ToolsRead, "runs" | 
       ? `could not be read whole (${ran}; the driver opened the menu, but a run of the code saw no item of it)`
       : (read.runs ?? 0) > 0 && read.steady === false
       ? `could not be read whole (${ran}; the menu was still filling at the code's looks)`
-      : (read.runs ?? 0) > 0 && !d.tools.sub && d.tools.complete && !read.rowSeen
+      : (read.runs ?? 0) > 0 && !sub && d.tools.complete && !read.rowSeen
       ? `could not be read whole (${ran}; the list held no ${d.tools.completeName ?? "closing"} row, so it was not read to its end, or the page's rows are worded otherwise)`
-      : d.tools.sub && read.listRead && !read.rowSeen
+      : sub && read.listRead && !read.rowSeen
         ? `was read (${ran}) and its ${subName(d.tools)} list was open, but it held no ${d.tools.completeName ? `${d.tools.completeName} row` : "row the read needs"}`
-        : `could not be read whole (${ran}${d.tools.sub ? `; its ${subName(d.tools)} list was not seen` : ""})`;
+        : `could not be read whole (${ran}${sub ? `; its ${subName(d.tools)} list was not seen` : ""})`;
   return `${d.site}'s tools menu ${why}, so whether a tool is on is not known; nothing was typed. ${TOOLS_UNREAD}`;
 }
 
@@ -2325,14 +2535,18 @@ interface ToolsRead {
   runSteady?: boolean[];
   listRead?: boolean;
   rowSeen?: boolean;
+  /** Card MT1: the submenu the page shows on some visits only, as this read found it, and the rows on the menu's top; absent on a site with none. */
+  more?: MoreRead;
   /** The controls beside the box before anything is turned on, where a site shows a tool on as a chip (card t1). */
   chips?: string[];
   kinds: ToolKind[];
   labels: string[];
 }
 
-interface SessionOutcome {
+export interface SessionOutcome {
   ok: boolean;
+  /** Worked by the page driver (page-turn.ts), not by Claude. */
+  page?: true;
   /** Anything put in the box or sent (plan ac7c646: `retry` only where nothing was). */
   placed?: boolean;
   /** The images taken from the page (card a1). */
@@ -2901,6 +3115,8 @@ class Session {
   #t0 = 0;
   /** An acting first answer (card k2): the acting tools the chat starts with on are left on. */
   acting = false;
+  /** Card CO2: the account's browser switch, where the site has one, is put off for this turn: one that does not act, and an acting grade or synthesize, whose input is other models' text. */
+  browserOff = true;
   /** Card g1: the request asked for the reply's links; without it no links call is made. */
   links = false;
   /** Card w2a: where this turn writes its reply's structure, set only by an armed local file (`structureTargetOf`). */
@@ -2909,6 +3125,8 @@ class Session {
   takesNothing = false;
   /** Start-and-check: this turn starts a long run and answers once it shows as running. */
   long = false;
+  /** Start-and-check: where the run is written down before its start control is pressed; the runner's. */
+  startRecord: StartRecord | null = null;
   /** Card n5: the mode's other models in the catalog, for `shows`. */
   siblings: readonly Sibling[] = [];
   /** Card lb1: the site's catalog modes, so a picker reading is labelled against the mode its page shows. */
@@ -3435,7 +3653,7 @@ class Session {
     // mark first, one click on its row, off read back by code before any input; else refused, put back at the close.
     let toolsRead = tools.read;
     const rule = d.actingOffForAccount;
-    if (!this.acting && rule && toolsRead.labels.some((l) => rule.row.test(l))) {
+    if (this.browserOff && rule && toolsRead.labels.some((l) => rule.row.test(l))) {
       const state = await this.#switchOff(rule);
       if (state !== null && typeof state === "object") return fail(state.stop.error, state.stop.detail, { by: { ...this.#selection.by, label } }, asFound.model);
       if (state !== "off") return fail("unavailable", `${d.site}'s "${rule.name}" did not read off after one click, so the turn's tools are not known; nothing was typed`, { by: { ...this.#selection.by, label } }, asFound.model);
@@ -4401,13 +4619,15 @@ class Session {
    * on the owner, ends the start (needs_input), nothing more answered. Running is the site's stop control standing
    * once the plan is started (or its report panel shown). Then the conversation's path, for the run's row only.
    */
-  async #startLong(before: number, by: Record<string, unknown>, rawDiffers: boolean | null, found: string | null, fail: (error: SeatError, detail: string, extra?: Partial<SeatTurnEnd>, found?: string | null) => Promise<SessionOutcome>, base: SeatTurnEnd): Promise<SessionOutcome> {
+  async #startLong(before: number, by: Record<string, unknown>, rawDiffers: boolean | null, found: string | null, failed: (error: SeatError, detail: string, extra?: Partial<SeatTurnEnd>, found?: string | null) => Promise<SessionOutcome>, base: SeatTurnEnd): Promise<SessionOutcome> {
     const s = this.#snippets;
     const d = this.#driver;
     const rule = d.long!;
     const look = s.long(this.gateLen);
     this.#allowed.add(look);
     let clicked = false;
+    // After the press every ending says that the research may be under way: its record stands, so no other start presses again.
+    const fail: typeof failed = (error, detail, extra, was) => failed(error, clicked ? `${detail}; its research may have started, so trying again starts no second one for now` : detail, extra, was);
     let asked = false;
     let replies = before;
     this.#timings["polls"] = 0;
@@ -4430,13 +4650,26 @@ class Session {
       }
       if (done.stop || done.streaming === true) continue;
       if (state.start > 0 && !clicked) {
+        // Written down first, then pressed: a press nobody knows of would be made again by the next start, here or on another node.
+        const path = state.path !== undefined && rule.path.test(state.path) ? state.path : null;
+        if (!(await this.startRecord?.write(path, by))) {
+          this.startRecord?.drop();
+          return fail("failed", `${d.site}'s research was not started: the run could not be written down before its press, so nothing was pressed`, { by, gate: "passed", rawDiffers }, found);
+        }
         // The plan, started as offered: one real click on its own start control.
         this.#reader!.grant(DOWNLOAD_STEPS);
+        // What would keep the click from being asked for at all, looked at after the writes: then nothing is pressed, and the record goes.
+        const ended = this.#violation ? "violation" : this.#exited ? "exit" : this.#cancelled?.() ? "cancelled" : this.#left() <= 0 ? "timeout" : this.#reader!.stepsLeft < CLOSE_RESERVE ? "steps" : null;
+        if (ended) {
+          this.startRecord?.drop();
+          const off = this.#stopped({ results: [], said: "", ended })!;
+          return fail(off.error, off.detail, { by, gate: "passed", rawDiffers }, found);
+        }
+        clicked = true;
         const click = await this.#say([`Click the start control of the plan in the last reply once, with one real click: the button labelled like "${rule.start.source.replace(/^\^|\$$/g, "")}". Find it with find, then click it by its ref with computer left_click. Nothing else; never answer a prompt or dialog that appears.`, ONLY_GIVEN, "Answer DONE."].join("\n"), this.#left());
         const no = this.#stopped(click);
         if (no) return fail(no.error, no.detail, { by, gate: "passed", rawDiffers }, found);
         this.#trace.push({ status: "asked", at: new Date(this.#now()).toISOString(), asked: "plan", answered: "start" });
-        clicked = true;
         this.#timings["planStarted"] = 1;
         continue;
       }
@@ -4569,7 +4802,7 @@ class Session {
     const read = await this.#say(
       [
         `Open ${t.open} and, with its menu open, run this code: ${s.menuCode}`,
-        ...(t.sub ? [`Then open its ${t.sub} entry (a submenu) and, with it open, run the same code again.`] : []),
+        ...(t.sub ? [t.subEntry ? readsMore(t) : `Then open its ${t.sub} entry (a submenu) and, with it open, run the same code again.`] : []),
         // Card C2: where the toggles are one level deeper, the third run, with that submenu open.
         ...(t.sub && t.sub2 ? [`Then, in it, open its ${t.sub2} entry (a submenu) and, with that open, run the same code once more.`] : []),
         "Click no other entry and change nothing. Close every menu with Escape.",
@@ -4605,21 +4838,27 @@ class Session {
     if (t.knownRows) {
       // Card G4: which of the site's known rows the first run saw, as a mask (bit n = row n), and how many there are: counts, never labels.
       this.#timings["toolsRowsKnown"] = t.knownRows.length;
-      this.#timings["toolsRowsSeen"] = t.knownRows.reduce((mask, row, n) => (firstRun.some((item) => typeof item[2] === "string" && row.test(item[2].trim())) ? mask | (1 << n) : mask), 0);
+      const maskOf = (rows: typeof items) => t.knownRows!.reduce((mask, row, n) => (rows.some((item) => typeof item[2] === "string" && row.test(item[2].trim())) ? mask | (1 << n) : mask), 0);
+      this.#timings["toolsRowsSeen"] = maskOf(firstRun);
+      // Card MT1: the same mask over every run, so a row found only in the submenu shows as a bit the first run lacks.
+      this.#timings["toolsRowsAll"] = maskOf(items);
     }
+    // Card MT1: which of the site's two menus this visit showed: -1 the flat one, 1 the one with the submenu, its list read, 0 its list not read.
+    const more = t.subEntry ? moreOf(t, menus.map((m) => (Array.isArray(m.items) ? m.items : []))) : undefined;
+    if (more) this.#timings["toolsMore"] = !more.shown ? -1 : more.read ? 1 : 0;
     this.#timings["toolsRoleOther"] = firstRun.length - roleCount("menuitem") - roleCount("menuitemcheckbox") - roleCount("menuitemradio");
     this.#timings["toolsUnsteady"] = menus.filter((m) => m.steady !== true).length;
     // Card C2: with a second submenu, the list is read when the last run saw more than the one before it (the menu code reads
     // every menu open at once, so each submenu opened adds its rows).
-    const listRead = t.sub !== null && (t.sub2 ? counts.length >= 3 && counts[counts.length - 1]! > counts[counts.length - 2]! : counts.length >= 2 && Math.max(...counts.slice(1)) > counts[0]!);
-    const complete = steady && !empty && (t.complete === null || rowSeen);
+    const listRead = more ? more.read : t.sub !== null && (t.sub2 ? counts.length >= 3 && counts[counts.length - 1]! > counts[counts.length - 2]! : counts.length >= 2 && Math.max(...counts.slice(1)) > counts[0]!);
+    const complete = steady && !empty && (t.complete === null || rowSeen) && !(more?.shown && !more.read);
     // The site's memory, where its menu shows it (card o1), is read apart and is never a tool.
     const memoryItem = t.memory ? items.find((item) => typeof item[2] === "string" && t.memory!.test(item[2])) : undefined;
     this.#memory = memoryItem ? (memoryItem[1] === "true" || memoryItem[1] === "checked" || memoryItem[1] === "on" ? "on" : "off") : null;
     const labels = [...new Set(items.filter((item) => toolOn(item) && !(t.memory && t.memory.test(String(item[2] ?? "")))).map((item) => String(item[2] ?? "").trim()))];
     const kinds = TOOL_KINDS.filter((k) => labels.some((l) => toolKindOf(this.#driver, l) === k));
     const chips = t.sign === "chips" ? chipsOf(read.results) : undefined;
-    return { read: { complete: complete && (t.sign !== "chips" || chips !== null), kinds, labels, runs: menus.length, items: items.length, runCounts: counts, runSteady: menus.map((m) => m.steady === true), steady, empty, listRead, rowSeen, ...(chips ? { chips } : {}) } };
+    return { read: { complete: complete && (t.sign !== "chips" || chips !== null), kinds, labels, runs: menus.length, items: items.length, runCounts: counts, runSteady: menus.map((m) => m.steady === true), steady, empty, listRead, rowSeen, ...(more ? { more } : {}), ...(chips ? { chips } : {}) } };
   }
 
   /**
@@ -4633,14 +4872,16 @@ class Session {
       t.sign === "menu"
         ? this.#named.filter((n) => results.filter((r): r is Extract<SnippetResult, { seat: "menu" }> => r.seat === "menu").flatMap((m) => m.items).some((i) => toolOn(i) && String(i[2] ?? "").trim() === n.label))
         : this.#named.filter((n) => (chipsOf(results) ?? []).filter((c) => !before.includes(c)).some((c) => (t.chips?.[n.label] ?? new RegExp(n.label, "i")).test(c)));
-    const read = t.sign === "menu" ? `Open ${t.open} and, with its menu open, run this code: ${s.menuCode} Then close it with Escape.` : `Run this code: ${s.chipsCode}`;
+    // Card MT1: a new chat is a new visit, so its menu may be the other one: read by its own rows, never by what the turn's chat showed.
+    const read = t.sign === "menu" ? `Open ${t.open} and, with its menu open, run this code: ${s.menuCode} ${t.subEntry ? `${readsMore(t)} Then close every menu with Escape.` : "Then close it with Escape."}` : `Run this code: ${s.chipsCode}`;
     this.#reader!.resume(TOOLS_STEPS);
-    this.#reader!.grant(TOOLS_STEPS);
+    this.#reader!.grant(TOOLS_STEPS + (t.subEntry ? MORE_STEPS : 0));
     const first = await this.#ask([read, "Click nothing else, type nothing, send nothing.", ONLY_GIVEN, "Answer DONE."].join("\n"), CLOSING_MS);
     const baseline = this.#tools?.chips ?? [];
     let still = onNow(first.results, baseline);
     if (still.length) {
-      const again = await this.#ask([...still.map((n) => `Open ${t.open} and click its entry "${n.label}" once, to turn it off.`), read, "Click nothing else, type nothing, send nothing.", ONLY_GIVEN, "Answer DONE."].join("\n"), CLOSING_MS);
+      const more = t.subEntry ? moreOf(t, first.results.filter((r): r is Extract<SnippetResult, { seat: "menu" }> => r.seat === "menu").map((m) => m.items)) : undefined;
+      const again = await this.#ask([...still.map((n) => `${clicksTool(t, n.label, more)}, to turn it off.`), read, "Click nothing else, type nothing, send nothing.", ONLY_GIVEN, "Answer DONE."].join("\n"), CLOSING_MS);
       still = onNow(again.results, baseline);
     }
     // The tab closed by this message's own rules (card t1-a, turn 50): a tabs-only message after an open menu left it.
@@ -4655,11 +4896,15 @@ class Session {
   async #turnOn(missing: NamedTool[], before: string[]): Promise<{ notOn: NamedTool[] } | { stop: { error: SeatError; detail: string } }> {
     const t = this.#driver.tools;
     const s = this.#snippets;
-    this.#reader!.grant(TOOLS_STEPS + 3 * missing.length);
+    // Card MT1: a named tool the read did not see on the menu's top may sit in the submenu this visit showed; one that is on the top never needs it,
+    // for its click or for the read after it.
+    const more = this.#tools?.more;
+    const inMore = more?.shown === true && missing.some((m) => !more.top.includes(m.label));
+    this.#reader!.grant(TOOLS_STEPS + 3 * missing.length + (inMore ? MORE_STEPS : 0));
     const read = await this.#say(
       [
-        ...missing.map((m) => `Open ${t.open} and click its entry "${m.label}" once, choosing nothing else.`),
-        t.sign === "menu" ? `Then open ${t.open} again and, with its menu open, run this code: ${s.menuCode}` : `Then run this code: ${s.chipsCode}`,
+        ...missing.map((m) => `${clicksTool(t, m.label, more)}, choosing nothing else.`),
+        t.sign === "menu" ? `Then open ${t.open} again and, with its menu open, run this code: ${s.menuCode}${inMore ? ` ${readsMore(t)}` : ""}` : `Then run this code: ${s.chipsCode}`,
         "Click nothing else and type nothing. Close every menu with Escape.",
         ONLY_GIVEN,
         "Answer DONE.",
@@ -4760,10 +5005,7 @@ class Session {
       // the site has a picker, either is confirmed there instead (chatgpt.com's Work at Default; gemini's effort).
       // Card au-a (finding 3): the effort is seen whole as one of the mode's values; a button that shows none of them
       // leaves it to the picker where the site has one, and refuses it where the site has none.
-      const router = SITE_RULES[this.#driver.site].routers.includes((want.modelLabel ?? ""));
-      const onButton = want.effort ? effortOn(label, want.effort, this.#effortValues) : "yes";
-      const effortUnseen = onButton === "none";
-      const shown = shows(label, (want.modelLabel ?? ""), want.names, null, this.siblings) && onButton !== "no";
+      const { shown, effortUnseen, router } = buttonReads(this.#driver.site, label, want, this.#effortValues, this.siblings);
       if (shown && !effortUnseen && !(s.picked && router)) return true;
       if (!s.picked) return false;
       // A confirm-only picker (gemini's) is looked in only for an effort its button cannot show, never for a model the
@@ -5768,7 +6010,7 @@ export function modeShown(sw: readonly string[] | undefined, modes: readonly Mod
   return hit.length === 1 ? hit[0]! : null;
 }
 /** The words of a text as `shows` compares them. */
-const wordsOf = (text: string | null) => norm(text).split(/[\s:,()]+/).filter(Boolean);
+export const wordsOf = (text: string | null) => norm(text).split(/[\s:,()]+/).filter(Boolean);
 /** Whether `want`'s words stand as a run of whole words in `words`. */
 const runIn = (words: readonly string[], want: readonly string[]) => want.length > 0 && words.some((_, i) => want.every((w, j) => words[i + j] === w));
 
@@ -5809,6 +6051,15 @@ export function shows(button: string | null, modelLabel: string, names: string |
   const exact = norm(button) === norm(modelLabel) || (names !== null && norm(button) === norm(names));
   const model = exact || (!other && (has(modelLabel) || (names !== null && has(names)) || lastOnly || versionOnly));
   return model && (effort === null || effortOn(button, effort, values) === "yes");
+}
+
+/**
+ * What the model button's text says of a selection, for both drivers: whether it shows the model and no other effort; whether the effort asked for can't be seen
+ * on it; and whether the model is a router, which passes any text and so is never shown for certain by a button.
+ */
+export function buttonReads(site: SeatSite, button: string | null, want: { modelLabel: string | null; names: string | null; effort: string | null }, values: readonly string[] | null, siblings: readonly Sibling[]): { shown: boolean; effortUnseen: boolean; router: boolean } {
+  const effort = want.effort ? effortOn(button, want.effort, values) : "yes";
+  return { shown: shows(button, want.modelLabel ?? "", want.names, null, siblings) && effort !== "no", effortUnseen: effort === "none", router: SITE_RULES[site].routers.includes(want.modelLabel ?? "") };
 }
 
 /**

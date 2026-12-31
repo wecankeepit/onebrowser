@@ -4,6 +4,7 @@
 //   node scripts/go-live.mjs [--config <prepared file>] [--wait s] the same checks, then the steps; stops at the first that fails
 //       [--prepared-wins]   goes on though the live file was written after the prepared one and differs from it
 //       [--swapping-anyway] goes on though this machine swaps or is heavily loaded (looked at for 10 s before anything changes; never by --back)
+//       [--low-room-anyway] goes on though the store's copy would leave the drive of the home folder under 25 GB free (never under 1 GB)
 //   node scripts/go-live.mjs --back [--check] [--force]           the way back to the build that ran well before the last go-live
 // `--config` is this machine's settings file with the new lines in it, written beforehand: safe-restart.sh puts it in the live file's place after its gate, just
 // before the restart, so the running build, which refuses keys it doesn't know, never sees it while waiting. Nothing is downloaded: the packages are installed
@@ -12,9 +13,9 @@
 // again after stopping at any step: each step finds what is already done. It stops where run/current is not what the go-live put (`--force` goes back anyway).
 // Prints no value from the settings file, and no key or token.
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { availableParallelism, loadavg, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 const args = process.argv.slice(2);
@@ -23,6 +24,7 @@ const back = args.includes("--back");
 const force = args.includes("--force");
 const preparedWins = args.includes("--prepared-wins");
 const swappingAnyway = args.includes("--swapping-anyway");
+const lowRoomAnyway = args.includes("--low-room-anyway");
 const wait = args.includes("--wait") ? [args[args.indexOf("--wait") + 1] ?? "300"] : [];
 const prepared = args.includes("--config") ? (args[args.indexOf("--config") + 1] ?? "") : null;
 
@@ -39,6 +41,8 @@ const testMode = Boolean(env.ONEBROWSER_KICKSTART || env.ONEBROWSER_UNDER_TEST);
 /** How long the store's copy may take, and the room that must be left once it is made. */
 const COPY_WITHIN_MS = testMode && env.ONEBROWSER_TEST_COPY_MS ? Number(env.ONEBROWSER_TEST_COPY_MS) : 120_000;
 const SPARE_BYTES = 1024 ** 3;
+/** The room left on the drive the home folder is on, which everything else on the computer needs too: these copies are never removed by themselves. */
+const HOME_DRIVE_SPARE_BYTES = 25 * 1024 ** 3;
 // A machine that is swapping isn't switched: the restart starts every browser again. First figures (26 December 2026), the manager's to move.
 const SWAP_LOOK_MS = 10_000;
 const SWAPPED_PAGES_AT_MOST = 1_000;
@@ -55,6 +59,9 @@ const { backup, DatabaseSync } = require("node:sqlite");
   process.exit(1);
 });
 `;
+
+/** The names go-live gives its copies, and nothing else's. */
+const COPY_NAME = /^before-go-live-[0-9a-f]{12}-(\d{8}T\d{9}Z)\.sqlite$/;
 
 const stop = (words) => {
   console.log(`STOP: ${words}`);
@@ -158,9 +165,9 @@ async function settingsWords(file) {
   const { leftOut } = await import("../src/config/left-out.ts");
   try {
     const config = parseConfig(readFileSync(file, "utf8"), file);
-    return { refused: null, backups: storeBackupDir(config.backup_dir ?? undefined), unsaid: leftOut(config, storeBackupDir(config.backup_dir ?? undefined)) };
+    return { refused: null, backups: storeBackupDir(config.backup_dir ?? undefined), keep: config.release_copies, unsaid: leftOut(config, storeBackupDir(config.backup_dir ?? undefined)) };
   } catch (error) {
-    return { refused: String(error.message), backups: null, unsaid: [] };
+    return { refused: String(error.message), backups: null, keep: null, unsaid: [] };
   }
 }
 
@@ -271,6 +278,13 @@ async function goLive() {
   const copy = join(backups, `before-go-live-${head.slice(0, 12)}-${when}.sqlite`);
   console.log(`4 store: a copy to ${copy}; ${await storeWords()}`);
   if (existsSync(DATABASE_FILE)) roomFor(copy);
+  // Whose database the way back's build last wrote: this copy, or, while a go-live before was not confirmed, that one's.
+  // A record from before this rule doesn't say which, and then nothing is deleted.
+  const needed = unfinished ? (saved.copy ?? null) : copy;
+  if (settings.keep !== null && needed && existsSync(DATABASE_FILE)) {
+    const { stay, go } = releaseCopies(copy, settings.keep, needed);
+    console.log(`   release_copies: ${settings.keep}. Once the new build runs, ${go.length ? `these are deleted: ${go.join(", ")}` : "nothing is deleted"}; ${stay.length} stay with the new one`);
+  }
   console.log(`5 settings: ${prepared ? `${file} takes the live file's place after the gate, just before the restart (the live one is kept beside it)` : "the live file as it is"}. Accepted by the new code.`);
   for (const line of settings.unsaid) console.log(`   not written, so its default applies: ${line}`);
   // From this look on, a change to the live file is one the prepared file cannot hold: its copy is given this time, and safe-restart.sh stops at a newer live file.
@@ -312,7 +326,7 @@ async function goLive() {
     utimesSync(putNext, looked, looked);
   }
   const inherited = unfinished && saved.kept && existsSync(saved.kept) ? saved.kept : null;
-  const state = { from, to: head, was: current, kept: inherited ?? swap, swap, put: putNext, putBefore: unfinished ? putInPlace(saved) : null, label, dataDir: DATA_DIR, confirmed: false, back: false, at: when };
+  const state = { from, to: head, was: current, kept: inherited ?? swap, swap, put: putNext, putBefore: unfinished ? putInPlace(saved) : null, label, dataDir: DATA_DIR, confirmed: false, back: false, at: when, ...(needed && existsSync(DATABASE_FILE) ? { copy: needed } : {}) };
   // Written before the first thing --back would undo; the record before it is kept.
   if (saved) copyFileSync(STATE, join(CONFIG_DIR, `go-live-${when}.before.json`), constants.COPYFILE_EXCL);
   writeState(state);
@@ -328,6 +342,7 @@ async function goLive() {
   }
   if (restarted.status !== 0) stop(`safe-restart.sh was cut off (${restarted.signal ?? `exit ${restarted.status}`}). Look at what run/current names and what runs; the way back: node scripts/go-live.mjs --back`);
   writeState({ ...state, confirmed: true });
+  if (settings.keep !== null && state.copy) removeOlderCopies(copy, settings.keep, needed);
   const after = await health();
   console.log(`7 first look: build ${after?.build ?? "?"}, packages ${after?.dependencies ?? "?"}. Look at the dashboard's attention rows, and in daemon.log for "leave these lines out". The way back: --back`);
 }
@@ -372,6 +387,11 @@ function roomFor(copy) {
   const mb = (bytes) => Math.ceil(bytes / 1024 ** 2);
   console.log(`   the drive it goes to has ${(free / 1024 ** 3).toFixed(1)} GB free`);
   if (free < store + SPARE_BYTES) stop(`4 store: ${dir} has ${mb(free)} MB free, and ${mb(store + SPARE_BYTES)} MB are needed (the store and 1 GB to spare): make room and run again`);
+  const homeDrive = testMode && env.ONEBROWSER_TEST_OTHER_DRIVE ? false : statSync(dir).dev === statSync(HOME).dev;
+  if (!homeDrive || free >= store + HOME_DRIVE_SPARE_BYTES) return;
+  const left = `the copy would leave ${((free - store) / 1024 ** 3).toFixed(1)} GB free on the drive the home folder is on, under ${HOME_DRIVE_SPARE_BYTES / 1024 ** 3} GB`;
+  if (!lowRoomAnyway) stop(`4 store: ${left}. Make room, or name a folder on another drive in backup_dir, and run again; --low-room-anyway goes on`);
+  console.log(`   going on all the same (--low-room-anyway): ${left}`);
 }
 
 /** The store copied under another name, looked over, and only then given its own: a copy with that name is a whole one. */
@@ -395,6 +415,32 @@ function copyStore(copy) {
   }
   if (found.length !== 1 || found[0].quick_check !== "ok") failed("the copy does not pass quick_check");
   renameSync(part, copy);
+}
+
+/** Which of the copies beside `copy` stay, by the time in their names, and which are over the number: never `copy` itself or the one the way back needs. */
+function releaseCopies(copy, keep, needed) {
+  const dir = dirname(copy);
+  const others = !existsSync(dir)
+    ? []
+    : readdirSync(dir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && COPY_NAME.test(entry.name) && entry.name !== basename(copy))
+        .map((entry) => entry.name)
+        .sort((a, b) => (COPY_NAME.exec(a)[1] < COPY_NAME.exec(b)[1] ? 1 : -1));
+  const stays = (name, index) => index < keep - 1 || join(dir, name) === needed;
+  return { stay: others.filter(stays), go: others.filter((name, index) => !stays(name, index)) };
+}
+
+/** Deletes the copies over the number, once the new copy was made and checked and the new build runs. One that can't be deleted is named and holds nothing up. */
+function removeOlderCopies(copy, keep, needed) {
+  if (!existsSync(copy)) return;
+  for (const name of releaseCopies(copy, keep, needed).go) {
+    try {
+      rmSync(join(dirname(copy), name));
+      console.log(`   deleted ${name} (release_copies: ${keep})`);
+    } catch (error) {
+      console.log(`   ${name} could not be deleted: ${error.code ?? "error"}`);
+    }
+  }
 }
 
 /** The names of the settings that differ between two files, never a value. A list of entries with an `id` is gone through by id. */

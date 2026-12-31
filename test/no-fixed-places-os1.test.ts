@@ -29,6 +29,9 @@ const FIXED: readonly [string, RegExp][] = [
 
 /** A line that stays, with why. */
 const ALLOWED: readonly { file: string; has: string; why: string }[] = [
+  { file: "scripts/joining-rehearsal.mjs", has: 'const DOMAIN = "made-up-tailnet.ts.net"', why: "a made-up tailnet between throwaway installations in a container" },
+  { file: "scripts/joining-rehearsal.mjs", has: 'const phone = { name: "phone"', why: "a made-up device of that tailnet" },
+  { file: "scripts/joining-rehearsal.mjs", has: '"nodekey:friend"', why: "made-up devices of that tailnet that must not be asked" },
   { file: "src/recipes/expiry.ts", has: 'SITE_TIME_ZONE = "America/New_York"', why: "the zone of the Maryland libraries' sites whose pages give the date, not of whoever runs the copy" },
   { file: "src/programs/codex-box.ts", has: '"/System/Volumes', why: "macOS's own system volume, at the same place on every Mac" },
 ];

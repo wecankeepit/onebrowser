@@ -809,4 +809,24 @@ describe("gemini's page of 15 December (card G2)", () => {
     expect(tools).toEqual({ "Search Google": "search", "Create images": "image", "Create videos": "video", "Create music": "audio", Canvas: "canvas", "Deep research": "research", "Guided learning": "other" });
     expect(dropped.tools).toBeGreaterThanOrEqual(1);
   });
+
+  // Card MT1: on some visits the menu keeps three of those rows in "More tools" (the reading of 25 December, 09:22Z, lost Deep research and Guided learning so).
+  it("lists the same tools where the page keeps some in \"More tools\", and still none from another submenu", () => {
+    const TOP = ["Search Google", "Create images", "Create videos", "Create music", "Canvas"];
+    const INSIDE = ["Deep research", "Guided learning", "Personal Intelligence"];
+    const toolsOf = (rows: ReturnType<typeof e>[]) => {
+      const { reading, mode } = chat();
+      mode.tools = rows;
+      const made = catalogFrom(reading, AT)!;
+      return { tools: made.catalog.modes.find((m) => m.id === "chat")!.tools, rows: made.droppedRows.filter((r) => r.kind === "tool" && r.mode === "chat") };
+    };
+    const one = toolsOf([...TOP, ...INSIDE].map((l) => e(l)));
+    const two = toolsOf([...TOP.map((l) => e(l)), e("More tools"), ...INSIDE.map((l) => e(l, { path: ["More tools"] }))]);
+    expect(two.tools).toEqual(one.tools);
+    expect(two.tools.map((t) => t.label)).toEqual([...TOP, "Deep research", "Guided learning"]);
+    expect(two.rows.map((r) => r.check)).toEqual(["not in the table", "not in the table"]);
+    const other = toolsOf([...TOP.map((l) => e(l)), e("Deep research", { path: ["More uploads"] })]);
+    expect(other.tools.map((t) => t.label)).toEqual(TOP);
+    expect(other.rows.map((r) => r.check)).toEqual(["submenu"]);
+  });
 });

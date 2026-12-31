@@ -54,7 +54,7 @@ export function accountRefusal(message: string): AccountRefusal | null {
   const [status, said] = [Number(found[1]), found[2]!];
   if (status === 402) return "credit";
   if (status === 401) return "key";
-  if (status === 400) return /api[ _]key (?:not valid|expired|invalid)|api_key_invalid/i.test(said) ? "key" : null;
+  if (status === 400) return /api[ _]key (?:not valid|not found|expired|invalid)|api_key_invalid/i.test(said) ? "key" : null;
   if (status === 403) {
     if (/moderat|flagged|safety/i.test(said)) return null;
     if (/billing|prepa(?:id|y)|\bcredits?\b/i.test(said)) return "credit";

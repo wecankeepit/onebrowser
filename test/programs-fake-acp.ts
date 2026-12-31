@@ -25,6 +25,10 @@ export interface AcpScenario {
   makeFiles?: boolean;
   /** Keep running after stdin ends (a program that does not leave). */
   hang?: boolean;
+  /** A prompt with this in it is never answered. */
+  holdOn?: string;
+  /** `session/new` is answered this much later. */
+  sessionAfterMs?: number;
 }
 
 export const FAKE_SESSION = "11111111-2222-3333-4444-555555555555";
@@ -64,6 +68,7 @@ async function handle(m) {
   log({ method: m.method, params: m.params });
   if (m.method === "initialize") return out({ jsonrpc: "2.0", id: m.id, result: { protocolVersion: 1, agentInfo: { name: "Antigravity ACP Server", version: "1.5.25" } } });
   if (m.method === "session/new") {
+    if (sc.sessionAfterMs) await new Promise((r) => setTimeout(r, sc.sessionAfterMs));
     if (sc.authError) return out({ jsonrpc: "2.0", id: m.id, error: { code: -32000, message: "Authentication required" } });
     if (sc.makeFiles) {
       const root = path.join(process.env.HOME, ".gemini", "onebrowser-agy");
@@ -75,6 +80,7 @@ async function handle(m) {
     return out({ jsonrpc: "2.0", id: m.id, result: { sessionId: SID, models: { currentModelId: sc.currentModelId || "gemini-4-neon-high" } } });
   }
   if (m.method === "session/prompt") {
+    if (sc.holdOn && JSON.stringify(m.params).includes(sc.holdOn)) return;
     let n = 0;
     for (const step of sc.steps || []) {
       if (step.text !== undefined) { note({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: step.text } }); continue; }

@@ -44,6 +44,8 @@ export interface PeerSays {
   holds: { name: string; at: number | null; sent: number | null }[];
   refused: { name: string; sent: number; why: string }[];
   confirmed: string[];
+  /** What waits there for a press, since it would replace a key; from joined computers only. */
+  waits: { name: string; sent: number }[];
 }
 
 const base = (owner: string): string => `users/${owner}/bridge/v1`;
@@ -83,6 +85,10 @@ export function saidOfKeys(beat: Record<string, unknown>): PeerSays {
     refused: rows(said["refused"]).flatMap((row) => {
       const sent = time(row["sent"]);
       return isName(row["name"]) && sent !== null && typeof row["why"] === "string" && /^[a-z_]{1,24}$/.test(row["why"]) ? [{ name: row["name"], sent, why: row["why"] }] : [];
+    }),
+    waits: rows(said["waits"]).flatMap((row) => {
+      const sent = time(row["sent"]);
+      return isName(row["name"]) && sent !== null ? [{ name: row["name"], sent }] : [];
     }),
     confirmed: (Array.isArray(said["confirmed"]) ? said["confirmed"] : []).filter((n): n is string => typeof n === "string" && NODE_NAME.test(n)),
   };

@@ -379,11 +379,21 @@ function checkedFull(iso, now) {
   return same ? clockWords(d) : `${d.getDate()} ${MONTH_NAMES[d.getMonth()]}, ${clockWords(d)}`;
 }
 
-/** What a window's bar is drawn as: its name, percent used, how it reads at a glance. */
-function windowRow(w) {
-  const used = Math.max(0, Math.min(100, Math.round(w.usedPercent)));
-  return { name: w.window, used, resetsAt: w.resetsAt, tone: used >= 80 ? "warn" : "ok" };
+/** Whether a window has started again by `now`: what was read of it is then of the one before. A bare day counts once it is over. */
+export function resetPassed(resetsAt, now = Date.now()) {
+  const t = Date.parse(resetsAt || "");
+  return Number.isFinite(t) && t + (/^\d{4}-\d{2}-\d{2}$/.test(resetsAt) ? 86_400_000 : 0) <= now;
 }
+
+/** What a window's bar is drawn as: its name, percent used, how it reads at a glance. One that has started again since is grey and says so; what it is at now is not known. */
+function windowRow(w, now) {
+  const used = Math.max(0, Math.min(100, Math.round(w.usedPercent)));
+  if (resetPassed(w.resetsAt, now)) return { name: w.window, used, words: `was ${used}% used`, resetsAt: null, tone: "old", sub: "reset since this was read" };
+  return { name: w.window, used, words: `${used}% used`, resetsAt: w.resetsAt, tone: used >= 80 ? "warn" : "ok" };
+}
+
+/** A subscription's company: the catalog's name without the paid API in brackets ("Google", not "Google (Gemini API)"). */
+export const companyOf = (name) => String(name).replace(/\s*\([^)]*\)\s*$/, "");
 
 /** The extras line of a plan, as short phrases. */
 function extrasOf(extras) {
@@ -424,30 +434,34 @@ export function planRows(ov, nameOf, now = Date.now()) {
     const a = p.allowance;
     const out = p.meters.find((m) => m.surface && m.state === "out");
     const note = planNote(c, a, out, now, Boolean(p.readPageId));
-    // Card P3: a plan whose credit page states what was spent this period has its month as a bar: left + spent is the month's, the page's own figure.
-    const month = a && p.planCredit && p.planCredit.spentPeriodUsd !== null && a.windows.some((w) => w.window === "monthly") ? p.planCredit : null;
-    const monthSub = (w) => `${money(month.subscriptionUsd)} of ${money(Math.round((month.subscriptionUsd + month.spentPeriodUsd) * 100) / 100)} left${dayWords(String(w.resetsAt || "").slice(0, 10)) ? ` \u00b7 resets ${dayWords(String(w.resetsAt).slice(0, 10))}` : ""}`;
+    // Card P3: a plan whose credit page states what was spent this period has its month as a bar: of what the plan gave, where that is known.
+    const month = a && p.planCredit && p.planCredit.month && a.windows.some((w) => w.window === "monthly") ? p.planCredit : null;
+    const monthSub = (w) => `${money(month.subscriptionUsd)}${month.month.ofUsd === null ? "" : ` of ${money(month.month.ofUsd)}`} left${dayWords(String(w.resetsAt || "").slice(0, 10)) ? ` \u00b7 resets ${dayWords(String(w.resetsAt).slice(0, 10))}` : ""}`;
     return {
       id: p.id,
       name: p.plan,
-      // The company, not the catalog's longer name for its API ("Google", not "Google (Gemini API)").
-      provider: nameOf(p.provider).replace(/\s*\([^)]*\)\s*$/, ""),
+      provider: companyOf(nameOf(p.provider)),
       price: p.priceUsd === null ? "price not set" : `${money(p.priceUsd)}/${p.interval === "year" ? "yr" : "mo"}`,
       connected: c.connected,
       move: c.move || null,
-      read: a ? (a.stale ? `stale · read ${ago(a.at, now)}` : `read ${ago(a.at, now)}`) : c.connected && c.heardAt ? `heard ${ago(c.heardAt, now)}` : c.connected ? "in use" : "",
-      stale: Boolean(a && a.stale),
-      windows: a ? a.windows.map((w) => (month && w.window === "monthly" ? { ...windowRow(w), resetsAt: null, sub: monthSub(w) } : windowRow(w))) : [],
+      // A plan with several meters says it beside each.
+      read: a && a.parts ? "" : a ? (a.stale ? `stale · read ${ago(a.at, now)}` : `read ${ago(a.at, now)}`) : c.connected && c.heardAt ? `heard ${ago(c.heardAt, now)}` : c.connected ? "in use" : "",
+      stale: Boolean(a && a.stale && !a.parts),
+      windows: a && !a.parts ? a.windows.map((w) => { const row = windowRow(w, now); return month && w.window === "monthly" && row.tone !== "old" ? { ...row, resetsAt: null, sub: monthSub(w) } : row; }) : [],
+      // Google: the Gemini app's meter and Antigravity's, each with its own name and age.
+      parts: a && a.parts ? a.parts.map((part) => ({ name: part.name, read: `${part.stale ? "stale \u00b7 " : ""}read ${ago(part.at, now)}`, stale: part.stale, windows: part.windows.map((w) => windowRow(w, now)) })) : [],
       extras: a ? extrasOf(a.extras) : [],
       note,
       // Card O1: the plan's program login, one plain line; `since` is the ISO time of the mark while it is out.
       // Card P1: the provider's own page for this tile, opened in a new tab; null where the catalog names none.
       pageUrl: p.pageUrl || null,
-      // Card P1b: the page whose reading the tile's verdict rests on, which a button reads now; null where there is none.
+      // What the row's Refresh button reads: each source, with when it can go again where that is not now.
+      refresh: (p.refresh || []).map((s) => ({ ...s, nextAt: s.nextAt && Date.parse(s.nextAt) > now ? s.nextAt : null })),
+      // Card P1b: the page whose reading the tile's verdict rests on; null where there is none.
       readPageId: p.readPageId || null,
       readPageLabel: p.readPageLabel || null,
-      // Card P3: under the monthly bar, where hermes stops and what is never spent.
-      monthlyNote: month ? `hermes stops at ${money(month.floorUsd)} left; top-up ${money(month.topupUsd)} never spent` : "",
+      // Card P3: under the monthly bar, where hermes stops, and the top-up apart from the plan.
+      monthlyNote: month ? `hermes stops at ${money(month.floorUsd)} left; top-up credit ${money(month.topupUsd)}, which onebrowser never spends` : "",
       // Card P1c: the plan credit whenever there is a reading, fresh or stale; where hermes waits for a read, the note says it with the credit, so no second line.
       credit: p.planCredit && !month && !(out && out.waitingForRead) ? `plan credit ${money(p.planCredit.subscriptionUsd)}, read ${ago(p.planCredit.at, now)}` : "",
       program: p.program ? { text: p.program.signedOut ? "program: signed out" : "program: signed in", tone: p.program.signedOut ? "warn" : "grey", since: p.program.signedOut ? p.program.since || null : null } : null,
@@ -532,22 +546,62 @@ export function elapsedWords(ms) {
 }
 
 /** Card P1c: the button's words while a page is being read; `started` is the clock time of the press. */
-export function readingWords(label, started, elapsedMs) {
-  return `Reading the ${label || "provider"} page\u2026 (started ${started}, ${elapsedWords(elapsedMs)})`;
+export function readingWords(elapsedMs) {
+  return `Reading\u2026 ${elapsedWords(elapsedMs)}`;
+}
+
+/** "again at 2:34 PM", in the browser's own time. */
+export function againWords(iso) {
+  return `again at ${new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+}
+
+/** What a press on Refresh costs, for the button's tooltip. */
+export function refreshTitle(sources) {
+  const words = { program: "asks its program on this computer", api: "asks the provider with your key", page: "reads its page in your Chrome (once an hour at most)", turn: "takes it from a one-word Claude question" };
+  return `Read the usage now: ${sources.map((s) => words[s.how]).join(", and ")}`;
 }
 
 /**
- * Card P1c: what a read said once it ended, in plain words. `at` is the clock time of the visit; `credit` the plan credit it left (a plan tile with
- * a verdict page); `codeWords` the failure's words; `fix` the overview's own item for that page (signed out, a site permission, a check), where one exists.
+ * What a row says under its figures after a press: nothing where it all came in (the figures and "read just now" say it). Each result is
+ * `{name?, result: "read" | "current" | "wait" | "not", text, tone?, href?}`, `name` where the plan has more than one source.
  */
-export function readOutcome({ code, at, credit, codeWords, fix }) {
-  if (code === "ok") return { tone: "ok", text: credit ? `Read at ${at}: plan credit ${money(credit.subscriptionUsd)} left` : `Read at ${at}.` };
+export function refreshLines(results) {
+  // With one source the button itself says when it can go again.
+  return results.filter((r) => r.text && (r.name || r.result !== "wait")).map((r) => ({ text: r.name ? `${r.name}: ${r.text}` : r.text.charAt(0).toUpperCase() + r.text.slice(1), tone: r.result === "not" ? "bad" : "", ...(r.href ? { href: r.href } : {}) }));
+}
+
+/** The one line after "Refresh all": what was refreshed, what was new enough already, and what was not, with why. `presses`: `{plan, results}`. */
+export function refreshAllWords(presses) {
+  const got = [];
+  const current = [];
+  const not = [];
+  for (const { plan, results } of presses) {
+    for (const r of results) {
+      const who = r.name ? `${plan} (${r.name})` : plan;
+      if (r.result === "read") got.push(who);
+      else if (r.result === "current") current.push(who);
+      else not.push(`${who}: ${r.short || r.text}`);
+    }
+  }
+  const parts = [];
+  if (got.length) parts.push(`Refreshed: ${got.join(", ")}`);
+  if (current.length) parts.push(`Already current: ${current.join(", ")}`);
+  if (not.length) parts.push(`Not refreshed: ${not.join("; ")}`);
+  return parts.length ? `${parts.join(". ")}.` : "";
+}
+
+/**
+ * Card P1c: why a page read that has ended brought no figures, in plain words. `at` is the clock time of the visit; `codeWords` the failure's words;
+ * `fix` the overview's own item for that page (signed out, a site permission, a check), where one exists. Null where the page was read: `newer` says whether it gave the row anything.
+ */
+export function readOutcome({ code, at, newer, codeWords, fix }) {
+  if (code === "ok") return newer ? null : { text: "read just now, but the page gave no usage figures" };
   const why = (codeWords && codeWords[code]) || code || "no answer";
-  return { tone: "bad", text: `Could not read at ${at}: ${why}.${fix && fix.text ? ` ${fix.text}` : ""}`, ...(fix && fix.href ? { href: fix.href } : {}) };
+  return { text: `could not read at ${at}: ${why}.${fix && fix.text ? ` ${fix.text}` : ""}`, short: why, ...(fix && fix.href ? { href: fix.href } : {}) };
 }
 
 /** Card P1c: said when three minutes pass and the page's state has not changed; the read may still land. */
-export const READ_NO_RESULT = "No result yet; the tile will update when it lands";
+export const READ_NO_RESULT = "No result yet; the row will update when it lands";
 
 /* ---------- card P4: the fallback order for bloomwinnow ---------- */
 
@@ -558,7 +612,7 @@ export function schemeTag(scheme, now = Date.now()) {
 
 /** A plan's tightest window in words, from the overview's plan item. */
 export function tightestWords(plan) {
-  const windows = plan && plan.allowance ? plan.allowance.windows : [];
+  const windows = (plan && plan.allowance ? plan.allowance.windows : []).filter((w) => !resetPassed(w.resetsAt));
   if (!windows.length) return "allowance not read";
   const w = windows.reduce((x, y) => (y.usedPercent > x.usedPercent ? y : x));
   return `tightest: ${w.window} ${Math.round(w.usedPercent)}% used`;

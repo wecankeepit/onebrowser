@@ -41,6 +41,8 @@ const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv =>
     ONEBROWSER_DATA_DIR: data,
     ONEBROWSER_KICKSTART: `curl -s "http://127.0.0.1:${port}/__kicked?build=$(cut -c1-7 "${data}/run/current/BUILD")" >/dev/null; echo KICKED`,
     ONEBROWSER_CONFIRM_TRIES: "1",
+    // Not the room this computer happens to have.
+    ONEBROWSER_TEST_FREE_BYTES: String(100 * 1024 ** 3),
     ...extra,
   });
 const git = (...args: string[]): string => execFileSync("git", ["-C", tree, ...args], { env: env(), encoding: "utf8" }).trim();
@@ -349,6 +351,60 @@ describe("go-live", () => {
     assertBack();
   }, 60_000);
 
+  it("release_copies keeps that many of its own copies, the newest, and deletes nothing else", async () => {
+    const dir = join(data, "backups");
+    mkdirSync(dir, { recursive: true });
+    const old = (hex: string, at: string) => `before-go-live-${hex.repeat(12)}-${at}T000000000Z.sqlite`;
+    // The names' first part sorts against the time in them.
+    const [first, second, third, fourth] = [old("f", "20260101"), old("e", "20260102"), old("a", "20260103"), old("b", "20260104")];
+    const others = ["onebrowser-2026-01-01.sqlite", "before-go-live-notes.sqlite", `${first}.part`, "before-x1-20260101.sqlite"];
+    for (const name of [first, second, third, fourth, ...others]) writeFileSync(join(dir, name), "made up");
+    const keeps = (line: string) => writeFileSync(PREPARED(), `${original()}${line}`);
+
+    keeps("release_copies: 3\n");
+    const check = await goLive(["--check", "--config", PREPARED()]);
+    expect(check.out).toContain(`these are deleted: ${second}, ${first}; 2 stay with the new one`);
+    expect(readdirSync(dir)).toHaveLength(8);
+
+    // Not confirmed: nothing is deleted yet.
+    const stuck = await goLive(["--config", PREPARED()], { ONEBROWSER_KICKSTART: "echo KICKED" });
+    expect(stuck.out).toContain("did not answer as expected");
+    expect(readdirSync(dir)).toHaveLength(9);
+    const needed = readdirSync(dir).find((name) => name.includes(after.slice(0, 12)))!;
+
+    // The next one is confirmed. The copy the way back needs stays, also where it is over the number.
+    writeFileSync(join(tree, "fix.ts"), "export {};\n");
+    const fixed = commit("fix");
+    running = after.slice(0, 7);
+    const later = old("c", "20990101");
+    writeFileSync(join(dir, later), "made up");
+    keeps("release_copies: 2\n");
+    const run = await goLive(["--config", PREPARED(), "--prepared-wins"]);
+    expect(run.status, run.out).toBe(0);
+    const left = readdirSync(dir);
+    const made = left.find((name) => name.includes(fixed.slice(0, 12)))!;
+    expect(left.sort()).toEqual([...others, needed, made, later].sort());
+  }, 60_000);
+
+  it("without release_copies, and after an unconfirmed go-live whose record names no copy, it deletes none", async () => {
+    const dir = join(data, "backups");
+    mkdirSync(dir, { recursive: true });
+    for (const day of ["01", "02", "03"]) writeFileSync(join(dir, `before-go-live-${"a".repeat(12)}-202601${day}T000000000Z.sqlite`), "made up");
+    const stuck = await goLive(["--config", PREPARED()], { ONEBROWSER_KICKSTART: "echo KICKED" });
+    expect(stuck.out).toContain("did not answer as expected");
+    const { copy, ...older } = record() as ReturnType<typeof record> & { copy: string };
+    expect(copy).toContain(after.slice(0, 12));
+    writeFileSync(join(folder(), "go-live.json"), JSON.stringify(older));
+    writeFileSync(join(tree, "fix.ts"), "export {};\n");
+    commit("fix");
+    running = after.slice(0, 7);
+    writeFileSync(PREPARED(), `${live()}release_copies: 2\n`);
+    const run = await goLive(["--config", PREPARED()]);
+    expect(run.status, run.out).toBe(0);
+    expect(run.out).not.toContain("deleted");
+    expect(readdirSync(dir)).toHaveLength(5);
+  }, 60_000);
+
   it("never touches the settings while it waits: cut off there, the old build has the old file, and a second run still knows the way back", async () => {
     busy = true;
     const child = spawn(process.execPath, [SCRIPT, "--config", PREPARED(), "--wait", "60"], { env: env(), detached: true });
@@ -480,6 +536,36 @@ describe("go-live", () => {
     expect(current()).toBe(before);
     expect(live()).toBe(original());
   }, 30_000);
+
+  it("stops before anything where the copy would leave the home folder's drive under 25 GB, and goes on when told to or where the copy goes to another drive", async () => {
+    const size = statSync(join(data, "onebrowser.sqlite")).size;
+    const room = (bytes: number) => ({ ONEBROWSER_TEST_FREE_BYTES: String(size + bytes) });
+    const gb = 1024 ** 3;
+    for (const args of [["--check"], []]) {
+      const run = await goLive([...args, "--config", PREPARED()], room(25 * gb - 1));
+      expect(run.status, run.out).toBe(1);
+      expect(run.out).toContain("STOP: 4 store: the copy would leave 25.0 GB free on the drive the home folder is on, under 25 GB");
+    }
+    expect(existsSync(join(tree, "node_modules"))).toBe(false);
+    expect(existsSync(join(data, "backups"))).toBe(false);
+    expect(current()).toBe(before);
+    expect(live()).toBe(original());
+    const checked = (extra: Record<string, string>, ...args: string[]) => goLive(["--check", "--config", PREPARED(), ...args], extra);
+    expect((await checked(room(25 * gb))).status).toBe(0);
+    expect((await checked({ ...room(2 * gb), ONEBROWSER_TEST_OTHER_DRIVE: "1" })).status).toBe(0);
+    const told = await checked(room(2 * gb), "--low-room-anyway");
+    expect(told.status, told.out).toBe(0);
+    expect(told.out).toContain("going on all the same (--low-room-anyway): the copy would leave 2.0 GB free");
+    // The 1 GB beside the copy is needed whatever is said.
+    expect((await checked(room(gb - 1), "--low-room-anyway")).out).toMatch(/STOP: 4 store: .* MB are needed/);
+  }, 60_000);
+
+  it("--back is not held up by a full drive: it makes no copy", async () => {
+    await putLive();
+    const run = await goLive(["--back"], { ONEBROWSER_TEST_FREE_BYTES: "0" });
+    expect(run.status, run.out).toBe(0);
+    expect(current()).toBe(before);
+  }, 60_000);
 
   it("leaves no half-made copy where the copy fails or does not end", async () => {
     const db = join(data, "onebrowser.sqlite");

@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { gateIn } from "./gate.ts";
 import { MENTIONS_STAY_TEXT } from "../claude-env.ts";
 import { brief } from "./redact.ts";
-import { TRACE_CAP, type Adapter, type LineParser, type Parsed, type ProgramLimitWindow, type TraceItem, type TurnSettings } from "./types.ts";
+import { TRACE_CAP, type Adapter, type Connector, type LineParser, type Parsed, type ProgramLimitWindow, type ProgramRequest, type TraceItem, type TurnSettings } from "./types.ts";
 
 export const CLAUDE_PERMISSIONS = ["plan", "manual", "dontAsk", "acceptEdits", "auto", "bypassPermissions"] as const;
 export const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -99,9 +99,46 @@ export const PLAN_WORDS =
  */
 const NO_COMMANDS = "--disable-slash-commands";
 
+/** The name the program gives a tool of a claude.ai connector: every character but a letter, a digit, `_` or `-` becomes `_`. */
+export const connectorTool = (connector: string, tool: string): string => `mcp__${`claude.ai ${connector}`.replace(/[^A-Za-z0-9_-]/g, "_")}__${tool}`;
+
+/**
+ * Card CO1 (contract program-seats §38): the connectors a turn has, of those the config names. Only where the request asks for them, and never in a turn held to the web or to
+ * nothing, one that names no tools at all, one that names a server of tools (its list of servers is then exact), or one at `bypassPermissions`.
+ */
+export function connectorsFor(request: Pick<ProgramRequest, "connectors" | "tools" | "permission" | "webOnly" | "sealed" | "answersOnly">, configured: readonly Connector[] | undefined): readonly Connector[] {
+  if (!request.connectors || !configured?.length || request.webOnly || request.sealed || request.answersOnly) return [];
+  if (request.tools.some((t) => t === NONE_TOOL || t.startsWith(MCP_PREFIX)) || request.permission === "bypassPermissions") return [];
+  return configured;
+}
+
+/**
+ * How long a turn's start waits for its connectors, ms: without them the question is answered as if there were none. The program fetches a claude.ai account's connectors beside its start
+ * unless told to wait for them, and its first line and first step then have none (measured on 2.1.355, 31 December 2026: 0 servers at 0.3 s; told to wait, both connected at 0.7 s).
+ * `CLAUDE_CODE_MCP_STARTUP_WAIT_MS` doesn't help: it is for servers the program already knows.
+ */
+export const CONNECTORS_WAIT_MS = 10_000;
+
+/**
+ * Card CO3: the program's own hook before each tool call, for a turn with connectors: a connector's tool that isn't lent to the turn is refused, whatever the permission level (`auto` asks
+ * nobody) and also where a connector adds a tool or connects after the first line. Tried with the real program, 2.1.358, on a stand-in for its model and for the connector, 31 December 2026.
+ */
+export function lentAlone(connectors: readonly Connector[]): Record<string, unknown> {
+  const lent = connectors.flatMap((c) => c.reads.map((t) => connectorTool(c.name, t).slice("mcp__".length)));
+  return { PreToolUse: [{ matcher: `^mcp__(?!(?:${lent.join("|")})$)`, hooks: [{ type: "command", command: "echo 'not lent to this turn' >&2; exit 2", timeout: 10, onFailure: "block" }] }] };
+}
+
 /** The flags of a turn. The prompt is not among them: it goes on stdin. */
 export function claudeArgs(settings: TurnSettings): string[] {
-  const args = ["-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--permission-prompts", "none", "--setting-sources", "project,local", "--strict-mcp-config"];
+  const args = ["-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--permission-prompts", "none", "--setting-sources", "project,local"];
+  const connectors = settings.connectors ?? [];
+  // With connectors the program loads the servers it knows by itself, and its own allowlist leaves only the ones named by address: every other connector, the servers of
+  // this computer's settings and a connector added later stay out. A tool of theirs that isn't named here is refused, by the hook (`lentAlone`).
+  if (connectors.length === 0) args.push("--strict-mcp-config");
+  else {
+    args.push(`--settings=${JSON.stringify({ allowedMcpServers: connectors.map((c) => ({ serverUrl: c.url })), hooks: lentAlone(connectors) })}`, "--no-chrome");
+    args.push(`--allowedTools=${connectors.flatMap((c) => c.reads.map((t) => connectorTool(c.name, t))).join(",")}`);
+  }
   if (settings.model) args.push("--model", settings.model);
   if (settings.effort) args.push("--effort", settings.effort);
   if (settings.permission === "bypassPermissions") args.push("--dangerously-skip-permissions");
@@ -117,8 +154,8 @@ export function claudeArgs(settings: TurnSettings): string[] {
   }
   const named = new Set(settings.tools);
   const exact = settings.tools.some((t) => t.startsWith(MCP_PREFIX) || CLAUDE_TOOLS.some((c) => c.label === t && c.default));
-  const off = [...new Set(CLAUDE_TOOLS.filter((t) => !t.default && !named.has(t.label)).flatMap((t) => t.names))];
-  if (!exact && off.length) args.push(`--disallowedTools=${off.join(",")}`);
+  const off = [...new Set([...(exact ? [] : CLAUDE_TOOLS.filter((t) => !t.default && !named.has(t.label)).flatMap((t) => t.names)), ...connectors.flatMap((c) => c.others.map((t) => connectorTool(c.name, t)))])];
+  if (off.length) args.push(`--disallowedTools=${off.join(",")}`);
   if (exact) {
     const builtin = [...new Set(CLAUDE_TOOLS.filter((t) => named.has(t.label)).flatMap((t) => t.names))];
     const servers = settings.tools.filter((t) => t.startsWith(MCP_PREFIX)).map((t) => t.slice(MCP_PREFIX.length));
@@ -214,6 +251,7 @@ const toolsGiven = (argv: readonly string[]): ReadonlySet<string> =>
 export function claudeParser(settings?: TurnSettings): LineParser {
   // A turn held to the web, or without any tool, looks at itself: a version nobody has checked yet may have brought another tool.
   const first = settings?.webOnly || settings?.sealed ? new FirstLine(toolsGiven(claudeArgs(settings))) : null;
+  const connectors = settings?.connectors ?? [];
   const parsed: Parsed = { text: "", model: null, usage: {}, trace: [], allowance: null, authRequired: false, failure: null, done: false, stop: null };
   let n = 0;
   let planReset: string | undefined;
@@ -246,6 +284,10 @@ export function claudeParser(settings?: TurnSettings): LineParser {
           parsed.model = text(event["model"]) || parsed.model;
           const servers = Array.isArray(event["mcp_servers"]) ? event["mcp_servers"].length : 0;
           add({ kind: "status", name: "init", summary: brief(`model ${text(event["model"])}, permission ${text(event["permissionMode"])}, key source ${text(event["apiKeySource"]) || "unsaid"}, ${servers} MCP servers`) });
+          if (connectors.length) {
+            const had = (Array.isArray(event["mcp_servers"]) ? (event["mcp_servers"] as unknown[]) : []).map(obj);
+            add({ kind: "status", name: "connectors", summary: brief(connectors.map((c) => `${c.name}: ${text(had.find((s) => text(s?.["name"]) === `claude.ai ${c.name}`)?.["status"]) || "not there"}`).join(", ")) });
+          }
         } else if (CREDITS_WORDS.test(JSON.stringify(event))) {
           limit();
           parsed.stop = "overage";
@@ -363,7 +405,7 @@ export const claudeAdapter: Adapter = {
   // Card PU3: our turns never update the program under themselves (the round does, beside it, and checks): `DISABLE_UPDATES` is one of the binary's own environment names.
   // `ENABLE_TOOL_SEARCH=false`: every tool is offered at once, since the model is no longer told the names of those that load on demand (web search
   // among them). A turn names its tool servers (`--strict-mcp-config`), so no other server's tools come with it.
-  fixedEnv: (settings) => ({ DISABLE_UPDATES: "1", ...MENTIONS_STAY_TEXT, ENABLE_TOOL_SEARCH: "false", ...(settings.webOnly || settings.sealed ? { [NO_CLAUDE_MD]: "1" } : {}) }),
+  fixedEnv: (settings) => ({ DISABLE_UPDATES: "1", ...MENTIONS_STAY_TEXT, ENABLE_TOOL_SEARCH: "false", ...(settings.connectors?.length ? { MCP_CONNECTION_NONBLOCKING: "0", MCP_CONNECT_TIMEOUT_MS: String(CONNECTORS_WAIT_MS) } : {}), ...(settings.webOnly || settings.sealed ? { [NO_CLAUDE_MD]: "1" } : {}) }),
   permissions: CLAUDE_PERMISSIONS,
   efforts: CLAUDE_EFFORTS,
   argv: claudeArgs,

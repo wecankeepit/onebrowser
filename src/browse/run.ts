@@ -293,6 +293,11 @@ export class BrowseRunner {
     return this.#jobs + this.#searching;
   }
 
+  /** Whether a job begun now would wait for the browser: a browse call, a seat turn or a catalog reading holds it, or waits for it. */
+  get held(): boolean {
+    return this.#jobs + this.#waiting > 0;
+  }
+
   /** Browse calls waiting behind the one running. */
   get waiting(): number {
     return this.#waiting;

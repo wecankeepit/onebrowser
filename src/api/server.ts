@@ -15,9 +15,14 @@ import type { Places } from "../places/service.ts";
 import { registerBrowseRoutes } from "./browse.ts";
 import { registerSeatRoutes, type SeatRouteDeps } from "./seats.ts";
 import { HANDOFF_PATH, registerHandoffRoute, type Handoffs } from "../seats/handoff.ts";
+import { PAGE_PATH, registerPageRoute, type PageLine } from "../seats/page-line.ts";
+import { registerLookRoute, type LookDeps } from "../seats/prompt-look.ts";
+import { registerReadsRoutes, type PromptReads } from "../seats/prompt-reads.ts";
 import { registerBridgeRoutes, type ServiceSettings } from "./bridge.ts";
 import { registerPaymentsRoutes } from "./payments.ts";
-import { registerComputersRoutes, type ComputersTurns } from "./computers.ts";
+import { registerComputersRoutes, turnsBody, type ComputersTurns } from "./computers.ts";
+import { registerJoiningRoutes } from "./joining.ts";
+import { barredBy, otherDevice, type JoiningHere } from "./whose.ts";
 import { registerNodeKeysRoutes } from "./node-keys.ts";
 import { Presses, type PressHere, type PressWindow } from "./press.ts";
 import { pressWindow } from "./press-window.ts";
@@ -26,6 +31,7 @@ import type { LostComputers } from "../node-keys/lost.ts";
 import type { PaygAccounts } from "../payments/accounts.ts";
 import type { Chat } from "../payments/chat.ts";
 import type { PageReader } from "../payments/pages.ts";
+import type { PlanRefresh } from "../payments/plan-refresh.ts";
 import type { Interpreter } from "../payments/interpret.ts";
 import type { PaygSubscriptions } from "../payments/subscriptions.ts";
 import type { Payments } from "../payments/service.ts";
@@ -87,6 +93,7 @@ import {
   verifyIdentity,
 } from "./identity.ts";
 import { heldByTheSystem, type FarEndDeps } from "./far-end.ts";
+import { withFooterLink } from "./footer-link.ts";
 import { TicketStore, liveProfileFromPath } from "./live-ticket.ts";
 import { checkDevice, readCookie } from "../via/devices.ts";
 import type { StartedConsumers } from "../consumers/googlong/index.ts";
@@ -130,6 +137,7 @@ import { closeSession, grantSession } from "./sessions.ts";
 import { BreakerOpenError, ProfileUnavailableError, runSearch, SearchProfileRawError } from "./search.ts";
 import type { StatusDocument } from "./status.ts";
 import type { Look } from "../home-archive/one-look.ts";
+import type { Resumed } from "../home-archive/resume.ts";
 import { maySleep } from "../chrome/sleep.ts";
 import { openBackgroundPage } from "../chrome/background-page.ts";
 import { signInPage } from "./signin-tab.ts";
@@ -265,6 +273,12 @@ export interface ServerOptions {
   seats?: SeatRouteDeps;
   /** Card x1: the references the handoff extension is served by; absent, its route is not registered. */
   handoffs?: Handoffs;
+  /** The page driver's line to the same extension (src/seats/page-line.ts); absent, its route is not registered. */
+  pageLine?: PageLine;
+  /** The one look at how the history pages are built (src/seats/prompt-look.ts); absent, its route is not registered. */
+  promptLook?: LookDeps;
+  /** The three trial days of reading the owner's own prompts (src/seats/prompt-reads.ts). */
+  promptReads?: PromptReads;
   /** The bloomwinnow bridge's routes (card t1): absent, they are not registered. */
   bridge?: Bridge;
   /** Card N2: `programs` for a program-only node: deny by default, see api/program-only.ts. Absent, nothing changes. */
@@ -272,18 +286,21 @@ export interface ServerOptions {
   /** Card P1: the pay-per-use accounts (the entry form's routes); absent, they are not registered. */
   /** Whether googlong's gate lets this machine's key in; one sentence, no value (`src/home-archive/gate-check.ts`). */
   gateCheck?: () => Promise<{ ok: boolean; says: string }>;
-  archiveLook?: () => Promise<Look>;
+  archiveLook?: (asked?: { now?: boolean }) => Promise<Look>;
+  archiveResume?: () => Resumed;
   /** Card NK1: keys between the owner's machines; absent on a program-only node. */
   nodeKeys?: NodeKeys;
   /** Piece 1 of docs/joining.md: how the programs' turns are divided among the person's computers. */
   computers?: ComputersTurns;
+  /** Whom this computer belongs with, by codes (docs/joining-ceremony.md), and the person's own devices as Tailscale names them. */
+  joining?: JoiningHere;
   /** Card LC: which keys each other computer had, for the Keys page's "A computer is lost". */
   lostComputers?: LostComputers;
   /** Card TH1: what this machine lacks, for `GET /api/this-machine` (the owner's own). Absent, no route. */
   thisMachine?: () => ThisMachine | Promise<ThisMachine>;
   /** Card OL1: the other nodes' heartbeats, for `GET /api/nodes` (the owner's line). */
   peerNodes?: PeerNodes;
-  payments?: { accounts: PaygAccounts; view: Payments; subscriptions: PaygSubscriptions; interpreter?: Interpreter; chat?: Chat; pages?: PageReader; pagesDaily?: () => boolean; chatHolder?: () => Promise<{ node: string | null; url: string | null }> };
+  payments?: { accounts: PaygAccounts; view: Payments; subscriptions: PaygSubscriptions; interpreter?: Interpreter; chat?: Chat; pages?: PageReader; refresh?: PlanRefresh; pagesDaily?: () => boolean; chatHolder?: () => Promise<{ node: string | null; url: string | null }> };
   /** M30's front page: its runner, files and block; see api/front-page.ts. */
   frontPage?: FrontPageDeps;
   /** The pages beside it, plan 6ad784c: /api/pages and /api/pages/<id>…; see front-page/pages.ts. */
@@ -331,10 +348,10 @@ const READING_ITEM_PATH = /^\/api\/reading\/[A-Za-z0-9_-]+\/item\/[A-Za-z0-9_-]+
 /**
  * The `/api/` paths that prove themselves in their own handler. See the hook. The handoff route (card x1) is the third: the
  * extension in the owner's Chrome holds no token, so the route admits only this Mac, the extension's own Origin and a
- * single-use reference the runner issued for a running turn (src/seats/handoff.ts).
+ * single-use reference the runner issued for a running turn (src/seats/handoff.ts). The page driver's (src/seats/page-line.ts) admits as it does.
  */
 function authenticatesItself(path: string): boolean {
-  return path === "/api/reading/close" || path === HANDOFF_PATH || path === SIGN_IN_REDEEM_PATH || READING_ITEM_PATH.test(path);
+  return path === "/api/reading/close" || path === HANDOFF_PATH || path === PAGE_PATH || path === SIGN_IN_REDEEM_PATH || READING_ITEM_PATH.test(path);
 }
 
 /** The most `auth.refused` lines written in a minute. */
@@ -1738,11 +1755,16 @@ export function buildApp(options: ServerOptions) {
   const presses = new Presses({
     token: options.token,
     owner: async (request) => (await operatorOf(request as FastifyRequest)) !== null,
+    ...(options.joining ? { barred: (request) => barredBy(options.joining!, request) } : {}),
     window: options.pressWindow ?? pressWindow(),
     ...(options.farEnd ? { farEnd: options.farEnd } : {}),
     record: (event) => options.registry.record(event),
   });
-  const pressHere: PressHere = async (request, question, gone) => ((await operatorOf(request as FastifyRequest)) ? { ok: true, by: "tailscale" } : presses.press(request, question, gone));
+  const pressHere: PressHere = async (request, question, gone) => {
+    if (!(await operatorOf(request as FastifyRequest))) return presses.press(request, question, gone);
+    const why = options.joining ? await barredBy(options.joining, request) : null;
+    return why === null ? { ok: true, by: "tailscale" } : { ok: false, why };
+  };
   if (options.ask) registerAskRoutes(app, options.ask, operatorHere, pressHere);
   if (options.home) registerHomeRoutes(app, options.home, operatorHere, pressHere);
   if (options.tailscale) registerTailscaleRoutes(app, options.tailscale);
@@ -1751,6 +1773,9 @@ export function buildApp(options: ServerOptions) {
   registerSignInRoutes(app as unknown as Parameters<typeof registerSignInRoutes>[0], { token: options.token, codes: new SignInCodes(), record: (event) => options.registry.record(event) });
   if (options.seats) registerSeatRoutes(app, { ...options.seats, operatorHere });
   if (options.handoffs) registerHandoffRoute(app, options.handoffs, undefined, options.logger);
+  if (options.pageLine) registerPageRoute(app, options.pageLine, options.farEnd);
+  if (options.promptLook) registerLookRoute(app, options.promptLook, operatorHere);
+  if (options.promptReads) registerReadsRoutes(app, options.promptReads, operatorHere);
   if (options.bridge) registerBridgeRoutes(app, options.bridge, operatorHere, { counts: () => options.configStore.current.config.only_computer === true, another: () => writeAnotherComputer(options.configStore) }, options.role === "programs" ? undefined : pressHere, options.role === "programs" ? undefined : pairedService(options.configStore));
   if (options.payments) {
     // The app carries pino's logger type; the routes only need a Fastify scope.
@@ -1766,13 +1791,31 @@ export function buildApp(options: ServerOptions) {
   }
   const { archiveLook } = options;
   if (archiveLook) {
-    // As above: from this machine only, with the token. The address asked is fixed; a caller chooses nothing.
+    // As above: from this machine only, with the token. The address asked is fixed; a caller says at most that the owner wants it now (`{"now": true}`).
     app.post("/api/home-archive/look", async (request, reply) => {
       if (arrivalOf(request.headers as Record<string, unknown>, request.ip) !== "loopback") return reply.code(403).send({ error: "forbidden", message: "this answers a request made on this machine only" });
-      return reply.header("cache-control", "no-store").send(await archiveLook());
+      return reply.header("cache-control", "no-store").send(await archiveLook({ now: (request.body as { now?: unknown } | null | undefined)?.now === true }));
     });
   }
-  if (options.computers) registerComputersRoutes(app, { self: () => options.configStore.current.config.node, turns: options.computers, press: pressHere });
+  const { archiveResume } = options;
+  if (archiveResume) {
+    app.post("/api/home-archive/resume", async (request, reply) => {
+      if (arrivalOf(request.headers as Record<string, unknown>, request.ip) !== "loopback") return reply.code(403).send({ error: "forbidden", message: "this answers a request made on this machine only" });
+      if ((request.body as { owner_said?: unknown } | null | undefined)?.owner_said !== true) return reply.code(400).send({ error: "invalid", message: "only on the owner's word: {\"owner_said\": true}" });
+      return reply.header("cache-control", "no-store").send(archiveResume());
+    });
+  }
+  const { joining, computers } = options;
+  if (computers) registerComputersRoutes(app, { self: () => options.configStore.current.config.node, turns: computers, press: pressHere });
+  if (joining) {
+    registerJoiningRoutes(app as unknown as Parameters<typeof registerJoiningRoutes>[0], {
+      joining: joining.it,
+      from: async (request) => ((await operatorOf(request)) ? otherDevice(joining, request) : null),
+      press: pressHere,
+      ...(joining.sent ? { sent: joining.sent } : {}),
+      turns: () => (computers ? turnsBody(computers, joining.it.self(), (place) => joining.it.nameOf(place)) : null),
+    });
+  }
   if (options.nodeKeys) {
     // `operatorHere` also takes the token on this machine, which agents hold; what is asked here beside the Tailscale login is in press.ts.
     registerNodeKeysRoutes(
@@ -2429,7 +2472,7 @@ export function buildApp(options: ServerOptions) {
 
   for (const path of ["/ui/", "/ui/index.html"]) {
     app.get(path, async (_request, reply) =>
-      reply.type("text/html; charset=utf-8").send(stamp(readFileSync(join(UI_ROOT, "index.html"), "utf8"))),
+      reply.type("text/html; charset=utf-8").send(withFooterLink(stamp(readFileSync(join(UI_ROOT, "index.html"), "utf8")), options.configStore.current?.config?.footer_link)),
     );
   }
 

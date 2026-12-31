@@ -78,7 +78,7 @@ export interface BridgeDeps {
   programOnly?: boolean;
   /**
    * Card R1f: whether this node has web seats (signed-in chat sites in a Chrome it drives). Absent, it has. Without them, a whole daemon's heartbeat
-   * is the program-only shape (seats [], none of driver, budget, busy, webTotal, downloadTotal) plus its holds fields, and it publishes no web catalog:
+   * is the program-only shape (seats [], none of driver, code, budget, busy, webTotal, downloadTotal) plus its holds fields, and it publishes no web catalog:
    * bloomwinnow's reader takes a node with a non-empty `seats` list for a web node, and when the mini is stale that node's driver, budget and
    * webTotal win and its three sites read as up. Read at every beat, so a reload applies it.
    */
@@ -127,6 +127,10 @@ export interface BridgeDeps {
   taking?: () => boolean;
   /** Whether the driver can run (card h2): while it cannot, the heartbeat says why and `taking` is false. */
   driver?: () => { ok: boolean; why?: string; until?: string };
+  /** What onebrowser's own page driver can take now, by site (contract proposals/gemini-by-code.md §2); `running`, the owner's Chrome. */
+  code?: (running: boolean) => Record<string, unknown>;
+  /** Whether a text can be read aloud here now (contract proposals/aistudio-by-code.md §3); null, not switched on here, and the heartbeat has no `speech`. */
+  speech?: (running: boolean) => Record<string, unknown> | null;
   programs?: {
     heartbeat: () => Record<string, unknown>;
     catalogs: () => readonly { site: string; readAt: string }[];
@@ -618,6 +622,7 @@ export class Bridge {
       }
       const at = this.#now();
       const today = this.#deps.turnsToday?.() ?? null;
+      const speech = this.#deps.speech?.(running) ?? null;
       const surfaces = { ...(this.#deps.programs?.heartbeat() ?? {}), ...(this.#deps.webSurfaces?.(running, at) ?? {}) };
       const heartbeat = {
         lastSeen: new Date(at),
@@ -631,6 +636,8 @@ export class Bridge {
         // Card h2: while the driver cannot run, nothing is asked for, and the heartbeat says why and until when.
         taking: (this.#deps.taking?.() ?? false) && running && (this.#deps.driver?.().ok ?? true),
         ...(this.#deps.driver ? { driver: this.#deps.driver() } : {}),
+        ...(this.#deps.code ? { code: this.#deps.code(running) } : {}),
+        ...(speech ? { speech } : {}),
         ...(Object.keys(surfaces).length ? { surfaces } : {}),
         ...(this.#deps.concurrency ? { limits: this.#deps.concurrency() } : {}),
         ...(today ? { budget: { used: today.count, limit: today.budget } } : {}),

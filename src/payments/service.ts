@@ -17,9 +17,10 @@ import { fingerprintOf, type KeyStore, type PaygProvider } from "./key-store.ts"
 import type { SealView, Sealer } from "./seal.ts";
 import type { Spend } from "./spend.ts";
 import { builtInPlanOrder, BUILT_IN_CROWD_MAX, checkScheme, publishedScheme, SchemeRefused, type SchemeHeld } from "./scheme.ts";
-import { catalogIdOf, keysUrlOf, pageUrlOf, perMonthUsd, PROVIDERS, providerName, publishedKind, readSpecOf, sameProvider } from "./providers.ts";
+import { catalogIdOf, keysUrlOf, pageUrlOf, perMonthUsd, PROVIDERS, companyName, providerName, publishedKind, readSpecOf, sameProvider } from "./providers.ts";
 import type { ChatLog, ChatSnapshot } from "./chat.ts";
 import { buildOverview, type Overview, type ProgramLogin } from "./overview.ts";
+import type { PlanRefresh } from "./plan-refresh.ts";
 import { spendDay } from "./spend.ts";
 import { currentSpend, PRINT_RE, publishedSpend } from "./carried.ts";
 import { SPEND_CHOICES, type PlanAllowances, type SpendChoice } from "./allowance.ts";
@@ -193,6 +194,8 @@ export interface PaymentsDeps {
   chat?: ChatLog;
   /** Account pages read in the owner's Chrome (card D2): the overview's renewal dates, usage meters and page needs come from it. */
   pages?: PageReader;
+  /** The plans' Refresh buttons; without it no plan has one. */
+  refresh?: Pick<PlanRefresh, "views">;
   /** Plan allowance windows and the spend choices (card D3b). */
   allowances?: PlanAllowances;
   /** Card P3: the sealed copies' record and pass; without it every key reads as not sealed. */
@@ -288,7 +291,8 @@ export class Payments {
     return this.#deps.subscriptions.list().map((r) => ({
       id: r.id,
       provider: r.provider,
-      providerName: providerName(r.provider),
+      // The company: a plan is not its paid API.
+      providerName: companyName(r.provider),
       plan: r.plan,
       priceUsd: r.priceUsd,
       interval: r.interval,
@@ -732,9 +736,10 @@ export class Payments {
     const [accounts, totals] = [await this.accounts(), await this.totals()];
     const now = new Date(this.#now());
     const pages = this.#deps.pages;
+    const states = pages ? await pages.pages() : [];
     const spendStrangers = this.#deps.spend?.unexplained(accounts.map((a) => a.id)) ?? [];
     const nousCredit = this.#deps.ledger?.planCredit("nous") ?? null;
-    const built = buildOverview({ now, ...(this.#deps.node ? { node: this.#deps.node() } : {}), accounts, ...(spendStrangers.length ? { spendStrangers } : {}), subscriptions: this.subscriptions(), totals, unproven: this.unproven(), allowance: this.#readings(), ...(this.#deps.programs ? { programs: this.#deps.programs() } : {}), planAllowance: this.#deps.allowances?.latest() ?? {}, planAllowanceAll: this.#deps.allowances?.bySource() ?? {}, choices: this.#deps.allowances?.choices() ?? {}, ...(nousCredit ? { planCredit: { nous: nousCredit } } : {}), ...(pages ? { pages: { states: (await pages.pages()).map((state) => ({ ...state, url: pageUrlOf(state.id) ?? undefined })), ...pages.planReadings(now) } } : {}), refresh: { blocked: this.#deps.blocked?.() ?? null, listed: (id: string) => pages?.listed(id) ?? false } });
+    const built = buildOverview({ now, ...(this.#deps.node ? { node: this.#deps.node() } : {}), accounts, ...(spendStrangers.length ? { spendStrangers } : {}), subscriptions: this.subscriptions(), totals, unproven: this.unproven(), allowance: this.#readings(), ...(this.#deps.programs ? { programs: this.#deps.programs() } : {}), planAllowance: this.#deps.allowances?.latest() ?? {}, planAllowanceAll: this.#deps.allowances?.bySource() ?? {}, choices: this.#deps.allowances?.choices() ?? {}, ...(nousCredit ? { planCredit: { nous: nousCredit } } : {}), ...(pages ? { pages: { states: states.map((state) => ({ ...state, url: pageUrlOf(state.id) ?? undefined })), ...pages.planReadings(now) } } : {}), refresh: { blocked: this.#deps.blocked?.() ?? null, listed: (id: string) => pages?.listed(id) ?? false }, ...(this.#deps.refresh ? { planRefresh: this.#deps.refresh.views(accounts, states) } : {}) });
     return { ...built, keysSharedByDefault: this.#deps.config()?.keys_shared_by_default === true };
   }
 

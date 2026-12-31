@@ -33,6 +33,8 @@ interface Computer {
   /** When it last said anything of keys; null where it never has. */
   said: number | null;
   names: Record<string, Known>;
+  /** What its owner calls it, for one that joined (its `node` is the id of its key). */
+  called?: string;
   replaced: Record<string, number>;
 }
 interface State {
@@ -55,6 +57,8 @@ export interface LostKey {
 }
 export interface LostComputer {
   node: string;
+  /** What it's called: a joined computer's name, else its `node`. */
+  name: string;
   lastSeen: string | null;
   /** Whether it has ever said which keys it has. */
   speaks: boolean;
@@ -103,7 +107,7 @@ export class LostComputers {
   }
 
   /** Every heartbeat of another node read anywhere passes here. Never throws: a full disk must not stop the reader. */
-  saw(node: string, document: Record<string, unknown> | null): void {
+  saw(node: string, document: Record<string, unknown> | null, called?: string): void {
     if (!document || !NODE_NAME.test(node) || node === this.#deps.self()) return;
     const says = saidOfKeys(document);
     const had = this.#of(node);
@@ -111,7 +115,8 @@ export class LostComputers {
     // An older heartbeat than one already read says nothing new.
     if (had?.seen != null && says.lastSeen !== null && says.lastSeen < had.seen) return;
     const names = { ...had?.names };
-    let changed = had === null;
+    const name = called ?? had?.called;
+    let changed = had === null || name !== had.called;
     // A daemon that has just started has not looked at its keys yet and lists nothing at all: that is not a word on any of them.
     const spoke = says.speaks && says.holds.length + says.asks.length > 0;
     const at = says.lastSeen ?? this.#now();
@@ -127,7 +132,7 @@ export class LostComputers {
       const listed = new Set(says.holds.map((row) => row.name));
       if (had && Object.entries(names).some(([name, row]) => !listed.has(name) && row.last === had.said)) changed = true;
     }
-    this.#state = { ...this.#state, computers: { ...this.#state.computers, [node]: { seen, said: spoke ? at : (had?.said ?? null), names, replaced: had?.replaced ?? {} } } };
+    this.#state = { ...this.#state, computers: { ...this.#state.computers, [node]: { seen, said: spoke ? at : (had?.said ?? null), names, ...(name === undefined ? {} : { called: name }), replaced: had?.replaced ?? {} } } };
     if (!changed && (seen ?? 0) - (this.#written.get(node) ?? 0) < SEEN_KEPT_MS) return;
     try {
       this.#save();
@@ -197,7 +202,7 @@ export class LostComputers {
         };
       })
       .sort((a, b) => ((a.label ?? a.name).toLowerCase() < (b.label ?? b.name).toLowerCase() ? -1 : 1));
-    return { node, lastSeen: iso(computer?.seen), speaks: computer?.said != null, fresh, named, keys };
+    return { node, name: computer?.called ?? node, lastSeen: iso(computer?.seen), speaks: computer?.said != null, fresh, named, keys };
   }
 
   #save(): void {

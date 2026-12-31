@@ -3,7 +3,7 @@
  * an 8.6 s and a 3.6 s unit ran back to back, each publisher having yielded to its own setImmediate, and the loop's longest delay was 15.0 s).
  */
 import { describe, expect, it } from "vitest";
-import { nextTurn } from "../src/loop-turn.ts";
+import { nextTurn, Stretches } from "../src/loop-turn.ts";
 
 const spin = (ms: number) => {
   const until = performance.now() + ms;
@@ -53,5 +53,27 @@ describe("the shared turn", () => {
     const order: number[] = [];
     await Promise.all([1, 2, 3, 4].map((n) => nextTurn().then(() => void order.push(n))));
     expect(order).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe("a unit's stretches", () => {
+  it("are the time between its waits, the longest of them, and never the waiting itself", async () => {
+    const stretches = new Stretches();
+    spin(5);
+    await stretches.wait(() => new Promise((done) => setTimeout(done, 300)));
+    spin(20);
+    await stretches.wait(nextTurn);
+    spin(5);
+    const longest = stretches.take();
+    expect(longest).toBeGreaterThanOrEqual(20);
+    expect(longest).toBeLessThan(300);
+    // The next unit's begin with it.
+    expect(stretches.take()).toBeLessThan(20);
+  });
+
+  it("gives back what was waited for, and its failure", async () => {
+    const stretches = new Stretches();
+    expect(await stretches.wait(async () => "read")).toBe("read");
+    await expect(stretches.wait(() => Promise.reject(new Error("gone")))).rejects.toThrow("gone");
   });
 });

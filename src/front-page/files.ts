@@ -41,6 +41,15 @@ export interface Capture {
    * PDF's too. Absent for a page.
    */
   pdf?: { url: string; issue: string; pages: number };
+  /**
+   * Read again at a press of Refresh with the headlines unsorted, after the day's stories were sorted: when the reading was that those are from (`sortedFrom`). Absent on every other one.
+   */
+  unsorted?: string;
+}
+
+/** When a day's sorted stories were read: at its capture, but for one read again since with nobody to sort it, which is newer than they are. */
+export function sortedFrom(output: Pick<Output, "generatedAt">, capture: Pick<Capture, "capturedAt" | "unsorted">): string {
+  return capture.unsorted !== undefined && capture.capturedAt > output.generatedAt ? capture.unsorted : capture.capturedAt;
 }
 
 export interface DrudgeItem {

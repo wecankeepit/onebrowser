@@ -19,24 +19,28 @@ const NOT_ALONE = {
   not_saved: { code: 507, message: "that couldn't be written to this computer's disk, so nothing has changed; look whether the disk is full, then press again" },
 } as const;
 
+/** The turns for the page, by the names a person gave: `nameOf` for a list whose own names aren't any. */
+export function turnsBody(turns: Pick<ComputersTurns, "now">, self: string, nameOf: (id: string) => string | null = (id) => id) {
+  const now = turns.now();
+  const own = nameOf(self) ?? self;
+  if (!now) return { self: own, on: false as const };
+  const list = now.list.map((id) => nameOf(id) ?? "Another computer");
+  const named = (no: number | null) => (no === null ? null : (list[no] ?? null));
+  return {
+    self: own,
+    on: true as const,
+    list,
+    place: now.place,
+    read: now.read,
+    fits: now.fits,
+    there: list.filter((_, no) => now.there.includes(no)),
+    removed: now.removed,
+    programs: now.shares.map(({ surface, waitsFor, ...share }) => ({ program: surface, ...share, waitsFor: named(waitsFor) })),
+  };
+}
+
 export function registerComputersRoutes(app: { get: (path: string, handler: Handler) => unknown; post: (path: string, handler: Handler) => unknown }, deps: { self: () => string; turns: ComputersTurns; press: PressHere }): void {
-  app.get("/api/computers", (_request, reply) => {
-    const now = deps.turns.now();
-    reply.header("cache-control", "no-store");
-    if (!now) return reply.send({ self: deps.self(), on: false });
-    const named = (no: number | null) => (no === null ? null : (now.list[no] ?? null));
-    return reply.send({
-      self: deps.self(),
-      on: true,
-      list: now.list,
-      place: now.place,
-      read: now.read,
-      fits: now.fits,
-      there: now.list.filter((_, no) => now.there.includes(no)),
-      removed: now.removed,
-      programs: now.shares.map(({ surface, waitsFor, ...share }) => ({ program: surface, ...share, waitsFor: named(waitsFor) })),
-    });
-  });
+  app.get("/api/computers", (_request, reply) => reply.header("cache-control", "no-store").send(turnsBody(deps.turns, deps.self())));
 
   app.post("/api/computers/alone", async (request, reply) => {
     // A form on another site can't send this type without asking first.

@@ -3,6 +3,7 @@
  * answers, and what each program's adapter must supply. The runner (turn.ts) knows no program by name; an adapter knows
  * its program's flags and its program's lines, and nothing else.
  */
+import type { Kept, KeptItem } from "./keep.ts";
 import type { Boxed, TurnBox } from "./codex-box.ts";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import type { CodexSwitches } from "./codex.ts";
@@ -38,6 +39,8 @@ export interface Candidate {
   sub: string;
   model?: string;
   effort?: string;
+  /** Program surfaces only (contract section 12.3): the level this candidate runs at, by its own program's name for it. Absent, the request's own. */
+  permission?: string;
 }
 
 /** Why a candidate is passed over: a fixed set (contract section 12.3). `challenge` is the web channel's (F3); `files` (card S1, §14.4) follows `level_unheld`: the candidate cannot take the request's files. */
@@ -81,6 +84,11 @@ export interface ProgramRequest {
   permission?: string;
   /** Card OS1 (contract program-seats §32), set by requests.ts alone: it came through the bridge to a computer that doesn't allow the levels that skip permission, so a program whose questions the daemon answers gets `plan`'s answers. */
   held?: true;
+  /**
+   * Card CO1 (contract program-seats §38): the caller asks for the person's own connectors, those that the config's `programs.surfaces.claude-code.connectors` names. Never a
+   * refusal: a turn that can't have them (see `connectorsFor`, claude-code.ts) runs without.
+   */
+  connectors?: true;
   /** Set by requests.ts alone: it came through the bridge to a computer that lends the cloud no tools, so it is run as `AskService.fromCloud` says and not as it asks. */
   answersOnly?: true;
   /** Card NU1, Ask's turns only (no route or bridge parses it): the web and nothing of this computer, where the program can be held to that by its command line. */
@@ -91,6 +99,10 @@ export interface ProgramRequest {
   answerShape?: object;
   /** With `sealed`: as `WebOnly.withOwnFile`. */
   withOwnFile?: true;
+  /** Contract program-seats §37, set by requests.ts alone: what the turn leaves on this computer goes when it has ended (src/programs/keep.ts). */
+  keep?: false;
+  /** With `keep: false`: where every turn this request takes says what couldn't go. The same object on every copy of the request. */
+  kept?: Kept;
   input: ProgramMessage[];
   files: ProgramFileClaim[];
   /** When the turn must have answered, epoch ms. */
@@ -186,7 +198,21 @@ export interface LineParser {
   start?(): string[];
 }
 
+/** Card CO1: one connector of the person's claude.ai account, as the config names it. */
+export interface Connector {
+  /** Its name there, "Google Drive". */
+  name: string;
+  /** Its address, as `claude mcp list` prints it: what the program's own list of allowed servers goes by. */
+  url: string;
+  /** Its tools that only read: a turn may use these. */
+  reads: readonly string[];
+  /** Its other tools: a turn isn't offered them. */
+  others: readonly string[];
+}
+
 export interface TurnSettings {
+  /** Card CO1: the connectors this turn has (claude-code); absent, none. */
+  connectors?: readonly Connector[];
   /** How this version of the program takes its switches (codex, `CodexSwitches`); absent, as every version so far. */
   switches?: CodexSwitches;
   model?: string;
@@ -264,8 +290,9 @@ export interface Adapter {
   /**
    * Remove what the program stored for the session this turn made (its id from `Parsed.session`), where the program has no command
    * for it (antigravity keeps files under its app-data folder). `home` is the child's HOME. Never fatal; the turn's own ids only.
+   * `whole` (a `keep: false` turn): everything that is named by that id, and not the conversation alone. False where any of it is, or may be, still there.
    */
-  removeSession?(sessionId: string, home: string, dataDir?: string): void;
+  removeSession?(sessionId: string, home: string, dataDir?: string, whole?: boolean): boolean;
   /**
    * Before a turn starts (and a login look): what the program's own folders need from the daemon's data folder (antigravity's
    * app-data link to the data disk). `home` is the child's HOME. Never fatal.
@@ -278,6 +305,23 @@ export interface Adapter {
   fixedEnv?(settings: TurnSettings): Record<string, string>;
   /** Arguments that remove the session a turn made (given its id), run with the turn's environment and folder once it has ended. */
   sessionCleanup?(sessionId: string): string[];
+  /** Contract program-seats §37, for a `keep: false` turn alone: what the program leaves on this computer beyond the turn's folder. Absent, nothing that is known of. */
+  leaves?: {
+    /** The program's name, as a person knows it. */
+    name: string;
+    /** The id of the conversation, from what the program writes to its error stream, where its output doesn't say it (`Parsed.session`); null until it has. */
+    session?(stderr: string): string | null;
+    /** Arguments that remove that conversation, where an ordinary turn leaves it (`sessionCleanup` is for every turn); null for an id that isn't whole, which could stand for another. */
+    remove?(sessionId: string): string[] | null;
+    /** The program goes on with a turn after the one we started is gone, and holds its conversation while it does. */
+    outlives?: true;
+    /** Said where the program ran and never told which conversation was this turn's. */
+    unsaid?: KeptItem;
+    /** What the program itself removes when it next starts, once its copy of the conversation is gone: said where that start didn't come in time. */
+    untilStart?: KeptItem;
+    /** What stays however well the removing goes. */
+    stays: readonly KeptItem[];
+  };
   /** The surface serves several models and a turn must name one (the plan-only pins hang on it). */
   requiresModel?: boolean;
   /** What is wrong with a model id for this surface beyond the catalog holding it, or null. */
@@ -392,6 +436,8 @@ export interface AudioRunContext {
   workDir: string;
   deadlineAt: number;
   cancelled?: () => boolean;
+  /** Contract §37, a `keep: false` turn alone: where the route says what it couldn't remove; `again` has it tried once more at the next start. */
+  keep?: { kept: Kept; again: () => void };
 }
 
 /** What the audio route answers: the program's way of ending, in the words the turn already maps. */
@@ -417,6 +463,8 @@ export interface AudioRoute {
    */
   fileProblem?(file: { n: number; name: string; mime: string; bytes: number }, model: string | undefined): { kind: "file" | "model"; detail: string } | null;
   run(context: AudioRunContext): Promise<AudioOutcome>;
+  /** Contract §37, at a start: removes what a turn that a stopped daemon cut off left with this route, and says in `kept` what stays. */
+  forget?(requestId: string, kept: Kept): Promise<void>;
 }
 
 /** The most trace items a turn keeps; further steps are counted, not kept. */

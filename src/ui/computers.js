@@ -1,4 +1,5 @@
 /** "My computers": how each program's turns are divided among them. Shown only where the settings have the list, or a share is left from one. */
+import { showJoining } from "./computers-join.js";
 import { nameWords, programWords, shows, stateWords } from "./computers-view.js";
 
 const $ = (id) => document.getElementById(id);
@@ -36,21 +37,25 @@ const rows = (list, texts) =>
 async function show() {
   clearTimeout(timer);
   if (!section || globalThis.onebrowserCanAsk?.() === false) return;
-  const { ok, body } = await call("/api/computers");
+  const [joined, { ok, body: listed }] = await Promise.all([showJoining(call, () => void show()), call("/api/computers")]);
   if (ok) {
-    section.hidden = !shows(body);
+    // Joined by a code: whose turns they are, by the computers' own names, comes with that; the list and what to do about it stand above.
+    const body = joined?.turns?.on ? { ...joined.turns, list: [], place: true, joined: true } : listed;
+    section.hidden = !shows(body) && !joined?.shown;
     const words = JSON.stringify(body);
-    if (words !== shown && !section.hidden) {
+    if (words !== shown && !shows(body)) for (const list of [names, state, programs]) rows(list, []);
+    else if (words !== shown && !section.hidden) {
       rows(names, body.list.map((name) => nameWords(name, body)));
-      rows(state, stateWords(body));
+      rows(state, body.joined ? [] : stateWords(body));
       rows(programs, body.place ? body.programs.map(programWords) : []);
       // Only where no list is set any more: with one, the others count on this computer's part.
-      alone.hidden = body.list.length > 0;
+      alone.hidden = body.joined || body.list.length > 0;
       alone.disabled = false;
     }
+    if (!shows(body)) alone.hidden = true;
     shown = words;
   }
-  timer = setTimeout(() => void show(), document.hidden ? 4 * AGAIN_MS : AGAIN_MS);
+  timer = setTimeout(() => void show(), document.hidden ? 4 * AGAIN_MS : joined?.soon ? 2_000 : AGAIN_MS);
 }
 
 alone?.addEventListener("click", async () => {

@@ -35,7 +35,7 @@ const part = (rows: unknown[][], over: Record<string, unknown> = {}) => ({
   undo: 0,
   reset: 0,
   view: { w: 1200, h: 800, dpr: 2, touch: false, dark: false, from: "intranet.somebodys-firm.com" },
-  steps: [[5, "click", "page", 20, 30, "a.choice"], [9, "click", "page", 20, 30, "div#account-jo.private-thing"], [11, "scroll", "page", 40]],
+  steps: [[5, "click", "page", 20, 30, "a.choice", "elsewhere.example/some/page"], [9, "click", "page", 20, 30, "div#account-jo.private-thing"], [11, "scroll", "page", 40]],
   sketches: [{ where: "page", t: 100, w: 1200, h: 800, y: 0, wide: 1200, tall: 900, back: "ffffff", rows }],
   ...over,
 });
@@ -88,8 +88,9 @@ describe("what the function keeps", () => {
       ["", 22, "Get onebrowser for Mac", ""],
     ]);
     expect(kept.steps.map((s: any[]) => s[5])).toEqual(["a.choice", "", undefined]);
+    expect(kept.steps.map((s: any[]) => s.length), "nothing after a click's name: where its link led").toEqual([6, 6, 4]);
     expect(kept.view.from).toBe("");
-    for (const secret of [theirs, "diagnosis", "Translated", "account-jo", "private-thing", "injected", "row-17", "somebodys-firm"]) expect(JSON.stringify(kept), secret).not.toContain(secret);
+    for (const secret of ["elsewhere.example", "some/page", theirs, "diagnosis", "Translated", "account-jo", "private-thing", "injected", "row-17", "somebodys-firm"]) expect(JSON.stringify(kept), secret).not.toContain(secret);
   });
 
   it("keeps the two halves of a label that the page wrapped in the middle of a line, and nothing that is only inside one", () => {
@@ -128,7 +129,7 @@ describe("what the function keeps", () => {
     expect(await answers({}, "text")).toEqual([204, 0]);
     // What can't be turned into text is refused before anything tries: the throw would end the process.
     const bad = { toString: 1, valueOf: 1 };
-    for (const visit of [{ ...good, id: bad }, { ...good, id: [good.id] }, part([[10, 10, 100, 20, "text", -1, bad, "000000", "", 16, 1, 1, 0, "x", ""]]), part([], { steps: [[1, "click", "page", 1, 1, bad]] }), part([], { sketches: [{ where: "page", back: bad, t: 1, w: 1, h: 1, y: 0, wide: 1, tall: 1, rows: [] }] })])
+    for (const visit of [{ ...good, id: bad }, { ...good, id: [good.id] }, part([[10, 10, 100, 20, "text", -1, bad, "000000", "", 16, 1, 1, 0, "x", ""]]), part([], { steps: [[1, "click", "page", 1, 1, bad]] }), part([], { steps: [[1, "click", "page", 1, 1, "a.choice", bad]] }), part([], { sketches: [{ where: "page", back: bad, t: 1, w: 1, h: 1, y: 0, wide: 1, tall: 1, rows: [] }] })])
       expect(await answers({}, visit), JSON.stringify(visit).slice(0, 60)).toEqual([204, 0]);
     expect((await post(good, { store: fake(true) })).status).toBe(500);
   });

@@ -438,8 +438,9 @@ export class FrontPagePublisher {
 
   /**
    * Card S1/A: the documents in the units they are built in, in the order they were always in: the meta and the calendar, then one unit for each
-   * day's sources, then one for each source's index of a day. `publish` builds and hashes one unit and gives the loop back before the next, so no
-   * single synchronous stretch is longer than a day's work; `documents()` joins them for the callers that want the list.
+   * day's sources, then one for each source's index of a day. `publish` builds and hashes one unit and gives the loop back before the next;
+   * `documents()` joins them for the callers that want the list. The calendar or a day that has held the loop for `PAUSE_AFTER_MS` gives it back in the
+   * middle, by a unit of its name with no documents.
    */
   *#units(): Generator<{ name: string; docs: PublishedDoc[] }> {
     const { files, store, block: blockOf } = this.#deps.page;
@@ -474,7 +475,16 @@ export class FrontPagePublisher {
     // given back between, so the one calendar document is then a pass over cells already in hand.
     const ids = block.sources.map((s) => s.id);
     const cells = this.#cells;
-    const summary = store.frontPageIndexSummary();
+    const pauseAfter = this.#deps.pauseAfterMs ?? PAUSE_AFTER_MS;
+    // `frontPageIndexSummary()`, this page's sources alone and one at a time: on a cold drive the one query held the loop for up to 1.7 s.
+    const summary: ReturnType<typeof store.frontPageIndexSummary> = new Map();
+    let since = performance.now();
+    for (const id of ids) {
+      summary.set(id, store.frontPageIndexSummaryOf(id));
+      if (performance.now() - since < pauseAfter) continue;
+      yield { name: "calendar", docs: [] };
+      since = performance.now();
+    }
     const window = { from, to: today };
     const onDisk = [...files.days()].reverse().filter((day) => day >= from && day <= today);
     for (let at = 0; at < onDisk.length; at += CALENDAR_BATCH_DAYS) {
@@ -491,15 +501,34 @@ export class FrontPagePublisher {
     for (const day of files.days()) {
       if (day > today || unfinished.has(day)) continue;
       const docs: PublishedDoc[] = [];
-      for (const page of frontPageSources(deps, block, day, { kind: "yesterday" })) {
+      since = performance.now();
+      // One source at a time: a source's page is one document, read from its files and the store in one stretch.
+      for (const source of sources) {
+        if (performance.now() - since >= pauseAfter) {
+          yield { name: `day ${day}`, docs: [] };
+          since = performance.now();
+        }
+        const page = frontPageSources(deps, { ...block, sources: [source] }, day, { kind: "yesterday" })[0]!;
         if (!page.outputDay) continue;
         // Every address the page links, the narrative's too, so the hosted page can compare each of them with a visit.
         const linked = page.narrative.flat().flatMap((segment) => ("url" in segment ? [segment] : []));
         const urls = [...new Set([...page.articles, ...page.drudge.splash, ...page.drudge.rows.flat(), ...page.drudge.singles, ...linked].map((item) => item.url))];
-        const firstSeen = Object.fromEntries(store.frontPageFirstSeen(page.id, urls));
+        // An address the page has had every day has a row for each, anywhere in the store's file: after a start the first day published reads them all
+        // from the drive, seconds of it. One address at a time, then. The page above is made already, and a read that ends meanwhile changes no first
+        // sighting of its addresses: rows are only added, and a page's own were there before or with its output.
+        const firstSeen: Record<string, string> = {};
+        for (const url of urls) {
+          if (performance.now() - since >= pauseAfter) {
+            yield { name: `day ${day}`, docs: [] };
+            since = performance.now();
+          }
+          const seen = store.frontPageFirstSeen(page.id, [url]).get(url);
+          if (seen !== undefined) firstSeen[url] = seen;
+        }
         docs.push({ path: `days/${day}/sources/${page.id}`, data: { day, source: page.id, page: JSON.stringify(page), firstSeen: JSON.stringify(firstSeen) } });
       }
-      if (docs.length > 0) yield { name: `day ${day}`, docs };
+      // A run of the day can have begun while the loop was given back: then nothing of the day, as above.
+      if (docs.length > 0 && !this.#deps.unfinished?.().has(day)) yield { name: `day ${day}`, docs };
     }
     // The archive's index, for "compared to a date": the addresses each source's read numbered, per day.
     for (const source of block.sources) {

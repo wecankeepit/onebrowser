@@ -13,7 +13,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { FrontPageConfig } from "../config/schema.ts";
 import type { FrontPageRun, Store } from "../store/index.ts";
 import type { FrontPageSource } from "../config/schema.ts";
-import { dayBefore, dayIn, nextRunAt, type Capture, type FrontPageFiles, type Output } from "../front-page/files.ts";
+import { dayBefore, dayIn, nextRunAt, sortedFrom, type Capture, type FrontPageFiles, type Output } from "../front-page/files.ts";
 import type { FrontPageRunner, RunQueue } from "../front-page/runner.ts";
 import { bitsinOpenFor } from "../via/bitsin.ts";
 import { LANGUAGE_NAMES } from "../front-page/model.ts";
@@ -22,11 +22,11 @@ import { PAGE_SIZE, type OnePage, type OnePageEditor } from "../front-page/one-p
 
 export interface FrontPageDeps {
   /** Card NU8: who sorts where the block names no key, and how many turns a day that is. */
-  sorter?: Pick<ProgramSorter, "status" | "agree" | "withdraw" | "fresh">;
+  sorter?: Pick<ProgramSorter, "status" | "agree" | "withdraw" | "showPlain" | "fresh">;
   turnsADay?: () => number;
   /** Card PA1: what the page says at its top while the AI that sorts the stories can't be used; null while it can. */
   sorting?: () => PageSorting | null;
-  runner: Pick<FrontPageRunner, "runAll" | "status"> & Partial<Pick<FrontPageRunner, "pairNote" | "refusalNote">>;
+  runner: Pick<FrontPageRunner, "runAll" | "status"> & Partial<Pick<FrontPageRunner, "pairNote" | "refusalNote" | "sortingFirst">>;
   files: FrontPageFiles;
   store: Pick<
     Store,
@@ -39,6 +39,7 @@ export interface FrontPageDeps {
     | "frontPageReadAt"
     | "frontPageIndexDays"
     | "frontPageIndexSummary"
+    | "frontPageIndexSummaryOf"
     | "recordFrontPageLoad"
     | "frontPageVisitBefore"
   >;
@@ -123,6 +124,16 @@ export interface FrontSource {
   };
   /** The narrative's paragraphs: plain text, or a story's words with its address. */
   narrative: ({ text: string } | { n: number; url: string; text: string; fresh: boolean | null })[][];
+  /** The site's own headlines, where the day shown has a reading and nobody sorted it (`plainOf`); shown in place of an earlier day's stories. The routes add it: the hosted copy has none. */
+  plain?: PlainView;
+}
+
+/** A reading nobody sorted: its story links in the page's own order. */
+export interface PlainView {
+  readAt: string;
+  /** As the source's own: when the reading was that `fresh` compares with; null with none. */
+  referenceAt: string | null;
+  links: Linked[];
 }
 
 /** Today's page for one source; exported for the tests. */
@@ -187,7 +198,7 @@ export function frontSource(
     label: source.label,
     state,
     reason,
-    readAt: latest?.capture?.capturedAt ?? readAtFallback,
+    readAt: latest?.capture ? sortedFrom(latest.output, latest.capture) : readAtFallback,
     referenceAt: previous ? referenceAt : null,
     outputDay: latest?.day ?? null,
     stale: Boolean(latest && latest.day !== today),
@@ -353,6 +364,41 @@ export function calendarDays(
 /** What "compared to" measures against: yesterday's read, this device's last visit, or a chosen day's read. */
 export type FrontReference = { kind: "yesterday" } | { kind: "last-visit"; at: string | null } | { kind: "date"; day: string };
 
+/** What "new" is measured against for a source's reading of `day`, from the archive's index (M31): the addresses seen by then, and when that was. */
+function comparedWith(deps: Pick<FrontPageDeps, "files" | "store">, source: string, day: string, urls: readonly string[], reference: FrontReference): { previous: ReadonlySet<string> | null; referenceAt: string | null } {
+  // The span's start: the compared read's time (its capture's, or the index's when that is pruned), or the visit.
+  const readOf = (of: string) => deps.files.readCapture(of, source)?.capturedAt ?? deps.store.frontPageReadAt(source, of);
+  if (reference.kind === "yesterday") {
+    const before = deps.store.frontPageIndexedBefore(source, day);
+    if (before) return { previous: deps.store.frontPageIndexed(source, before), referenceAt: readOf(before) };
+  } else if (reference.kind === "date") {
+    const seen = deps.store.frontPageIndexed(source, reference.day);
+    if (seen.size > 0) return { previous: seen, referenceAt: readOf(reference.day) };
+  } else if (reference.at) {
+    const at = reference.at;
+    // Seen before the visit: first sighted, on any day, no later than it.
+    const firstSeen = deps.store.frontPageFirstSeen(source, [...urls]);
+    return { previous: new Set(urls.filter((url) => (firstSeen.get(url) ?? "9999") <= at)), referenceAt: at };
+  }
+  return { previous: null, referenceAt: null };
+}
+
+/**
+ * A source's own headlines of the day shown, where it was read and nobody sorted it (contract program-seats §35): every story link of the capture in the page's order, without those
+ * that have no words and an address already shown. Null where the day has an output (a later reading that failed keeps the sorted stories; one they asked for unsorted is shown, until it
+ * is sorted too), no capture (never read, or pruned), or nothing to show. No model has a part in it.
+ */
+export function plainOf(deps: Pick<FrontPageDeps, "files" | "store">, source: string, shown: string, reference: FrontReference): PlainView | null {
+  const capture = deps.files.readCapture(shown, source);
+  const output = deps.files.readOutput(shown, source);
+  if (!capture || (output && sortedFrom(output, capture) === capture.capturedAt)) return null;
+  const once = new Set<string>();
+  const links = capture.links.filter((link) => link.text.trim() !== "" && !once.has(link.url) && once.add(link.url));
+  if (links.length === 0) return null;
+  const { previous, referenceAt } = comparedWith(deps, source, shown, [...once], reference);
+  return { readAt: capture.capturedAt, referenceAt, links: links.map(({ n, url, text }) => ({ n, url, text, fresh: previous ? !previous.has(url) : null })) };
+}
+
 /**
  * Every source as the page shows it on `shown`, compared with `reference`: the
  * body of GET /api/front, and what the hosted mirror (M34) is published from,
@@ -361,26 +407,9 @@ export type FrontReference = { kind: "yesterday" } | { kind: "last-visit"; at: s
 export function frontPageSources(deps: FrontPageDeps, block: FrontPageConfig, shown: string, reference: FrontReference): FrontSource[] {
   return inOrder(block.sources, deps.store.frontPageOrder()).map((source) => {
     const latest = deps.files.latestOutput(source.id, shown);
-    // "New" against the reference, from the archive's index (M31).
-    let previous: ReadonlySet<string> | null = null;
-    // The span's start: the compared read's time (its capture's, or the index's when that is pruned), or the visit.
-    const readOf = (day: string) => deps.files.readCapture(day, source.id)?.capturedAt ?? deps.store.frontPageReadAt(source.id, day);
-    let referenceAt: string | null = null;
-    if (latest && reference.kind === "yesterday") {
-      const before = deps.store.frontPageIndexedBefore(source.id, latest.day);
-      previous = before ? deps.store.frontPageIndexed(source.id, before) : null;
-      referenceAt = before ? readOf(before) : null;
-    } else if (latest && reference.kind === "date") {
-      const seen = deps.store.frontPageIndexed(source.id, reference.day);
-      previous = seen.size > 0 ? seen : null;
-      referenceAt = previous ? readOf(reference.day) : null;
-    } else if (latest && reference.kind === "last-visit" && reference.at) {
-      referenceAt = reference.at;
-      // Seen before the visit: first sighted, on any day, no later than it.
-      const urls = (latest.output.links ?? latest.capture?.links ?? []).map((l) => l.url);
-      const firstSeen = deps.store.frontPageFirstSeen(source.id, urls);
-      previous = new Set(urls.filter((url) => (firstSeen.get(url) ?? "9999") <= reference.at!));
-    }
+    const { previous, referenceAt } = latest
+      ? comparedWith(deps, source.id, latest.day, (latest.output.links ?? latest.capture?.links ?? []).map((l) => l.url), reference)
+      : { previous: null, referenceAt: null };
     return frontSource(
       source,
       shown,
@@ -494,7 +523,11 @@ function registerPageRoutes(
 
     // Per request, never cached: whether bitsin is offered depends on who is asking.
     const openModes = deps.openModes ? { ...NO_OPTIONAL_MODES, ...(await deps.openModes(request)) } : { bitsin: await bitsinOpenFor(request) };
-    const sources = frontPageSources(deps, block, shown, reference);
+    const sources = frontPageSources(deps, block, shown, reference).map((source): FrontSource => {
+      // Read a moment ago and being sorted: its older stories stay up until it is done, so that it changes once.
+      const plain = shown === today && deps.runner.sortingFirst?.(source.id) ? null : plainOf(deps, source.id, shown, reference);
+      return plain ? { ...source, plain } : source;
+    });
     const sorter = block.api_key === undefined ? deps.sorter : undefined;
     if (sorter && shown === today) await sorter.fresh();
     const sorting = shown === today ? (deps.sorting?.() ?? null) : null;
@@ -591,23 +624,31 @@ function registerPageRoutes(
 
   /**
    * Card NU8: the person's yes to sorting with the programs the page showed them: 202, and the first run begins. For a block that names no key; the
-   * page asks once, and nothing is read or sent before.
+   * page asks once, and nothing is read or sent before. `models` is what the page showed for each: one whose model changed since isn't agreed to.
+   * `plain` is their other answer: the headlines unsorted, read now and at each daily run, and sent to no program.
    */
   app.post(`${base}/sorter`, async (request, reply) => {
     const found = resolve(request);
     if (!found) return missing(request, reply);
     const { deps, block } = found;
     if (block.api_key !== undefined || !deps.sorter) return reply.code(404).send({ error: "not_found", message: "the settings name a key for the model, so there is nothing to agree to" });
-    const body = request.body as { programs?: unknown; stop?: unknown } | null | undefined;
+    const body = request.body as { programs?: unknown; models?: unknown; stop?: unknown; plain?: unknown } | null | undefined;
     if (body?.stop === true) {
       deps.sorter.withdraw();
       return reply.send(withPages(deps, { stopped: true }));
+    }
+    if (body?.plain === true) {
+      deps.sorter.showPlain();
+      if (block.enabled) void deps.runner.runAll("refresh", undefined, true);
+      return reply.code(202).send(withPages(deps, { started: block.enabled }));
     }
     const programs = body?.programs;
     if (!Array.isArray(programs) || programs.length === 0 || !programs.every((p) => typeof p === "string")) {
       return reply.code(400).send({ error: "bad_request", message: "\"programs\" is the list of the programs the page named" });
     }
-    if (!deps.sorter.agree(programs as string[])) return reply.code(409).send({ error: "not_ready", message: "none of these programs can sort just now; load the page again" });
+    const models = body?.models ?? {};
+    if (typeof models !== "object" || Array.isArray(models)) return reply.code(400).send({ error: "bad_request", message: "\"models\" is the model the page named for each program" });
+    if (!deps.sorter.agree(programs as string[], models as Record<string, unknown>)) return reply.code(409).send({ error: "not_ready", message: "none of these programs can sort just now; load the page again" });
     // A yes given again on a day that is sorted already pays for nothing twice.
     if (block.enabled) void deps.runner.runAll("refresh", undefined, true);
     return reply.code(202).send(withPages(deps, { started: block.enabled }));
@@ -644,7 +685,7 @@ function registerPageRoutes(
       return reply.code(409).send({ error: "not_enabled", message: `${which}, so nothing is read` });
     }
     const sorter = block.api_key === undefined ? deps.sorter?.status() : undefined;
-    if (sorter && (sorter.state !== "ready" || sorter.next !== null)) {
+    if (sorter && !sorter.plain && (sorter.state !== "ready" || sorter.next !== null)) {
       return reply.code(409).send({ error: "nobody_sorts", message: sorter.next?.text ?? "the page asks first which program may sort the stories; answer it there" });
     }
     const status = deps.runner.status;

@@ -133,7 +133,8 @@ export interface Snippets {
   /**
    * Start-and-check: a long run's state as the page shows it, counts and checksums only: the plan's start controls in
    * the last reply, the report element's text length (-1 where there is none), and the first user message's gate form
-   * (length, and the checksums of it whole and of its first and last `n` code points, n the run's input's).
+   * (length, and the checksums of it whole and of its first and last `n` code points, n the run's input's). With the
+   * page's path, so that the run's record can name its conversation before the start control is pressed.
    */
   long: (n: number) => string;
   /** Start-and-check: the report's length and FNV-1a, kept for the slices. */
@@ -475,7 +476,7 @@ export function snippetsFor(site: SiteDriver, name?: string, uses?: readonly Pag
     tools: name ? `async m=>{const r=JSON.parse(await window.${name}.menu());r.seat="tools";r.mode=m;return JSON.stringify(r)}` : `async m=>{const r=JSON.parse(await (${menuFn(site.tools.menuItems ? quote(site.tools.menuItems) : null)})());r.seat="tools";r.mode=m;return JSON.stringify(r)}`,
     labels: `()=>{const t=s=>{const e=s?q(s):null;const v=e?vis(e):null;return v?v.slice(0,60):null};return JSON.stringify({seat:"labels",model:t(${quote(site.modelButton)}),effort:t(${site.effortControl ? quote(site.effortControl) : "null"}),plan:t(${site.planLabel ? quote(site.planLabel) : "null"})})}`,
     long: site.long
-      ? `n=>{const r=last();const S=new RegExp(${quote(site.long.start.source)},${quote(site.long.start.flags)});const start=r?[...r.querySelectorAll('button,[role="button"]')].filter(b=>S.test((b.innerText||b.getAttribute("aria-label")||"").trim())).length:0;const P=q(${quote(site.long.report)});const u=q(${quote(site.long.first)});const g=[...(u?gate(u.innerText||""):"")];const f=a=>fnv(a.join(""));return JSON.stringify({seat:"long",start,report:P?(P.innerText||"").length:-1,first:g.length,whole:f(g),head:f(g.slice(0,n)),tail:f(g.slice(Math.max(0,g.length-n)))})}`
+      ? `n=>{const r=last();const S=new RegExp(${quote(site.long.start.source)},${quote(site.long.start.flags)});const start=r?[...r.querySelectorAll('button,[role="button"]')].filter(b=>S.test((b.innerText||b.getAttribute("aria-label")||"").trim())).length:0;const P=q(${quote(site.long.report)});const u=q(${quote(site.long.first)});const g=[...(u?gate(u.innerText||""):"")];const f=a=>fnv(a.join(""));return JSON.stringify({seat:"long",start,report:P?(P.innerText||"").length:-1,first:g.length,whole:f(g),head:f(g.slice(0,n)),tail:f(g.slice(Math.max(0,g.length-n))),path:location.pathname})}`
       : `n=>JSON.stringify({seat:"long",start:0,report:-1,first:0,whole:0,head:0,tail:0})`,
     reportSum: site.long ? `()=>{const e=q(${quote(site.long.report)});const t=e&&e.innerText||"";rsnap=t;return JSON.stringify({seat:"report_sum",len:t.length,fnv:fnv(t),n:cut(t,aP).length})}` : `()=>JSON.stringify({seat:"report_sum",len:0,fnv:0})`,
     struct: `k=>{if(k===0){const a=document.querySelectorAll(${R});const r=a[a.length-1];const out=[];let w=0;const ok=v=>v.length<=40&&!/[:\\/?=&#@]/.test(v);const walk=(e,d)=>{if(d>9||out.length>150)return;const x=[];for(const t of e.attributes){const n=t.name,v=t.value;if(n==="class"){const c=v.split(/\\s+/).filter(ok).slice(0,6).join(".");if(c)x.push("."+c)}else if(/^(data-|aria-(?!label)|role$|type$|slot$)/.test(n)){if(ok(v))x.push(v?n+"="+v:n);else w++}}const K=[...e.children],l=K.length;out.push(" ".repeat(d)+e.tagName.toLowerCase()+(x.length?" "+x.join(" "):"")+" c"+l+(l?"":" t"+(e.textContent||"").length));if(l>8)out.push(" ".repeat(d+1)+"~"+(l-6));for(const c of l>8?[...K.slice(0,3),...K.slice(-3)]:K)walk(c,d+1)};if(r)walk(r,0);stree=out.join("\\n").slice(0,4000);sn=out.length;sw=w}return give(stree,aS,k)}`,
@@ -677,7 +678,7 @@ export type SnippetResult =
   | { seat: "chips_list"; labels: string[] }
   | { seat: "chip"; ok: boolean; n: number }
   | { seat: "popover"; open: boolean; anchors: [string, string][]; other: boolean }
-  | { seat: "long"; start: number; report: number; first: number; whole: number; head: number; tail: number }
+  | { seat: "long"; start: number; report: number; first: number; whole: number; head: number; tail: number; path?: string }
   | { seat: "report_sum"; len: number; fnv: number; n?: number }
   | { seat: "report"; offset: number; len: number; part: string }
   | { seat: "where"; path: string }

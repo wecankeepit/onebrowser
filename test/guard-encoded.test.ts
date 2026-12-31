@@ -26,7 +26,7 @@ const taken = new Set<Socket>();
 
 /** Answers any name with itself: enough for a route to be registered. No route behind the token reaches it here. */
 const nothing: any = new Proxy(function () {}, { get: (_, name) => (name === "then" ? undefined : nothing), apply: () => nothing });
-const OPTIONAL = ["peerNodes", "feeds", "browse", "seats", "handoffs", "bridge", "payments", "gateCheck", "nodeKeys", "frontPage", "pages", "bmoretgif"] as const;
+const OPTIONAL = ["peerNodes", "feeds", "browse", "seats", "handoffs", "pageLine", "bridge", "payments", "gateCheck", "nodeKeys", "frontPage", "pages", "bmoretgif"] as const;
 
 beforeAll(async () => {
   writeFileSync(join(dir, "profiles.yaml"), configYaml());
@@ -154,6 +154,7 @@ describe("every route there is", () => {
     "POST /api/reading/close",
     "GET /api/reading/:session/item/:id",
     "POST /api/handoff",
+    "POST /api/seat-page",
     // On this computer, from our own page there, with a code that is good once and for a minute (api/sign-in.ts).
     "POST /api/sign-in/redeem",
     "GET /via/",

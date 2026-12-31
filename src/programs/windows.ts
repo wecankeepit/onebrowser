@@ -6,6 +6,9 @@
  * whose provider is the surface's plan (claude-code is anthropic, codex openai, antigravity google, opencode opencode, hermes nous). Only a
  * good reading counts, and only a window whose reset is still ahead: a reading older than its window's reset says nothing now. Where
  * two readings state the same window, the newer wins. No window left means no `windows` key at all.
+ *
+ * Google's plan has two meters that have nothing to do with each other: the Gemini app's (its page) and Antigravity's own (its program). Antigravity goes by its own
+ * Gemini models, the app by its page, and neither by the other's.
  */
 import type { PlanAllowanceRow, Store } from "../store/index.ts";
 import type { PlanAllowances } from "../payments/allowance.ts";
@@ -36,6 +39,16 @@ export interface WindowSources {
   allowances: Pick<PlanAllowances, "bySource">;
 }
 
+/** The group of Antigravity's meters that stands for the plan as a way for programs; its other one is for Claude and GPT models. */
+export const isGeminiGroup = (group: string): boolean => /^gemini\b/i.test(group);
+
+/** Whether a window of a reading says something of this surface. */
+function speaksFor(surface: string, row: PlanAllowanceRow, group: string | undefined): boolean {
+  if (surface === "antigravity") return row.source === "program" && (group === undefined || isGeminiGroup(group));
+  if (surface === "gemini.google.com") return row.source === "page";
+  return true;
+}
+
 /** The windows still ahead of their reset for a surface, as of `now`. */
 export function surfaceWindows(sources: WindowSources, surface: keyof typeof SURFACE_PLAN_PROVIDER, now: number): HeartbeatWindow[] {
   const plans = sources.store.paygSubscriptions().filter((sub) => sub.surfaces.includes(surface) || sub.provider === SURFACE_PLAN_PROVIDER[surface]);
@@ -47,7 +60,7 @@ export function surfaceWindows(sources: WindowSources, surface: keyof typeof SUR
       if (!row.ok || !Number.isFinite(Date.parse(row.at))) continue;
       for (const w of row.windows) {
         if (w.resetsAt === null || !(Date.parse(w.resetsAt) > now)) continue;
-        if (!Number.isFinite(w.usedPercent)) continue;
+        if (!Number.isFinite(w.usedPercent) || !speaksFor(surface, row, w.group)) continue;
         const held = newest.get(w.window);
         if (held && Date.parse(held.readAt) >= Date.parse(row.at)) continue;
         newest.set(w.window, { name: w.window, usedPct: w.usedPercent, resetsAt: w.resetsAt, readAt: row.at });

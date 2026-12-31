@@ -1,14 +1,54 @@
 {
   "manifest_version": 3,
   "name": "onebrowser handoff",
-  "version": "0.1.2",
-  "description": "Hands a file the onebrowser daemon issued for a running turn to the page's own upload input. Seat sites only; nothing else is read or changed.",
+  "version": "0.6.0",
+  "description": "Hands a file the onebrowser daemon issued for a running turn to the page's own upload input, and works a plain question on Gemini, ChatGPT or Claude that the daemon started, in a tab of its own. It also reads the figures on your AI account pages, looks once at how your history pages are built, for three trial days reads your own prompts on Google's activity pages and ChatGPT into a private folder on this computer, and has a text read aloud on Google AI Studio.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArOqLCjJrnhGb4jXlgt/q+ve1+n149NlzYJnVaTtTrw/b3yQu5S9p3ExqV1G6FVOl/UjnnYpY1FgCI5GOJrw/HQ//AIusPE5Zg0Q2O5HcZSITxNaWtb+TwAWjcUje4LrcehJsuQocmogeumJteeUdalmAVdFFZgavs8AbTT2jJT5US8/DioJXskotgvQi8w43/6JeA+ml1srTTIGQQubGcXc4fjYlEXmM8XQ8o5NtiqCNhCYsPvFjzP1eVDVqIBFsGN8gHIKT3M5EwsuZSHNgejU4TOy0nd/iuMF3BE9u8AJEicfi1TzeRPjvQxeXR69K7ysQLeVivbeY3J5izSxSVQIDAQAB",
   "host_permissions": ["http://127.0.0.1:7700/*"],
+  "permissions": ["alarms"],
+  "background": { "service_worker": "worker.js" },
+  "externally_connectable": { "ids": [] },
   "content_scripts": [
     {
       "matches": ["https://gemini.google.com/*", "https://chatgpt.com/*", "https://claude.ai/*"],
       "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://gemini.google.com/*", "https://chatgpt.com/*", "https://claude.ai/*"],
+      "js": ["markdown.js", "page.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://myactivity.google.com/product/*", "https://chatgpt.com/*", "https://claude.ai/*"],
+      "js": ["look.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://myactivity.google.com/product/*", "https://chatgpt.com/*"],
+      "js": ["prompts.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://chatgpt.com/*", "https://platform.openai.com/*", "https://platform.claude.com/*", "https://one.google.com/settings*", "https://console.cloud.google.com/billing*", "https://gemini.google.com/*", "https://portal.nousresearch.com/*", "https://opencode.ai/*", "https://app.fireworks.ai/*", "https://admin.mistral.ai/*", "https://fal.ai/*", "https://api-dashboard.search.brave.com/*", "https://dashboard.exa.ai/*", "https://tinker.thinkingmachines.ai/*"],
+      "js": ["account.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://aistudio.google.com/generate-speech*"],
+      "js": ["tap.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://aistudio.google.com/generate-speech*"],
+      "js": ["studio.js"],
       "run_at": "document_idle",
       "all_frames": false
     }

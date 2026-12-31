@@ -66,6 +66,7 @@
 065-payg-spend 233014b85438e5e5
 066-payg-readings-promo ba1b50f26a521551
 067-placement-groups 5e40a164fd5747f4
+# 068 has a new checksum since 31 December 2026. Databases compare names only, and those that had run it keep its result.
 068-payg-reading-voids 3e9c5acd086764e8
 069-seat-site-holds b93b6d662457a636
 070-plan-credit-readings 1a36fe4852a13a0d
@@ -99,3 +100,5 @@
 098-redeem-pressed 087f8323519f88c2
 099-recipe-version f6aae9e43e721dbb
 100-home-archive-hand-stop ad559eafd218219b
+101-program-turns-unkept 8894f4e6b9714c3b
+102-plan-credit-granted d875fc802cbef442

@@ -1455,6 +1455,22 @@ export const seatsSchema = z.strictObject({
     .optional(),
   openrouter_table: z.string().startsWith("/", "must be an absolute path").nullable().default(null),
   /**
+   * The sites whose plainest turn (chat, the model as found or a named one the page already shows, text in and text out) onebrowser's own extension works first, with no AI model
+   * (src/seats/page-turn.ts); any other request, and one it could not begin, goes to Claude's driver. None by default. Read at each turn.
+   */
+  page_driver: z.array(z.enum(["gemini.google.com", "chatgpt.com", "claude.ai"])).default([]),
+  /**
+   * Texts read aloud on Google AI Studio's speech page by onebrowser's own extension, on the owner's plan (src/seats/speech.ts). Absent: off. On one computer only, since the
+   * day's figures are kept here. `daily`, `gap_s` and `max_chars` are ours: Google publishes no figure for the page, and 3,837 characters is the longest text measured.
+   */
+  speech: z
+    .strictObject({
+      daily: z.number().int().min(1).max(200).default(60),
+      gap_s: z.number().int().min(5).max(3600).default(20),
+      max_chars: z.number().int().min(1).max(4000).default(4000),
+    })
+    .optional(),
+  /**
    * Card CK1: the contract repository kept current by the daemon in a clone of its own (src/contract/clone.ts): `remote` is what git is given (https, ssh, `git@host:path`, a local path or `file://`),
    * `dir` the folder it lives in (the folder `openrouter_table` names a file of), `branch` the one branch it follows. Absent: off. The remote is never logged and git's words never go into an event.
    */
@@ -1505,6 +1521,24 @@ export const programSurfaceSchema = z.strictObject({
    * the program's own path as before.
    */
   cloud_audio: z.strictObject({ repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/, "repo is owner/name") }).optional(),
+  /**
+   * Card CO1 (contract program-seats §38), claude-code only: the connectors of the person's claude.ai account that a turn asking for them has. Absent or empty: none, as before.
+   * `name` and `url` as `claude mcp list` prints them; `reads` the tools a turn may use; `others` the ones it isn't offered. A tool in neither list is refused when it is called.
+   * Read live.
+   */
+  connectors: z
+    .array(
+      z
+        .strictObject({
+          name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9 _.-]{0,59}$/, "a connector's name as claude.ai shows it"),
+          url: z.string().regex(/^https:\/\/[A-Za-z0-9.-]+(\/[A-Za-z0-9._~%\/-]*)?$/, "an https address with no query, no sign-in part and no *"),
+          reads: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "a tool's bare name")).min(1),
+          others: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "a tool's bare name")).default([]),
+        })
+        .refine((c) => !c.others.some((t) => c.reads.includes(t)), { message: "a tool is in reads or in others, not in both", path: ["others"] }),
+    )
+    .refine((list) => new Set(list.map((c) => c.name)).size === list.length, "a connector is named twice")
+    .optional(),
   /**
    * Card FP1 (contract program-seats §31): the document types a turn of ours ON THIS MACHINE has read with this program, and when; `pdf_pictures` says
    * whether it read a pdf page that is only a picture. A finding of the machine, so it stands in its own config and never in the code: what one machine's
@@ -1630,6 +1664,7 @@ export const programsSchema = z
       }
       if (programs.surfaces[surface]?.parallel_measured_at !== undefined && programs.surfaces[surface]?.parallel === undefined) ctx.addIssue({ code: "custom", path: ["surfaces", surface, "parallel_measured_at"], message: "parallel_measured_at needs this surface's parallel beside it" });
       if (programs.surfaces[surface]?.battery !== undefined && surface !== "hermes") ctx.addIssue({ code: "custom", path: ["surfaces", surface, "battery"], message: "battery is for hermes only" });
+      if (programs.surfaces[surface]?.connectors !== undefined && surface !== "claude-code") ctx.addIssue({ code: "custom", path: ["surfaces", surface, "connectors"], message: "connectors is for claude-code only" });
       if (programs.surfaces[surface]?.cloud_audio !== undefined && surface !== "codex") ctx.addIssue({ code: "custom", path: ["surfaces", surface, "cloud_audio"], message: "cloud_audio is for codex only" });
       // Card H1: hermes's models are Nous Portal ids, `vendor/model`; a bare name is refused here, by name, before it reaches the portal's 404.
       if (surface === "hermes") {
@@ -1703,6 +1738,11 @@ export const paymentsSchema = z
      * reads. A node that is not the mini says the one page it needs. An id that is no page is an error.
      */
     pages: z.union([z.boolean(), z.array(z.string().min(1))]).default(false),
+    /**
+     * onebrowser's own extension reads the account pages first, with no AI model (src/payments/page-code.ts). While a page's figures have not yet agreed with Claude's
+     * on two visits, Claude reads it as well and its figures are the ones kept; after that Claude never opens the page again. Read at each visit.
+     */
+    pages_code: z.boolean().optional(),
     /** The slot's local time (the seats block's timezone), after the seat readings' 04:15. */
     pages_at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "pages_at is a time, HH:MM").optional(),
     /** Card D2 widened: once an hour, ask Codex's own app-server for the plan's windows (spends no allowance). A program's own turns report their windows whatever this says. */
@@ -1779,8 +1819,12 @@ export const configSchema = z.strictObject({
    * themselves, so write it at the top level on one line. An agent already installed under another label needs its label here.
    */
   launchd_label: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/, "a launchd label: letters, digits, dots, hyphens").optional(),
+  /** One link at the foot of the start page, in a new tab: its words and its address. Absent, there is none. Takes a reload of the settings and of the page. */
+  footer_link: z.strictObject({ text: z.string().trim().min(1).max(60), url: z.string().url().regex(/^https:\/\//, "an https address") }).optional(),
   /** Card OS1: where the daily copy of the store goes, such as a second drive's folder; `off` for none. Absent, `backups` in the data folder. Read at start. */
   backup_dir: z.string().regex(/^(\/|off$)/, "backup_dir is a folder's full path, starting with /, or off").optional(),
+  /** How many of its own copies of the store `scripts/go-live.mjs` keeps, the newest: the older ones are deleted for good once a new build runs. Absent, all stay. */
+  release_copies: z.number().int().min(2).max(100).optional(),
   /**
    * Card OS1: folders for the trial scripts (`scripts/concurrency-ramp.mjs`, `scripts/battery-run.mjs`), which run from a shell without the
    * daemon's environment: `data_dir`, the daemon's data folder; `out_dir`, a folder the ramp's output must go under.

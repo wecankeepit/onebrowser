@@ -106,6 +106,13 @@ describe("a grade in an ordinary chat where the mode has no temporary chat (card
     for (const [site, mode] of [["gemini.google.com", "chat"], ["chatgpt.com", "work"], ["claude.ai", "chat"], ["toString", "task"], ["gemini.google.com", "constructor"]]) expect(actingOnlyMode(site!, mode!), `${site} ${mode}`).toBe(false);
   });
 
+  // Card CO2: with the owner's connectors on, claude.ai's chat grades as it answers.
+  it("is taken in claude.ai's chat where it acts, with or without a file; one that does not act is refused as before", () => {
+    expect(inMode("claude.ai", "chat", undefined, { acting: true })).toMatchObject({ mode: "chat", step: "grade", chat: "ordinary", acting: true });
+    expect(inMode("claude.ai", "chat", [PNG()], { acting: true })).toMatchObject({ acting: true, files: [expect.objectContaining({ n: 1 })] });
+    expect(inMode("claude.ai", "chat")).toBe(NONE);
+  });
+
   it("passes `acting` through untouched: its refusal lives in the runner", () => {
     expect(inMode("claude.ai", "code", undefined, { acting: true })).toMatchObject({ mode: "code", step: "grade", chat: "ordinary", acting: true });
     // and changes nothing else: an acting grade where the mode has a temporary chat is refused here as before.

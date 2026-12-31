@@ -76,6 +76,12 @@ describe("the gate", () => {
     expect(PLAN_CREDIT_FLOOR_USD).toBe(3);
   });
 
+  it("keeps what the plan gave this period where the page says it", () => {
+    expect(pagePrompt(NOUS)).toContain("split.grantedUsd");
+    expect(readingFrom({ code: "ok", split: { ...SPLIT, grantedUsd: 22 } }, NOUS, when)).toMatchObject({ reading: { split: { ...SPLIT, grantedUsd: 22 } } });
+    expect(readingFrom({ code: "ok", split: { ...SPLIT, grantedUsd: -1 } }, NOUS, when)).toEqual(expect.objectContaining({ reading: expect.objectContaining({ split: SPLIT }) }));
+  });
+
   it("closes it at $3.00 or less, naming the figure and that the top-up is never spent", () => {
     expect(planCreditVerdict(read(NOW - 60_000, 2.99), NOW).out).toBe(true);
     const at3 = planCreditVerdict(read(NOW - 60_000, 3), NOW);
@@ -281,9 +287,9 @@ describe("a visit to the billing page keeps the split", () => {
     const b = await h.accounts.create({ provider: "nous", label: "Second", key: "MADEUP-n1_key_5555555555.xyz" });
     const done = await ((await h.reader.readNow(PLAN_CREDIT_PAGE_ID)) as { started: Promise<{ code: string; figures: number }> }).started;
     expect(done).toMatchObject({ code: "ok", figures: 2 });
-    expect(h.store.latestPlanCredit("nous")).toEqual({ provider: "nous", at: iso(NOW), ...SPLIT });
+    expect(h.store.latestPlanCredit("nous")).toEqual({ provider: "nous", grantedUsd: null, at: iso(NOW), ...SPLIT });
     expect(h.store.latestPlanCredit("openrouter")).toBeNull();
-    expect(h.ledger.planCredit("nous")).toEqual({ ...SPLIT, at: iso(NOW) });
+    expect(h.ledger.planCredit("nous")).toEqual({ ...SPLIT, grantedUsd: null, at: iso(NOW) });
     expect(h.store.latestPaygReading(a.id, "page")).toMatchObject({ balanceUsd: 32.65 });
     expect(h.store.latestPaygReading(b.id, "page")).toMatchObject({ balanceUsd: 32.65 });
     expect(JSON.stringify(h.events)).not.toContain("28.40");
@@ -301,7 +307,7 @@ describe("a visit to the billing page keeps the split", () => {
     const stated = await asked({ code: "ok", balanceUsd: 32.65, renewsOn: "2026-12-20", split: SPLIT });
     expect(stated.latest).toMatchObject({ renewsOn: "2026-12-20", usage: null });
     // The split and the key's balance are kept as before.
-    expect(stated.h.store.latestPlanCredit("nous")).toEqual({ provider: "nous", at: iso(NOW), ...SPLIT });
+    expect(stated.h.store.latestPlanCredit("nous")).toEqual({ provider: "nous", grantedUsd: null, at: iso(NOW), ...SPLIT });
     const silent = await asked({ code: "ok", balanceUsd: 32.65, split: SPLIT });
     expect(silent.latest).toBeUndefined();
   });

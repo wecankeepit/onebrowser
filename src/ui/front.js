@@ -45,6 +45,8 @@ const ORDER_PENDING_KEY = "onebrowser.front.orderPending";
 /** How long a finger holds a handle before it drags rather than scrolls. */
 const HOLD_MS = 300;
 const POLL_MS = 2_000;
+/** An unsorted source shows this many of its site's headlines, and the rest at a press. */
+const PLAIN_FIRST = 40;
 const FORMATS = ["drudge", "articles", "narrative"];
 
 const ui = {
@@ -357,6 +359,9 @@ function newSentences(paragraphs) {
   return out;
 }
 
+/** The unsorted sources shown whole, until the page is loaded again: a run's poll redraws the page. */
+const plainWhole = new Set();
+
 /** The source as "New only" shows it: the new stories alone, each format keeping its shape. */
 function filtered(source) {
   if (!newOnly || !comparable(source)) return source;
@@ -399,7 +404,15 @@ function newOver(source, count) {
 function header(source) {
   // "29 stories · read 11:57 · 12 new since yesterday"
   const parts = [];
-  if (source.state === "running") parts.push("being read now");
+  if (source.plain) {
+    // "52 headlines · read 05:03 · 12 new over the past 24 hours", or under New only "12 new of 52 over …".
+    const { links } = source.plain;
+    const fresh = links.filter((link) => link.fresh === true).length;
+    const known = links.some((link) => link.fresh !== null);
+    const span = spanOf(source.plain);
+    parts.push(known && newOnly ? `${fresh} new of ${links.length}${span ? ` over ${span}` : ""}` : `${links.length} ${links.length === 1 ? "headline" : "headlines"}`, `read ${time(source.plain.readAt)}`);
+    if (known && !newOnly) parts.push(newOver(source.plain, fresh));
+  } else if (source.state === "running") parts.push("being read now");
   else if (source.state === "ok" && newOnly && comparable(source)) {
     // "12 new of 29 over the past 24 hours · read 05:03": the dropdown says what it is compared with.
     const span = spanOf(source);
@@ -476,6 +489,7 @@ function renderFoldAll() {
 }
 
 function unread(source) {
+  if (source.plain) return plainWords(source);
   if (source.state === "ok" || source.state === "running") return null;
   // The run is told every two seconds, the page only when a source is done.
   if (page.sorter && coming.get(source.id) === "running") return el("p", { class: "unread" }, "being read now");
@@ -491,6 +505,37 @@ function unread(source) {
     : " — nothing has been read from it yet";
   return el("p", { class: "unread" }, el("strong", {}, why), shown);
 }
+
+/** What stands over a source's own headlines, and what the last try came to where that isn't their own wish. */
+function plainWords(source) {
+  const reason = ["ok", "running", "not_read"].includes(source.state) ? "" : String(source.reason || "").replace(/^not sorted today: /, "");
+  const last = reason && reason !== "you asked for the headlines unsorted" ? ` Last try: ${reason}` : "";
+  return el("p", { class: "unread" }, `Not sorted${page.readOnly ? "" : " yet"}: these are the site's own headlines, in its order.${last}`);
+}
+
+/** A source nobody sorted: its site's headlines as the site has them, one below the other in every format, the first forty and the rest at a press. */
+function plainOf(source) {
+  const known = source.plain.links.some((link) => link.fresh !== null);
+  const links = newOnly && known ? source.plain.links.filter((link) => link.fresh === true) : source.plain.links;
+  if (links.length === 0) return [el("p", { class: "quiet" }, "nothing new since the last read")];
+  const listOf = (shown) => el("ol", { class: "articles plain" }, ...shown.map((link) => el("li", {}, story(link.url, link.text, source))));
+  const parts = [];
+  if (newOnly && !known) parts.push(el("p", { class: "quiet" }, nothingToCompare()));
+  if (links.length <= PLAIN_FIRST || plainWhole.has(source.id)) return [...parts, listOf(links)];
+  const list = listOf(links.slice(0, PLAIN_FIRST));
+  const more = el("button", { type: "button", class: "plain-more" }, `Show all ${links.length}`);
+  more.addEventListener("click", () => {
+    plainWhole.add(source.id);
+    const whole = listOf(links);
+    list.replaceWith(whole);
+    more.remove();
+    // The button is gone, so a keyboard goes on at the first headline it brought.
+    whole.children[PLAIN_FIRST].querySelector("a")?.focus();
+  });
+  return [...parts, list, more];
+}
+
+const nothingToCompare = () => (page.reference && page.reference.kind === "last-visit" ? "no earlier visit to compare" : "no earlier read to compare");
 
 /**
  * The Drudge format, as drudgereport.com lays it out and bitsin adapts it
@@ -740,9 +785,13 @@ function renderOnePage() {
   const head = el("div", { class: "source-head" }, el("h2", {}, "One page"), el("span", { class: "read" }, onePageHeader(one, shown)));
   const body = el("div", { class: "source-body", id: "body-one-page" });
   const labels = new Map(page.sources.map((source) => [source.id, source.label]));
-  if (one.missing && one.missing.length) {
-    body.append(el("p", { class: "quiet" }, `Not in it, not read today: ${one.missing.map((id) => labels.get(id) || id).join(", ")}`));
-  }
+  // Those read and not sorted stand below it with their own headlines.
+  const unsorted = new Set(page.sources.filter((source) => source.plain).map((source) => source.id));
+  const named = (ids) => ids.map((id) => labels.get(id) || id).join(", ");
+  const missing = (one.missing || []).filter((id) => !unsorted.has(id));
+  const below = (one.missing || []).filter((id) => unsorted.has(id));
+  if (missing.length) body.append(el("p", { class: "quiet" }, `Not in it, not read today: ${named(missing)}`));
+  if (below.length) body.append(el("p", { class: "quiet" }, `Not in it, not sorted yet: ${named(below)}. ${below.length > 1 ? "Their" : "Its"} own headlines are below.`));
   if (shown.splash.length + shown.below.length === 0) body.append(el("p", { class: "quiet" }, newOnly ? "nothing new since the last read" : "nothing on it"));
   else body.append(box);
   ui.sources.append(el("section", { class: "source one-page", id: "source-one-page", "data-state": "ok" }, head, body));
@@ -923,7 +972,7 @@ function renderCalendar() {
       } else {
         const l = level(entry, max);
         if (l) cell.classList.add(`l${l}`);
-        cell.setAttribute("aria-label", `${dayLabel(day)}: ${entry ? `${entry.stories} stories, ${entry.new} new` : "not read"}`);
+        cell.setAttribute("aria-label", `${dayLabel(day)}: ${entry ? `${entry.stories} stories, ${entry.new} new` : "no sorted stories"}`);
       }
       if (day === today) cell.classList.add("today");
       if (day === (viewDay ?? today)) cell.classList.add("shown");
@@ -1116,15 +1165,19 @@ function render() {
   // The Drudge view is the one page, when the day has one; each source's own otherwise.
   const onePage = format === "drudge" && hasOnePage();
   if (onePage) renderOnePage();
-  for (const source of onePage ? [] : page.sources) {
+  for (const source of onePage ? page.sources.filter((one) => one.plain) : page.sources) {
     const fold = collapsed.has(source.id);
     const body = el("div", { class: "source-body", id: `body-${source.id}` }, unread(source));
     body.hidden = fold;
     const section = el("section", { class: `source${fold ? " collapsed" : ""}`, id: `source-${source.id}`, "data-state": source.state }, header(source), body);
-    const hasOutput = source.articles.length > 0 || source.drudge.splash.length > 0;
-    if (hasOutput && newOnly && !comparable(source)) {
-      body.append(el("p", { class: "quiet" }, page.reference && page.reference.kind === "last-visit" ? "no earlier visit to compare" : "no earlier read to compare"));
+    // An earlier day's sorted stories don't stand in for today's own headlines.
+    if (source.plain) {
+      body.append(...plainOf(source));
+      ui.sources.append(section);
+      continue;
     }
+    const hasOutput = source.articles.length > 0 || source.drudge.splash.length > 0;
+    if (hasOutput && newOnly && !comparable(source)) body.append(el("p", { class: "quiet" }, nothingToCompare()));
     const shown = filtered(source);
     if (hasOutput && newOnly && comparable(source) && shown.articles.length === 0) {
       body.append(el("p", { class: "quiet" }, "nothing new since the last read"));
@@ -1164,22 +1217,39 @@ function sorterWords(sorter) {
       `${first.name} on this computer can do it, on your own plan: about ${sorter.turns} small requests a day, up to ${sorter.turns_most} on a day you ask questions while it sorts, to its model ${first.model}. Refresh on a page that is done sorts it once more.`,
       `The text of your pages goes to ${first.company} for it, also of pages you're signed in to.`,
       ...(rest.length ? [`When ${first.name} has used up its allowance, ${listed(rest.map((p) => `${p.name} (${p.company})`))} may go on, on that plan.`] : []),
-      "No page is read or sent before you say yes.",
+      // The pages are read already after a yes to a program that can't sort now, or for the headlines unsorted.
+      sorter.reads ? "Nothing is sent to it before you say yes." : "No page is read or sent before you say yes. Without an AI, the pages can be read on this computer and shown unsorted, each site's headlines in its own order.",
     ],
     button: `Yes, sort with ${first.name}`,
   };
 }
 
-function stopButton() {
-  const stop = el("button", { type: "button" }, "Stop sorting");
+/** What the page says where the settings name another model than the one a yes was for. */
+const changedYes = (sorter) =>
+  (sorter.changed || []).map((c) =>
+    el("p", {}, `You said yes to ${c.name} with its model ${c.was}. The settings name ${c.model} now, and it doesn't sort with that before you say yes to it.${sorter.state === "ready" ? " Press Stop sorting, and the page asks again." : ""}`),
+  );
+
+function stopButton(words = "Stop sorting") {
+  const stop = el("button", { type: "button" }, words);
   stop.addEventListener("click", () => void stopSorting(stop));
   return stop;
 }
 
-/** A yes for a program that can't sort just now is still one: said, and taken back here. */
+/** The other answer to the question: the sites' own headlines, now and every day, with nothing sent to any program. */
+function plainButton() {
+  const plain = el("button", { type: "button" }, "Show the headlines unsorted");
+  plain.addEventListener("click", () => void showUnsorted(plain));
+  return plain;
+}
+
+/** A yes for a program that can't sort just now is still one: said, and taken back here. One that was for another model is said as that. */
 function keptYes(sorter) {
-  const names = sorter.agreed || [];
-  if (names.length > 0) ui.sorter.append(el("p", {}, `You said yes to ${listed(names)} before; ${names.length > 1 ? "they go" : "it goes"} on sorting by ${names.length > 1 ? "themselves" : "itself"} once ${names.length > 1 ? "they can" : "it can"}. `, stopButton()));
+  const changed = changedYes(sorter);
+  const names = (sorter.agreed || []).filter((name) => !(sorter.changed || []).some((c) => c.name === name));
+  if (names.length === 0 && changed.length > 0) changed.at(-1).append(" ", stopButton());
+  ui.sorter.append(...changed);
+  if (names.length > 0) ui.sorter.append(el("p", {}, `You said yes to ${listed(names)} before; ${names.length > 1 ? "they go" : "it goes"} on sorting by ${names.length > 1 ? "themselves" : "itself"} once ${names.length > 1 ? "they can" : "it can"}.${sorter.reads ? " Until then the pages are read and shown unsorted." : ""} `, stopButton()));
 }
 
 /** Card PA1: the AI that sorts the stories can't be used: what is wrong, how old the page is, and what helps. The link is one of the daemon's own list. */
@@ -1194,28 +1264,37 @@ function renderSorting() {
 
 function renderSorter() {
   const sorter = page && !page.readOnly ? page.sorter : null;
+  const wasOpen = Boolean(ui.sorter.querySelector("details[open]"));
   ui.sorter.replaceChildren();
   ui.sorter.hidden = !sorter;
   if (!sorter) return;
-  ui.sorter.classList.toggle("quiet", sorter.state === "ready" && !sorter.next);
+  ui.sorter.classList.toggle("quiet", Boolean(sorter.plain) || (sorter.state === "ready" && !sorter.next));
+  // They have answered with "unsorted": said in a line, and what an AI would need waits behind a press.
+  let into = ui.sorter;
+  if (sorter.plain) {
+    into = el("details", wasOpen ? { open: "" } : {}, el("summary", {}, "Have the stories sorted by an AI"));
+    ui.sorter.append(el("p", {}, "You asked for the headlines unsorted: the pages are read every day and when you press Refresh, and nothing of them goes to an AI."), stopButton("Stop reading"), into);
+  }
   if (sorter.state === "ask") {
     const words = sorterWords(sorter);
     const yes = el("button", { type: "button" }, words.button);
     words.lines.push(...(sorter.others || []).map((o) => `${o.name} can't sort yet: ${o.why}.`));
     yes.addEventListener("click", () => void agreeToSort(yes, sorter.programs));
-    ui.sorter.append(el("h2", {}, words.heading), ...words.lines.map((line) => el("p", {}, line)), yes);
+    into.append(el("h2", {}, words.heading), ...words.lines.map((line) => el("p", {}, line)), yes, ...(sorter.reads ? [] : [" ", plainButton()]));
     keptYes(sorter);
     return;
   }
-  if (sorter.state === "ready") ui.sorter.append(el("p", {}, `You said yes: ${listed(sorter.programs.map((p) => p.name))} ${sorter.programs.length > 1 ? "sort" : "sorts"} these stories, on your own plan. `, stopButton()));
+  if (sorter.state === "ready") ui.sorter.append(el("p", {}, `You said yes: ${listed(sorter.programs.map((p) => p.name))} ${sorter.programs.length > 1 ? "sort" : "sorts"} these stories, on your own plan. `, stopButton()), ...changedYes(sorter));
   else keptYes(sorter);
   if (!sorter.next) return;
   // As on Ask's card: while a command is shown the page looks whether it was followed.
   if (sorter.next.command) setTimeout(() => void sorterChanged(JSON.stringify(sorter)), 5_000);
-  ui.sorter.append(el("p", {}, sorter.next.text));
-  if (sorter.next.command) ui.sorter.append(el("p", {}, el("code", {}, sorter.next.command)));
-  if (sorter.next.then) ui.sorter.append(el("p", {}, sorter.next.then.text), el("p", {}, el("code", {}, sorter.next.then.command)));
-  if (typeof sorter.next.link === "string" && sorter.next.link.startsWith("https://")) ui.sorter.append(el("p", {}, el("a", { href: sorter.next.link, rel: "noreferrer" }, sorter.next.link)));
+  into.append(el("p", {}, sorter.next.text));
+  if (sorter.next.command) into.append(el("p", {}, el("code", {}, sorter.next.command)));
+  if (sorter.next.then) into.append(el("p", {}, sorter.next.then.text), el("p", {}, el("code", {}, sorter.next.then.command)));
+  if (typeof sorter.next.link === "string" && sorter.next.link.startsWith("https://")) into.append(el("p", {}, el("a", { href: sorter.next.link, rel: "noreferrer" }, sorter.next.link)));
+  // A computer with no AI at all has the same choice.
+  if (sorter.state === "none" && !sorter.reads) into.append(el("p", {}, "Without an AI, the pages can be read on this computer and shown unsorted, each site's headlines in its own order. ", plainButton()));
 }
 
 async function sorterChanged(shown) {
@@ -1235,7 +1314,20 @@ async function stopSorting(button) {
   } catch (error) {
     button.disabled = false;
     if (error.unauthorized) return askForToken();
-    note(`The sorting was not stopped: ${error.message}`);
+    note(`Nothing was stopped: ${error.message}`);
+  }
+}
+
+async function showUnsorted(button) {
+  button.disabled = true;
+  try {
+    const response = await api(`${apiBase()}/sorter`, "POST", { plain: true });
+    if (!response.ok) throw new Error(`the daemon answered ${response.status}`);
+    await load();
+  } catch (error) {
+    button.disabled = false;
+    if (error.unauthorized) return askForToken();
+    note(`Your choice was not taken: ${error.message}`);
   }
 }
 
@@ -1257,7 +1349,7 @@ async function agreeToSort(button, programs) {
   if (!agreed(`Let ${first.name} sort your stories, on your own plan? The text of your pages goes to ${first.company} for it, also of pages you're signed in to.${rest.length > 0 ? ` When its allowance is used up, ${listed(rest.map((p) => `${p.name} (${p.company})`))} may go on.` : ""}`)) return;
   button.disabled = true;
   try {
-    const response = await api(`${apiBase()}/sorter`, "POST", { programs: programs.map((p) => p.program) });
+    const response = await api(`${apiBase()}/sorter`, "POST", { programs: programs.map((p) => p.program), models: Object.fromEntries(programs.map((p) => [p.program, p.model])) });
     if (response.status !== 202 && response.status !== 409) throw new Error(`the daemon answered ${response.status}`);
     await load();
   } catch (error) {

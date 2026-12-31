@@ -93,6 +93,9 @@ function machine() {
   registerPagesRoutes({ get: add("GET"), post: add("POST"), put: add("PUT") } as never, { list: () => [], page: (id) => pages.page(id)?.deps ?? null });
   return {
     store, registry, failing, sent, state, opened, asked, onePages, pages,
+    dropKey: () => {
+      delete (config.front_page as { api_key?: string }).api_key;
+    },
     run: async (at: number, why: "schedule" | "refresh" = "schedule", page?: string) => {
       vi.setSystemTime(at);
       for (const id of page ? [page] : ["front", "localnews"]) await pages.page(id)!.runner.runAll(why);
@@ -105,7 +108,7 @@ function machine() {
       let body: any;
       const reply = { code: () => reply, send: (b: unknown) => ((body = b), reply), header: () => reply };
       await routes.get("GET /api/pages/:page")!({ params: { page }, query: {}, headers: {}, url: `/api/pages/${page}` }, reply);
-      return body as { sorting?: { lines: string[]; link: { url: string } | null }; sources: { id: string; reason: string | null; state: string }[] };
+      return body as { sorting?: { lines: string[]; link: { url: string } | null }; sources: { id: string; reason: string | null; state: string; plain?: { links: { text: string; fresh: boolean | null }[] } }[] };
     },
     lines: () => failing.items.map((item) => `${item.label}: ${item.why}`),
     events: (type: string) => store.recentEvents(500).filter((e) => e.type === type).map((e) => e.msg),
@@ -113,6 +116,19 @@ function machine() {
 }
 
 describe("a run whose model has no credit left", () => {
+  it("is over once the settings name no key: no line, nothing at the top, no blame on the sources", async () => {
+    const m = machine();
+    m.state.answer = () => ({ status: 402, error: { message: DEPLETED } });
+    await m.run(FIVE);
+    await m.tick(NINE);
+    expect(m.lines()).toHaveLength(1);
+    expect((await m.shown()).sorting).toBeDefined();
+    m.dropKey();
+    await m.tick(NINE + 60 * 60_000);
+    expect(m.lines()).toEqual([]);
+    expect((await m.shown()).sorting).toBeUndefined();
+  });
+
   it("is one failing thing the same morning, said once, with no further call; the next good run ends it", async () => {
     const m = machine();
     await m.run(FIVE - DAY);
@@ -166,14 +182,17 @@ describe("a run whose model has no credit left", () => {
       expect(shown.sorting).toMatchObject({
         lines: [
           "The AI that sorts these stories can't be used: its prepaid credit at Google is used up.",
-          "No stories were sorted on 26 December, so this page shows older ones.",
+          "No stories were sorted on 26 December: a source that was read and not sorted shows its site's own headlines.",
           "Add credit at Google, then press Refresh.",
         ],
         link: { text: "Open Google's page for this key", url: "https://aistudio.google.com/apikey" },
       });
       expect(new Set(shown.sources.map((s) => s.reason))).toEqual(new Set(["not sorted today: the AI that sorts the stories couldn't be used"]));
       expect(JSON.stringify(shown)).not.toContain("elsewhere.example.test");
+      // Read, and nobody sorted them: their sites' own headlines, beside yesterday's stories, which the page then leaves out.
+      for (const s of shown.sources) expect(s.plain!.links, s.id).toMatchObject([{ text: `A bridge opens in ${s.id}`, fresh: true }]);
     }
+    expect(m.pages.page("front")!.publisher.documents().some((doc) => JSON.stringify(doc.data).includes('\\"plain\\"'))).toBe(false);
     // The hosted copy has the one sentence, and it goes with the trouble.
     const meta = () => m.pages.page("front")!.publisher.documents().find((doc) => doc.path === "frontPage/meta")!.data as { sorting?: string };
     expect(meta().sorting).toBe("No stories were sorted on 26 December, so this page shows older ones.");
@@ -188,7 +207,7 @@ describe("a run whose model has no credit left", () => {
     m.state.answer = () => (++calls <= 1 ? { status: 200 } : { status: 402, error: { message: DEPLETED } });
     await m.run(FIVE, "schedule", "front");
     expect(m.lines()).toEqual([`The front page's AI: ${WHY}; not all stories were sorted on 26 December. ${HELP}`]);
-    expect((await m.shown()).sorting!.lines[1]).toBe("Not all stories were sorted on 26 December; a source that wasn't sorted shows its older ones.");
+    expect((await m.shown()).sorting!.lines[1]).toBe("Not all stories were sorted on 26 December: a source that was read and not sorted shows its site's own headlines.");
     // Pressed too early: asked once more, nothing opened, nothing forgotten.
     m.asked.length = m.opened.length = 0;
     await m.run(NINE, "refresh", "front");
@@ -252,6 +271,7 @@ describe("what is not the model's account", () => {
       await m.run(FIVE + d * DAY);
       expect(m.asked).toHaveLength(6);
       expect((await m.shown()).sorting).toBeUndefined();
+      expect((await m.shown()).sources.filter((s) => s.plain).map((s) => s.id)).toEqual(["bravo"]);
     }
     m.failing.look();
     expect(m.lines()).toEqual(["BRAVO on the front page: the AI that sorts it refused (403)"]);
@@ -275,7 +295,7 @@ describe("the words an error is read by", () => {
   const said = (status: number, words = "") => accountRefusal(`the model answered HTTP ${status}${words ? `: ${words}` : ""}`);
 
   it("the account or the key, and nothing else", () => {
-    expect([said(402), said(401), said(403, "Your API key was reported as leaked."), said(400, "API key not valid. Please pass a valid API key."), said(429, "Your prepayment credits are depleted."), said(429, "Your project has exceeded its monthly spending cap.")]).toEqual(["credit", "key", "key", "key", "credit", "limit"]);
+    expect([said(402), said(401), said(403, "Your API key was reported as leaked."), said(400, "API key not valid. Please pass a valid API key."), said(400, "API Key not found. Please pass a valid API key."), said(429, "Your prepayment credits are depleted."), said(429, "Your project has exceeded its monthly spending cap.")]).toEqual(["credit", "key", "key", "key", "key", "credit", "limit"]);
     expect([said(500), said(503, "credits"), said(429), said(429, "You exceeded your current quota, please check your plan and billing details. Please retry in 34s."), said(403), said(403, "flagged by moderation"), said(400, "schema"), said(404)]).toEqual(Array(8).fill(null));
     expect(accountRefusal("https://alpha.example.test/ answered 402")).toBeNull();
   });

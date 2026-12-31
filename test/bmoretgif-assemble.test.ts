@@ -9,7 +9,7 @@ import { parseConfig } from "../src/config/load.ts";
 import { Registry } from "../src/registry/index.ts";
 import { Store } from "../src/store/index.ts";
 import { SecretResolver } from "../src/secrets/index.ts";
-import { ASSEMBLY_PATIENCE_MS, BMORETGIF_CADENCE, CAPTURE_PICTURES, captureHash, capturingAssemble, GEMINI_KEY_REF, IMAGE_MODEL, readForAssembly, waitForSlot, type CapturingDeps, CHECK_MODEL, CHECK_THINKING_BUDGET } from "../src/bmoretgif/assemble.ts";
+import { ASSEMBLY_PATIENCE_MS, BMORETGIF_CADENCE, CAPTURE_PICTURES, captureHash, capturingAssemble, IMAGE_MODEL, readForAssembly, waitForSlot, type CapturingDeps, CHECK_MODEL, CHECK_THINKING_BUDGET } from "../src/bmoretgif/assemble.ts";
 import { BmoretgifFiles } from "../src/bmoretgif/files.ts";
 import type { captureTgifSource, HopChooser } from "../src/bmoretgif/capture.ts";
 import type { extractListings, ListingsFile } from "../src/bmoretgif/listings.ts";
@@ -42,7 +42,7 @@ function harness(
     configYaml((doc: any) => (doc.bmoretgif = { model: "gemini-2.5-pro", timezone: "America/New_York", sources: over.sources ?? SOURCES, ...(over.models ? { models: over.models } : {}) })),
   );
   // Only the key's reference matters here; the rest of a front page block is beside the point.
-  config.front_page = over.frontPageKey ? ({ api_key: over.frontPageKey } as never) : null;
+  config.front_page = over.frontPageKey === null ? null : ({ api_key: over.frontPageKey ?? "env:GEMINI_API_KEY" } as never);
   const store = new Store(":memory:");
   const registry = new Registry({ config, store, version: "0.1.0", startedAt: new Date(), bindAddress: "127.0.0.1", port: 7700, quietFile: TEST_QUIET_FILE });
   const resolved: string[] = [];
@@ -706,10 +706,13 @@ describe("the hop chooser's key", () => {
     expect(h.choosers).toEqual([{ apiKey: "fixture-key", model: "gemini-2.5-pro" }]);
   });
 
-  it("is GEMINI_API_KEY by reference when the config has no front page", async () => {
+  it("is none where the settings name none, whatever the environment holds: nothing is resolved and nothing asked", async () => {
     const h = harness({ frontPageKey: null, capture: asking((choose) => choose(input)) });
-    await h.assemble(WEEKEND);
-    expect(h.resolved[0]).toBe(GEMINI_KEY_REF);
+    const result = await h.assemble(WEEKEND);
+    expect(h.resolved).toEqual([]);
+    expect(h.choosers).toEqual([]);
+    expect(result.counts.failed).toBe(3);
+    expect(h.store.recentEvents(20).find((e) => e.type === "bmoretgif.source")!.msg).toContain("name no key for Gemini");
   });
 
   it("fails only the sources that ask a hop when it is missing, naming the key", async () => {

@@ -189,13 +189,18 @@ describe("a site's state for the heartbeat (contract §12.1)", () => {
 describe("a web site's windows, from the plan readings kept", () => {
   it("reads the plan of the site's provider (chatgpt.com openai, gemini google, claude.ai anthropic) and a plan that lists the site", () => {
     const row = (id: string, provider: string, surfaces: string[]) => ({ id, provider, plan: "p", surfaces });
-    const reading = (resetsAt: string) => ({ ok: true, at: "2026-12-14T15:00:00.000Z", windows: [{ window: "weekly", usedPercent: 55, resetsAt }] });
+    const reading = (resetsAt: string, source: "program" | "page" = "page") => ({ ok: true, source, at: "2026-12-14T15:00:00.000Z", windows: [{ window: "weekly", usedPercent: 55, resetsAt }] });
     const sources = {
       store: { paygSubscriptions: () => [row("a", "openai", []), row("b", "google", []), row("c", "other", ["claude.ai"])] },
       allowances: { bySource: () => ({ a: [reading("2026-12-20T00:00:00Z")], b: [reading("2026-12-15T00:00:00Z")], c: [reading("2026-12-11T00:00:00Z")] }) },
     } as never;
     expect(surfaceWindows(sources, "chatgpt.com", NOW)).toEqual([{ name: "weekly", usedPct: 55, resetsAt: "2026-12-20T00:00:00Z", readAt: "2026-12-14T15:00:00.000Z" }]);
     expect(surfaceWindows(sources, "gemini.google.com", NOW)).toHaveLength(1);
+    // Google's two meters: the page's says nothing of Antigravity, and its program's nothing of the page.
+    const google = (source: "program" | "page") => ({ store: { paygSubscriptions: () => [row("b", "google", ["gemini.google.com", "antigravity"])] }, allowances: { bySource: () => ({ b: [reading("2026-12-15T00:00:00Z", source)] }) } }) as never;
+    expect(surfaceWindows(google("page"), "antigravity", NOW)).toEqual([]);
+    expect(surfaceWindows(google("program"), "antigravity", NOW)).toHaveLength(1);
+    expect(surfaceWindows(google("program"), "gemini.google.com", NOW)).toEqual([]);
     // claude.ai: the plan listing it has only a reading whose reset is past, so none.
     expect(surfaceWindows(sources, "claude.ai", NOW)).toEqual([]);
   });

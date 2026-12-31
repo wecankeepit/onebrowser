@@ -136,13 +136,13 @@ describe("keys that read one billing page are one balance", () => {
   const view = (provider: string, at: string, balanceUsd: number | null, source: "api" | "page" = "page", ok = true) => ({ provider, reading: { at, ok, balanceUsd, source } });
 
   it("groups the same provider, page, time and balance, and nothing else", () => {
-    const a = view("nous", "t1", 6.12);
-    const b = view("nous", "t1", 6.12);
+    const a = view("nous", "t1", 6.2);
+    const b = view("nous", "t1", 6.2);
     expect(billingKey(a)).toBe(billingKey(b));
     expect(billingKey(a)).not.toBeNull();
-    for (const other of [view("nous", "t2", 6.12), view("nous", "t1", 6.13), view("deepseek", "t1", 6.12)]) expect(billingKey(other)).not.toBe(billingKey(a));
+    for (const other of [view("nous", "t2", 6.2), view("nous", "t1", 6.3), view("deepseek", "t1", 6.2)]) expect(billingKey(other)).not.toBe(billingKey(a));
     // An API reading, a failed one, one with no balance, or none at all is never grouped.
-    for (const alone of [view("nous", "t1", 6.12, "api"), view("nous", "t1", 6.12, "page", false), view("nous", "t1", null), { provider: "nous", reading: null }]) expect(billingKey(alone)).toBeNull();
+    for (const alone of [view("nous", "t1", 6.2, "api"), view("nous", "t1", 6.2, "page", false), view("nous", "t1", null), { provider: "nous", reading: null }]) expect(billingKey(alone)).toBeNull();
     const groups = groupByBilling([a, view("openrouter", "t1", 1, "api"), b, view("openrouter", "t1", 1, "api")]);
     expect(groups.map((g) => g.length)).toEqual([2, 1, 1]);
     expect(groups[0]).toEqual([a, b]);

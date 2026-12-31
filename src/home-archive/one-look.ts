@@ -3,12 +3,20 @@ import { request as httpsRequest, Agent as HttpsAgent } from "node:https";
 import type { HomeArchive } from "./index.ts";
 import { retryAfterMs } from "./index.ts";
 
-/** `id_`: the page as it was saved, and nothing of the Archive's around it. */
-export const LOOK_AT = "https://web.archive.org/web/20210101000012id_/http://example.com/";
+/**
+ * `id_`: the document as it was saved, and nothing of the Archive's around it. It is one the worker was refused (27 December 2026), so the look asks what the worker asks: on that day a small
+ * web page was served and, twelve hours later, this kind of document was not.
+ */
+export const LOOK_AT = "https://web.archive.org/web/20061005183729id_/http://www.fda.gov/cdrh/pdf/k010429.pdf";
 /** The worker's fixed name (contract proposals/googlong-archive-worker.md). */
 export const LOOK_AS = "googlong-corpus/1 (+https://googlong.web.app)";
 export const LOOK_AGAIN_MS = 24 * 3_600_000;
 export const LOOK_AFTER_ANY_MS = 12 * 3_600_000;
+/**
+ * With the owner's own "now": a look may go so long after the worker's last request, and not only half a day after it. It is one all the same: none
+ * within twelve hours of another look.
+ */
+export const LOOK_NOW_AFTER_MS = 10 * 60_000;
 export const LOOK_LIMIT_MS = 30_000;
 export const LOOKED = "home_archive.looked";
 const BODY_MAX = 200_000;
@@ -28,7 +36,7 @@ export interface OneLookDeps {
 }
 export type Look =
   | { sent: false; why: string }
-  | { sent: true; at: string; status: number | null; ms: number; retryAfterMs: number | null; bytes: number; said: string | null; stoppedUntil: string | null };
+  | { sent: true; at: string; status: number | null; ms: number; retryAfterMs: number | null; bytes: number; said: string | null; /** Where a 3xx points, without its query; it isn't followed. */ moved: string | null; stoppedUntil: string | null };
 
 /** What a refusal says to a reader, in one line and at most 300 characters; anything that could be an address of ours or anybody's is left out. */
 export function saidIn(html: string): string | null {
@@ -47,6 +55,7 @@ export function saidIn(html: string): string | null {
 interface Answer {
   status: number | null;
   retryAfter: string | null;
+  location: string | null;
   body: Buffer;
   /** Why there is no answer, or no whole one. */
   broke: string | null;
@@ -57,7 +66,7 @@ function sendOnce(url: string): Promise<Answer> {
   return new Promise((resolve) => {
     const secure = url.startsWith("https:");
     const agent = secure ? new HttpsAgent({ keepAlive: false }) : new HttpAgent({ keepAlive: false });
-    const answer: Answer = { status: null, retryAfter: null, body: Buffer.alloc(0), broke: null };
+    const answer: Answer = { status: null, retryAfter: null, location: null, body: Buffer.alloc(0), broke: null };
     const parts: Buffer[] = [];
     let size = 0;
     let over = false;
@@ -78,6 +87,7 @@ function sendOnce(url: string): Promise<Answer> {
     const sent = (secure ? httpsRequest : httpRequest)(url, { agent, headers, signal: AbortSignal.timeout(LOOK_LIMIT_MS) }, (response) => {
       answer.status = response.statusCode ?? null;
       answer.retryAfter = response.headers["retry-after"] ?? null;
+      answer.location = response.headers.location ?? null;
       response.on("data", (part: Buffer) => {
         parts.push(part);
         size += part.length;
@@ -96,28 +106,32 @@ function sendOnce(url: string): Promise<Answer> {
   });
 }
 
-export function makeOneLook(deps: OneLookDeps): () => Promise<Look> {
+export function makeOneLook(deps: OneLookDeps): (asked?: { now?: boolean }) => Promise<Look> {
   const clock = deps.now ?? Date.now;
   let out = false;
-  return async () => {
+  return async (asked = {}) => {
     const at = clock();
+    const now = asked.now === true;
     if (!deps.worker()) return { sent: false, why: "this computer's config runs no Archive worker" };
     if (out) return { sent: false, why: "one is on its way" };
     if (deps.archive.base().blockedUntil(at) !== null) return { sent: false, why: "another computer holds the budget for the Archive; ask there" };
-    if (deps.archive.base().timestamps.some((one) => one > at - LOOK_AFTER_ANY_MS)) return { sent: false, why: "the Archive was asked less than twelve hours ago" };
-    if (deps.lookedSince(new Date(at - LOOK_AGAIN_MS).toISOString())) return { sent: false, why: "the last one was less than a day ago" };
+    if (now && deps.lookedSince(new Date(at - LOOK_AFTER_ANY_MS).toISOString())) return { sent: false, why: "the last one was less than twelve hours ago" };
+    if (deps.archive.base().timestamps.some((one) => one > at - (now ? LOOK_NOW_AFTER_MS : LOOK_AFTER_ANY_MS))) return { sent: false, why: `the Archive was asked less than ${now ? "ten minutes" : "twelve hours"} ago` };
+    if (!now && deps.lookedSince(new Date(at - LOOK_AGAIN_MS).toISOString())) return { sent: false, why: "the last one was less than a day ago" };
     out = true;
     try {
       // Counted and said before it goes: one that ends in the middle was sent too.
       deps.archive.kind("replay").record(at);
       deps.archive.base().record(at);
-      deps.record({ level: "info", type: "home_archive.looked", msg: "home-archive: one request to the Archive on the owner's word; the stop stays" });
-      const { status, retryAfter, body, broke } = await sendOnce(deps.url ?? LOOK_AT);
+      deps.record({ level: "info", type: "home_archive.looked", msg: `home-archive: one request to the Archive on the owner's word${now ? ", at once" : ""}; the stop stays` });
+      const { status, retryAfter, location, body, broke } = await sendOnce(deps.url ?? LOOK_AT);
       const ms = clock() - at;
       const said = broke ?? (status === 200 ? null : saidIn(body.toString("utf8")));
-      deps.record({ level: status === 200 ? "info" : "warn", type: "home_archive.look_answered", msg: `home-archive: the one request was answered ${status ?? "nothing"} in ${ms} ms${said ? `: ${said}` : ""}` });
+      const waits = retryAfterMs(retryAfter, clock());
+      const moved = status !== null && status >= 300 && status < 400 && location ? saidIn(location.split(/[?#]/)[0]!) : null;
+      deps.record({ level: status === 200 ? "info" : "warn", type: "home_archive.look_answered", msg: `home-archive: the one request was answered ${status ?? "nothing"} in ${ms} ms${waits === null ? "" : `, Retry-After ${Math.round(waits / 1000)} s`}${moved ? `, moved to ${moved}` : ""}${said ? `: ${said}` : ""}` });
       const stopped = deps.archive.pausedUntil(clock());
-      return { sent: true, at: new Date(at).toISOString(), status, ms, retryAfterMs: retryAfterMs(retryAfter, clock()), bytes: body.length, said, stoppedUntil: stopped > 0 ? new Date(stopped).toISOString() : null };
+      return { sent: true, at: new Date(at).toISOString(), status, ms, retryAfterMs: waits, bytes: body.length, said, moved, stoppedUntil: stopped > 0 ? new Date(stopped).toISOString() : null };
     } finally {
       out = false;
     }

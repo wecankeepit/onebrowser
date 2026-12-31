@@ -2,7 +2,7 @@
  "note": "Copies of files shared by several sites. Change the shared file, never the copy.",
  "files": {
   "shared.test.js": "18779eeee113ab2c",
-  "visits.js": "0c27fa6f8b51b772",
-  "../../hosting-app/visit.js": "2892640b3607b9a4"
+  "visits.js": "3bcc0fe3a5e953ba",
+  "../../hosting-app/visit.js": "60f81d680e787470"
  }
 }

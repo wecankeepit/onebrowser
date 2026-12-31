@@ -369,6 +369,55 @@ describe("a node that takes the hold follows the document, not its own older row
     expect(linuxbox.store.openSeatRuns(SITE)).toHaveLength(1);
   });
 
+  // Written down before its start control is pressed: a node that dies then leaves a run that may have started.
+  it("a run recorded before its press goes over with that word, its address read or not, and holds the site's one slot there; known to run, or with no word (an older build), it is a run like any other", async () => {
+    for (const address of [ADDRESS, null]) {
+      const { mini, linuxbox } = pair();
+      await mini.holds.tick();
+      run(mini.store, RUN, -1_000, { address, endedWhy: "starting" });
+      expect(await mini.holds.writeNow(ID)).toBe(true);
+      const wire = (mini.fs.docs.get(HOLD_PATH(ID))!.data as any).counts[RUNS_KEY].runs[0];
+      expect(wire).toMatchObject({ id: RUN, state: "running", starting: true, address });
+      // The mini dies here. The linuxbox takes the hold once it has run out.
+      at(170_000);
+      await linuxbox.holds.tick();
+      at(215_000);
+      await linuxbox.holds.tick();
+      expect(linuxbox.holds.held(ID)).toBe(true);
+      expect(linuxbox.store.seatRunRunning(SITE)).toMatchObject({ id: RUN, address, endedWhy: "starting" });
+      // It carries it on; the mini, back again, keeps its own row by it.
+      expect(linuxbox.state.snapshot(ID, BASE + 215_000).runs).toMatchObject([{ id: RUN, starting: true }]);
+      at(220_000);
+      await mini.holds.tick();
+      expect(mini.store.seatRunRunning(SITE)).toMatchObject({ id: RUN, endedWhy: "starting" });
+      at(0);
+    }
+    const { mini, linuxbox } = pair();
+    run(mini.store, RUN, -1_000, { endedWhy: "starting" });
+    linuxbox.state.seed(ID, mini.state.snapshot(ID, BASE), BASE);
+    mini.store.updateSeatRun(RUN, { endedWhy: null });
+    const known = mini.state.snapshot(ID, BASE);
+    expect(known.runs![0]).not.toHaveProperty("starting");
+    linuxbox.state.seed(ID, known, BASE + 1_000);
+    expect(linuxbox.store.seatRunRunning(SITE)).toMatchObject({ id: RUN, endedWhy: null });
+  });
+
+  it("a node that died before the hold's document had the run pressed nothing: the site is free on the other, and its own row ends when it reads so", async () => {
+    const { mini, linuxbox } = pair();
+    await mini.holds.tick();
+    at(1_000);
+    run(mini.store, RUN, 1_000, { endedWhy: "starting" });
+    at(170_000);
+    await linuxbox.holds.tick();
+    at(215_000);
+    await linuxbox.holds.tick();
+    expect(linuxbox.holds.held(ID)).toBe(true);
+    expect(linuxbox.store.seatRunRunning(SITE)).toBeNull();
+    at(220_000);
+    await mini.holds.tick();
+    expect(mini.store.seatRunRunning(SITE)).toBeNull();
+  });
+
   it("a run this node itself finished (a report, or an end other than handed over) is left as it is", () => {
     const { mini, linuxbox } = pair();
     run(mini.store, RUN, -60_000);

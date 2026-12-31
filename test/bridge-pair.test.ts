@@ -22,6 +22,7 @@ import { Presses, type Question } from "../src/api/press.ts";
 import { FROM_THE_PAGE, injectAsOnPort, ONE_ACCOUNT } from "./helpers/own-page.ts";
 import { seatsSchema } from "../src/config/schema.ts";
 import type { LimitsTable } from "../src/seats/catalog.ts";
+import { codeHeartbeat } from "../src/seats/front-door.ts";
 import type { StoredSeatCatalog } from "../src/store/index.ts";
 import { operatorChromeIn } from "../src/seats/bridge/chrome.ts";
 import { expiryOf, hasWebSeats, HOLD_UNKNOWN_MS, SEAT_WATCH_FLOOR_MS } from "../src/seats/bridge/index.ts";
@@ -268,7 +269,7 @@ async function settled(): Promise<void> {
   }
 }
 
-function bridge(opts: { press?: boolean; drivable?: () => boolean; chromeRunning?: () => Promise<boolean>; programOnly?: boolean; webSeats?: boolean; heartbeatExtra?: () => Record<string, unknown>; heartbeatPushed?: (written: Record<string, unknown>) => void; node?: string; webSurfaces?: (running: boolean, now: number) => Record<string, unknown>; now?: () => number; holdsDecided?: () => boolean; chrome?: boolean; catalogs?: StoredSeatCatalog[]; taking?: boolean; today?: { count: number; budget: number } | null; limits?: LimitsTable; driver?: { ok: boolean; why?: string; until?: string }; programs?: NonNullable<ConstructorParameters<typeof Bridge>[0]['programs']>; concurrency?: NonNullable<ConstructorParameters<typeof Bridge>[0]['concurrency']>; profile?: () => Record<string, unknown> | null; seal?: NonNullable<ConstructorParameters<typeof Bridge>[0]['seal']>; spend?: NonNullable<ConstructorParameters<typeof Bridge>[0]['spend']> } = {}) {
+function bridge(opts: { press?: boolean; drivable?: () => boolean; chromeRunning?: () => Promise<boolean>; programOnly?: boolean; webSeats?: boolean; heartbeatExtra?: () => Record<string, unknown>; heartbeatPushed?: (written: Record<string, unknown>) => void; node?: string; webSurfaces?: (running: boolean, now: number) => Record<string, unknown>; now?: () => number; holdsDecided?: () => boolean; chrome?: boolean; catalogs?: StoredSeatCatalog[]; taking?: boolean; today?: { count: number; budget: number } | null; limits?: LimitsTable; driver?: { ok: boolean; why?: string; until?: string }; code?: (running: boolean) => Record<string, unknown>; programs?: NonNullable<ConstructorParameters<typeof Bridge>[0]['programs']>; concurrency?: NonNullable<ConstructorParameters<typeof Bridge>[0]['concurrency']>; profile?: () => Record<string, unknown> | null; seal?: NonNullable<ConstructorParameters<typeof Bridge>[0]['seal']>; spend?: NonNullable<ConstructorParameters<typeof Bridge>[0]['spend']> } = {}) {
   const events: { level: string; type: string; msg: string }[] = [];
   const lost: (string | null)[] = [];
   const timers: (() => void)[] = [];
@@ -299,6 +300,7 @@ function bridge(opts: { press?: boolean; drivable?: () => boolean; chromeRunning
     turnsToday: () => (opts.today === undefined ? { count: 13, budget: 30 } : opts.today),
     ...(opts.limits ? { limits: () => opts.limits! } : {}),
     ...(opts.driver ? { driver: () => opts.driver! } : {}),
+    ...(opts.code ? { code: opts.code } : {}),
     ...(opts.programs ? { programs: opts.programs } : {}),
     ...(opts.concurrency ? { concurrency: opts.concurrency } : {}),
     ...(opts.webSurfaces ? { webSurfaces: opts.webSurfaces } : {}),
@@ -1737,6 +1739,21 @@ describe("the heartbeat says whether requests are taken, and the day's budget (c
     await beating({ taking: true, driver: { ok: true } });
     expect(beat()["taking"]).toEqual({ booleanValue: true });
     expect(decode(beat()["driver"] as never)).toEqual({ ok: true });
+  });
+
+  // Contract gemini-by-code §2.
+  it("says what onebrowser's own code can take beside the driver, whatever the driver's state, and nothing of it where the daemon gives none", async () => {
+    const code = (running: boolean) => codeHeartbeat({ codeOk: () => true }, running);
+    const state = (ok: boolean) => ({ "gemini.google.com": { ok, modes: ["chat"], maxChars: 30_000, named: true }, "chatgpt.com": { ok, modes: ["chat"], maxChars: 9_000, named: false }, "claude.ai": { ok, modes: ["chat"], maxChars: 3_000, named: true } });
+    await beating({ taking: true, driver: { ok: false, why: "signed_out" }, code });
+    expect(decode(beat()["code"] as never)).toEqual(state(true));
+    expect(beat()["taking"]).toEqual({ booleanValue: false });
+    writes.length = 0;
+    await beating({ taking: true, chrome: false, driver: { ok: true }, code });
+    expect(decode(beat()["code"] as never)).toEqual(state(false));
+    writes.length = 0;
+    await beating({ taking: true, driver: { ok: true } });
+    expect(beat()).not.toHaveProperty("code");
   });
 
   // Card P1c (bloomwinnow's answer, 23 December): a standby that could take a site over says taking true, its driver ok, and the sites drivable false;

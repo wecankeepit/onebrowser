@@ -6,12 +6,14 @@ export interface KeyRow {
   there: "has" | "lacks" | "not_named";
   ticked: boolean;
   account?: { label: string; provider: string } | null;
-  last: { at: string; state: "received" | "waiting" | "refused" | "expired"; why: string | null } | null;
+  last: { at: string; state: "received" | "waiting" | "refused" | "expired" | "asks"; why: string | null } | null;
 }
 export interface PeerRow {
   node: string;
   state: string;
   confirmedThere?: boolean;
+  speaks?: boolean;
+  reached?: boolean;
   lastSeen?: string | null;
   names: KeyRow[];
 }
@@ -39,12 +41,14 @@ export interface LostKey {
 }
 export interface LostComputer {
   node: string;
+  name?: string;
   lastSeen: string | null;
   speaks: boolean;
   fresh: boolean;
   named: boolean;
   keys: LostKey[];
 }
+export function offerWords(offer: { from: string; label: string }): string;
 export const LOST_ABOUT: string;
 export const LOST_ALONE: string;
 export const LOST_ELSE: string[];

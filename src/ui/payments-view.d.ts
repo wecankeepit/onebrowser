@@ -1,5 +1,6 @@
 /** Types for `payments-view.js`, plain browser JavaScript (see its header). Kept to what the page and the tests use. */
 import type { Overview, NeedsYou } from "../payments/overview.ts";
+import type { PlanRefreshSource } from "../payments/plan-refresh.ts";
 
 export const REASON_WORDS: Readonly<Record<string, string>>;
 export function ago(iso: string, now?: number): string;
@@ -65,6 +66,26 @@ export interface KeyCard {
 }
 export function keyCards(ov: Overview, nameOf: (id: string) => string, now?: number): { need: KeyCard[]; read: KeyCard[]; rest: KeyCard[] };
 
+export interface WindowRow {
+  name: string;
+  used: number;
+  /** "1% used", or "was 1% used" where the window has started again since. */
+  words: string;
+  resetsAt: string | null;
+  tone: "ok" | "warn" | "old";
+  /** Card P3: "$23.10 of $30.00 left · resets Dec 20", under the monthly bar; or "reset since this was read". */
+  sub?: string;
+}
+
+export interface RefreshResult {
+  name?: string;
+  result: "read" | "current" | "wait" | "not";
+  text: string;
+  /** Shorter words for the line after "Refresh all". */
+  short?: string;
+  href?: string;
+}
+
 export interface PlanRow {
   id: string;
   name: string;
@@ -72,19 +93,23 @@ export interface PlanRow {
   price: string;
   /** Card P1: the provider's own page for this tile (usage, else plan), opened in a new tab; null where the catalog names none. */
   pageUrl: string | null;
-  /** Card P1b: the page the tile's verdict is read from; a "Read now" button posts to it. Null where none. */
+  /** Card P1b: the page the tile's verdict is read from. Null where none. */
   readPageId: string | null;
-  /** Card P1c: that page's name ("Nous billing"), for the button's words. */
+  /** Card P1c: that page's name ("Nous billing"). */
   readPageLabel: string | null;
   /** Card P1c: "plan credit $19.60, read 2 min ago" whenever a reading exists and hermes is not waiting for a read; empty otherwise. */
   credit: string;
-  /** Card P3: "hermes stops at $3.00 left; top-up $4.25 never spent" under the monthly bar; empty where there is no bar. */
+  /** Card P3: "hermes stops at $3.00 left; top-up credit $4.25, which onebrowser never spends" under the monthly bar; empty where there is no bar. */
   monthlyNote: string;
   connected: boolean;
   move: "you" | "onebrowser" | null;
   read: string;
   stale: boolean;
-  windows: { name: string; used: number; resetsAt: string | null; tone: "ok" | "warn"; /** Card P3: "$23.10 of $30.00 left · resets Dec 20", under the monthly bar. */ sub?: string }[];
+  windows: WindowRow[];
+  /** A plan with several meters (Google): each under its name, with its own age; `windows` is then empty. */
+  parts: { name: string; read: string; stale: boolean; windows: WindowRow[] }[];
+  /** What the row's Refresh button reads; empty where nothing here can. `nextAt` only while it is ahead. */
+  refresh: PlanRefreshSource[];
   extras: string[];
   note: { tone: "warn" | "grey"; text: string; href?: string } | null;
   /** Card O1: "program: signed in" or "program: signed out" (with `since`, ISO, while out); null for a plan with no program surface. */
@@ -102,12 +127,18 @@ export function money(n: number | string): string;
 export function planCreditWords(credit: { subscriptionUsd: number; topupUsd: number; stale?: boolean } | undefined): string;
 export function promoWords(promo: { name: string; remainingUsd: number; ofUsd: number; expiresAt: string | null }[] | undefined): string;
 export function elapsedWords(ms: number): string;
-export function readingWords(label: string | null, started: string, elapsedMs: number): string;
-export function readOutcome(input: { code: string | null; at: string; credit?: { subscriptionUsd: number } | null; codeWords?: Record<string, string>; fix?: { text: string; href?: string } | null }): { tone: "ok" | "bad"; text: string; href?: string };
+export function readingWords(elapsedMs: number): string;
+export function readOutcome(input: { code: string | null; at: string; newer: boolean; codeWords?: Record<string, string>; fix?: { text: string; href?: string } | null }): { text: string; short?: string; href?: string } | null;
+export function resetPassed(resetsAt: string | null | undefined, now?: number): boolean;
+export function companyOf(name: string): string;
+export function againWords(iso: string): string;
+export function refreshTitle(sources: PlanRefreshSource[]): string;
+export function refreshLines(results: RefreshResult[]): { text: string; tone: string; href?: string }[];
+export function refreshAllWords(presses: { plan: string; results: RefreshResult[] }[]): string;
 export const READ_NO_RESULT: string;
 
 export function schemeTag(scheme: { set: boolean; setAt: string | null }, now?: number): string;
-export function tightestWords(plan: { allowance?: { windows: { window: string; usedPercent: number }[] } } | undefined): string;
+export function tightestWords(plan: { allowance?: { windows: { window: string; usedPercent: number; resetsAt?: string | null }[] } } | undefined): string;
 export function monthWords(entry: { spentMonthUsd: number | null | undefined }): string;
 export function moved<T>(list: T[], index: number, delta: number): T[];
 export function schemeBody(plans: string[], paid: { id: string; cap: string | number }[], crowdMax: string | number): { tiers: unknown[]; crowdMax: number };

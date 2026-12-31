@@ -10,6 +10,7 @@
  *   GET    /api/payments/overview              -> { at, top, needsYou, plans, payg } (card D3: the integrated view, from the store only)
  *   GET    /api/payments/pages                 -> { daily, pages } (card D2: each account page's last visit and whether it is held; no address)
  *   POST   /api/payments/pages/:id/read                                                         -> 202 { page, started } (one page now in the owner's Chrome, once an hour at most)
+ *   POST   /api/payments/subscriptions/:id/refresh { how? }   -> 200 { id, how, outcome: read|current, at } or 202 { id, how, outcome: started, page, lastAt } (a plan's usage now, at its row's button)
  *   GET    /api/payments/scheme                                                          -> the fallback order for bloomwinnow: saved, else the built-in order (card P4)
  *   POST   /api/payments/scheme                { tiers, crowdMax }                              -> the saved order (the owner's Save press; refused in plain words)
  *   POST   /api/payments/choices               { provider, choice: console|export }             -> { provider, choice } (a note: what the owner chose for a provider whose key gives no spend)
@@ -35,6 +36,7 @@ import { checkKeyValue, KeyValueError } from "../payments/key-store.ts";
 import { CHAT_MAX_TEXT, type Chat } from "../payments/chat.ts";
 import type { Interpreter } from "../payments/interpret.ts";
 import type { PageReader, PageRefusal } from "../payments/pages.ts";
+import type { PlanRefresh } from "../payments/plan-refresh.ts";
 import { isProviderId, PROVIDERS, providersFitting } from "../payments/providers.ts";
 import type { PaygSubscriptions } from "../payments/subscriptions.ts";
 import { ENV_KEYS, type Payments } from "../payments/service.ts";
@@ -52,7 +54,7 @@ const FIXED: Record<number, { error: string; message: string }> = {
   415: { error: "unsupported_media_type", message: "send application/json or a form (application/x-www-form-urlencoded)" },
 };
 
-export function registerPaymentsRoutes(app: FastifyInstance, payments: { accounts: PaygAccounts; view: Payments; subscriptions: PaygSubscriptions; interpreter?: Interpreter; chat?: Chat; pages?: PageReader; pagesDaily?: () => boolean; /** Card PC1: who runs payments now, and the address of its page where the heartbeat says one (for the owner's page only). */ chatHolder?: () => Promise<{ node: string | null; url: string | null }> }, operatorHere: OperatorHere, press?: PressHere): void {
+export function registerPaymentsRoutes(app: FastifyInstance, payments: { accounts: PaygAccounts; view: Payments; subscriptions: PaygSubscriptions; interpreter?: Interpreter; chat?: Chat; pages?: PageReader; refresh?: PlanRefresh; pagesDaily?: () => boolean; /** Card PC1: who runs payments now, and the address of its page where the heartbeat says one (for the owner's page only). */ chatHolder?: () => Promise<{ node: string | null; url: string | null }> }, operatorHere: OperatorHere, press?: PressHere): void {
   const { accounts, view, subscriptions, interpreter, chat, pages } = payments;
   app.register(async (scope) => {
     // JSON read here, so a bad body is one fixed sentence and not Node's quote of it.
@@ -242,6 +244,34 @@ export function registerPaymentsRoutes(app: FastifyInstance, payments: { account
       // The visit runs on; a failure of it is its own event, never this request's.
       void begun.started.catch(() => undefined);
       return reply.code(202).header("cache-control", "no-store").send({ page: id, started: true });
+    });
+    // A plan's usage now, from its own source (plan-refresh.ts). A page's refusals are those of the route above, a few in plainer words: this button stands on the plan's row.
+    const PLAN_REFUSED: Record<PageRefusal | "no_such_plan" | "no_source", [number, string, string]> = {
+      ...REFUSED,
+      no_such_plan: [404, "no_such_subscription", "there is no such subscription"],
+      no_source: [409, "no_source", "nothing on this computer can read this plan's usage"],
+      reading: [409, "reading", "another page is being read; try again in a minute"],
+      make_running: [409, "make_running", "bmoreTGIF is being made and is using your Chrome; try again when it is done"],
+      driver_waiting: [409, "driver_waiting", "Claude does this reading, and it is signed out or out of allowance now"],
+      not_configured: [503, "browse_off", "Claude is not set up on this computer, and it does this reading"],
+      held_elsewhere: [409, "held_elsewhere", "Payments runs on your other computer now; press it there"],
+      not_listed: [409, "not_listed", "this computer is not set to open this plan's page"],
+    };
+    scope.post("/api/payments/subscriptions/:id/refresh", opts, async (request, reply) => {
+      if (await refuse(request, reply)) return reply;
+      const refresh = payments.refresh;
+      if (!refresh) throw new AccountError(503, "refresh_off", "a plan's usage cannot be read on request in this daemon");
+      const id = String((request.params as { id?: unknown }).id ?? "");
+      const named = request.body === undefined || request.body === null ? undefined : bodyOf(request)["how"];
+      if (named !== undefined && typeof named !== "string") throw new AccountError(400, "bad_request", "how must be one of the plan's refresh entries");
+      const { how, answer } = await refresh.refresh(id, named);
+      void reply.header("cache-control", "no-store");
+      if (answer.outcome === "failed") return reply.code(502).send({ error: "not_read", message: answer.why });
+      if (answer.outcome === "refused") {
+        const [status, error, message] = PLAN_REFUSED[answer.why];
+        return reply.code(status).send({ error, message, ...(answer.nextAt ? { nextAt: answer.nextAt } : {}) });
+      }
+      return reply.code(answer.outcome === "started" ? 202 : 200).send({ id, how, ...answer });
     });
     scope.post("/api/payments/pages/:id/release", async (request, reply) => {
       if (await refuse(request, reply)) return reply;

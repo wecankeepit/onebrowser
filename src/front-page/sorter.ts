@@ -5,7 +5,11 @@
  * It is for a `front_page` block that names no `api_key`, whoever's copy it is. Where a key is named nothing here is asked, also when the key fails.
  *
  * **Before anything is sorted the page asks once.** Sorting spends the person's plan and sends the text of their pages to the program's company, so the yes is kept with the
- * programs it was given for, and a program that wasn't named isn't used.
+ * programs it was given for and the model of each, and a program that wasn't named isn't used, nor one with another model: that spends the plan otherwise and may send the text to
+ * another company.
+ *
+ * **Or they ask for the headlines unsorted** (contract program-seats §35): the pages are then read and shown in the sites' own order, and nothing of them goes to any program, until
+ * they say yes to one or press stop.
  */
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -41,6 +45,13 @@ export const SORT_ROWS: Readonly<Record<Askable, SortRow>> = {
   opencode: { company: "OpenCode and Anthropic", model: "opencode-go/claude-haiku-5-5" },
 };
 
+/** The models a yes was given for before it named them (until 27 December 2026): ours of that time. It stays as it is when our own choice changes. */
+const MODELS_BEFORE: Readonly<Record<Askable, string>> = { "claude-code": "claude-haiku-5-5", codex: "gpt-6-luna", opencode: "opencode-go/claude-haiku-5-5" };
+
+/** Whose computers the text goes to with this model. OpenCode's models come from many companies, and only those of its own plan say by their name whose they are. */
+const companyOf = (surface: Askable, model: string): string =>
+  surface !== "opencode" || model === SORT_ROWS.opencode.model || model.startsWith("opencode-go/claude-") ? SORT_ROWS[surface].company : `OpenCode and the company that runs ${model}`;
+
 /** The answer's shape, in words after the prompt: a program has no field for a schema that all three share. */
 export const shapeWords = (schema: object): string =>
   `Answer with one JSON object and nothing else: no words before or after it, no code fence, and no spaces or line breaks between its parts. Its shape, as a schema:\n${JSON.stringify(schema)}`;
@@ -63,6 +74,8 @@ export function jsonIn(text: string): unknown {
 
 /** The person took their yes back while a page was being sorted. */
 const STOPPED = "you stopped the sorting";
+/** The settings name another model than the one the person said yes to. */
+const CHANGED = "the settings name another model than the one you said yes to; the page asks again";
 
 /** No program that may sort is ready: those not read yet keep the stories they have. */
 export class NobodySorts extends ModelError {}
@@ -77,6 +90,12 @@ export interface SorterStatus {
   others: { name: string; why: string }[];
   /** The names of all a yes is kept for, ready or not: it can be taken back while there is one. */
   agreed: string[];
+  /** Those whose yes was for another model than the settings name now: `was` is that one. They don't sort before a new yes. */
+  changed: { name: string; was: string; model: string }[];
+  /** They asked for the headlines unsorted: no program is sent anything. */
+  plain: boolean;
+  /** Whether the pages are read at all: after that, or after a yes, also while its program can't sort. */
+  reads: boolean;
   next: AskNext | null;
 }
 
@@ -95,6 +114,10 @@ export interface SorterDeps extends Pick<AskDeps, "codexTools" | "claudeGate" | 
 
 interface Yes {
   programs: Askable[];
+  /** The model each was agreed to with; a file from before this has none ({@link MODELS_BEFORE}). */
+  models?: Partial<Record<Askable, string>>;
+  /** The headlines unsorted, in place of a yes: `programs` is empty then, so a version from before this reads no yes in the file, and asks. */
+  plain?: true;
   at: string;
 }
 
@@ -127,7 +150,7 @@ export class ProgramSorter {
       if (model === null) return [];
       // The effort is measured with our model; one somebody named may not take it.
       const { effort, ...ours } = SORT_ROWS[row.surface];
-      return [{ ...row, ...ours, model, ...(effort && (ours.model === null || ours.model === model) ? { effort } : {}) }];
+      return [{ ...row, ...ours, company: companyOf(row.surface, model), model, ...(effort && (ours.model === null || ours.model === model) ? { effort } : {}) }];
     });
   }
 
@@ -143,20 +166,48 @@ export class ProgramSorter {
     });
   }
 
-  #yes(): readonly Askable[] {
+  #said(): Partial<Yes> {
     try {
-      const said = JSON.parse(readFileSync(this.#deps.file, "utf8")) as Partial<Yes>;
-      return Array.isArray(said.programs) ? ASK_ORDER.map((row) => row.surface).filter((surface) => said.programs!.includes(surface)) : [];
+      return (JSON.parse(readFileSync(this.#deps.file, "utf8")) as Partial<Yes> | null) ?? {};
     } catch {
       // No file is no yes, and so is one that can't be read: it is asked again.
-      return [];
+      return {};
     }
+  }
+
+  /** The programs with a yes, and the model each has it for. */
+  #yes(said = this.#said()): ReadonlyMap<Askable, string> {
+    if (!Array.isArray(said.programs)) return new Map();
+    const models = said.models ?? MODELS_BEFORE;
+    return new Map(ASK_ORDER.flatMap(({ surface }) => (said.programs!.includes(surface) && typeof models[surface] === "string" ? [[surface, models[surface]] as const] : [])));
+  }
+
+  /** They asked for the headlines unsorted, and have said yes to no program since. */
+  get plain(): boolean {
+    const said = this.#said();
+    return said.plain === true && this.#yes(said).size === 0;
+  }
+
+  /** Whether the pages may be read: a yes stands for a program with the model named now, ready or not, or the headlines were asked for unsorted. */
+  get reads(): boolean {
+    const yes = this.#yes();
+    return this.plain || this.#rows().some((row) => this.#covers(row, yes));
+  }
+
+  /** Whether the yes is for this program with this model. */
+  #covers(row: { surface: Askable; model: string }, yes = this.#yes()): boolean {
+    return yes.get(row.surface) === row.model;
+  }
+
+  /** The programs whose yes was for another model than would be asked now. */
+  #changed(yes = this.#yes()): SorterStatus["changed"] {
+    return this.#rows().flatMap((row) => (yes.has(row.surface) && !this.#covers(row, yes) ? [{ name: row.name, was: yes.get(row.surface)!, model: row.model }] : []));
   }
 
   status(): SorterStatus {
     const said = this.#status();
     const yes = this.#yes();
-    return { ...said, others: this.#others(said.programs.map((p) => p.program)), agreed: ASK_ORDER.filter((row) => yes.includes(row.surface)).map((row) => row.name) };
+    return { ...said, others: this.#others(said.programs.map((p) => p.program)), agreed: ASK_ORDER.filter((row) => yes.has(row.surface)).map((row) => row.name), changed: this.#changed(yes), plain: this.plain, reads: this.reads };
   }
 
   #others(can: readonly Askable[]): SorterStatus["others"] {
@@ -167,31 +218,30 @@ export class ProgramSorter {
       .map((l) => ({ name: l.name, why: this.#look().find((own) => own.program === l.program)?.state === "no_model" ? (l.program === "codex" ? `it doesn't offer ${SORT_ROWS.codex.model ?? "a model for it"} to you, and no other is taken by itself` : "the model we would use isn't in its list in the settings") : !tried.has(l.program as Askable) ? (SORT_ROWS[l.program as Askable].tried ?? "onebrowser hasn't tried sorting with this program yet") : (l.why ?? WHY[l.state] ?? "it doesn't start") }));
   }
 
-  #status(): Omit<SorterStatus, "others" | "agreed"> {
+  #status(): Pick<SorterStatus, "state" | "programs" | "next"> {
     const looks = this.#look();
     const yes = this.#yes();
     const ready = looks.filter((l) => l.state === "ready");
-    const agreed = ready.filter((l) => yes.includes(l.program as Askable));
+    const agreed = ready.filter((l) => this.#covers(l.row, yes));
     const shown = (of: typeof looks) => of.map(({ row }) => ({ program: row.surface, name: row.name, company: row.company, model: row.model }));
     if (agreed.length > 0) return { state: "ready", programs: shown(agreed), next: null };
     // One the yes was for is out for now (a limit, a check): that isn't a reason to ask for another program's.
-    const waits = looks.filter((l) => yes.includes(l.program as Askable) && (["limit", "checking"] as AskState[]).includes(l.state));
+    const waits = looks.filter((l) => this.#covers(l.row, yes) && (["limit", "checking"] as AskState[]).includes(l.state));
     if (waits.length > 0) return { state: "ready", programs: shown(waits), next: nextStep(waits, REFRESH_AGAIN) };
     if (ready.length > 0) return { state: "ask", programs: shown(ready), next: null };
     return { state: "none", programs: [], next: nextStep(looks, REFRESH_AGAIN) };
   }
 
-  /** The person's yes, for the programs the page showed them; those they were not shown stay out. */
-  agree(programs: readonly string[]): boolean {
-    const offered = this.status().programs.map((p) => p.program);
-    const named = offered.filter((p) => programs.includes(p));
+  /** The person's yes, for the programs the page showed them, each with the model it showed; those they were not shown stay out, and so does one whose model changed since. */
+  agree(programs: readonly string[], models: Readonly<Record<string, unknown>> = {}): boolean {
+    const named = this.status().programs.filter((p) => programs.includes(p.program) && (models[p.program] ?? p.model) === p.model);
     if (named.length === 0) return false;
-    this.#write([...new Set([...this.#yes(), ...named])]);
+    this.#write(new Map([...this.#yes(), ...named.map((p) => [p.program, p.model] as const)]));
     return true;
   }
 
-  #write(programs: Askable[]): void {
-    const said: Yes = { programs, at: (this.#deps.now ?? (() => new Date()))().toISOString() };
+  #write(yes: ReadonlyMap<Askable, string>, plain = false): void {
+    const said: Yes = { programs: [...yes.keys()], models: Object.fromEntries(yes), ...(plain ? { plain: true as const } : {}), at: (this.#deps.now ?? (() => new Date()))().toISOString() };
     mkdirSync(dirname(this.#deps.file), { recursive: true });
     const beside = `${this.#deps.file}.new`;
     writeFileSync(beside, JSON.stringify(said), { mode: 0o600 });
@@ -200,17 +250,24 @@ export class ProgramSorter {
 
   /** The yes taken back, for every program: a turn that is going is stopped, and nothing more is read or sent before another yes. */
   withdraw(): void {
-    this.#write([]);
+    this.#write(new Map());
   }
 
-  /** Whether a run may begin: somebody said yes. A limit doesn't stop one that was agreed to; each source then says why it wasn't sorted. */
+  /** The headlines unsorted. A yes given before is taken back with it: "unsorted" means that no program gets the text, also not one that is signed in again tomorrow. */
+  showPlain(): void {
+    this.#write(new Map(), true);
+  }
+
+  /** Somebody said yes, to a program that is ready or waits for its allowance or a check. */
   agreed(): boolean {
     return this.status().state === "ready";
   }
 
-  /** Nobody has said yes, or the yes was taken back: no page may be opened for the sorting. */
+  /** Nobody has said yes, the yes was taken back, or it was for other models: nothing may be sent, and a page is opened only where `reads` says so. */
   get stopped(): string | null {
-    return this.#yes().length === 0 ? STOPPED : null;
+    const yes = this.#yes();
+    if (yes.size === 0) return STOPPED;
+    return this.#changed(yes).length > 0 && !this.#rows().some((row) => this.#covers(row, yes)) ? CHANGED : null;
   }
 
   /** Whether one that was agreed to could sort now. */
@@ -245,7 +302,7 @@ export class ProgramSorter {
     const yes = this.#yes();
     const said: string[] = [];
     for (const look of this.#look()) {
-      if (!yes.includes(look.program as Askable)) continue;
+      if (!this.#covers(look.row, yes)) continue;
       if (look.state !== "ready" && look.again !== true) {
         said.push(whyNot(look.name, look.state, look.until));
         continue;
@@ -267,7 +324,7 @@ export class ProgramSorter {
       // The program may have named no time; the mark its refusal left has one.
       said.push(whyNot(look.name, state, ("until" in result ? result.until : undefined) ?? this.#deps.programs.heartbeat()[look.program]?.allowance.until));
     }
-    throw new NobodySorts(yes.length === 0 ? STOPPED : said.length > 0 ? said.join("; ") : "no program on this computer may sort it yet");
+    throw new NobodySorts(yes.size === 0 ? STOPPED : said.length > 0 ? said.join("; ") : this.#changed(yes).length > 0 ? CHANGED : "no program on this computer may sort it yet");
   }
 
   /** The turn that should give its place to a question now, or none: one at a time, and none that did so before. */
@@ -291,7 +348,7 @@ export class ProgramSorter {
       let stopped = false;
       let sent = false;
       const leaves = () => {
-        if (!this.#yes().includes(row.surface)) stopped = true;
+        if (!this.#covers(row)) stopped = true;
         else if (this.#gives() === mine) mine.back = true;
         return stopped || mine.back;
       };
@@ -342,13 +399,20 @@ export class ProgramSorter {
   }
 }
 
-export type Sorter = Pick<ProgramSorter, "status" | "agree" | "withdraw" | "agreed" | "stopped" | "able" | "fresh" | "atOnce" | "call">;
+export type Sorter = Pick<ProgramSorter, "status" | "agree" | "withdraw" | "showPlain" | "plain" | "reads" | "agreed" | "stopped" | "able" | "fresh" | "atOnce" | "call">;
 
 /** The sorter by a name that is looked up at each use: the pages are made at the start before the programs are. */
 export const sorterBy = (of: () => Sorter): Sorter => ({
   status: () => of().status(),
   withdraw: () => of().withdraw(),
-  agree: (programs) => of().agree(programs),
+  agree: (programs, models) => of().agree(programs, models),
+  showPlain: () => of().showPlain(),
+  get plain() {
+    return of().plain;
+  },
+  get reads() {
+    return of().reads;
+  },
   agreed: () => of().agreed(),
   get able() {
     return of().able;

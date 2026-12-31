@@ -24,11 +24,12 @@
  * again.
  */
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { RecordedEvent } from "../registry/index.ts";
 import type { Store } from "../store/index.ts";
-import { nextTurn } from "../loop-turn.ts";
+import { nextTurn, Stretches } from "../loop-turn.ts";
 import { SLOW_UNIT_MS, type PublishedDoc, type PublishWriter } from "../front-page/publish.ts";
 import { withCoords, withStarts } from "./fill.ts";
 import { issuePayload } from "./google.ts";
@@ -61,7 +62,7 @@ export interface MirrorDeps {
   now?: () => Date;
   /** Card S1/A: how the mirror gives the event loop back between one Friday's documents and the next (default `setImmediate`). A test counts it. */
   yieldToLoop?: () => Promise<void>;
-  /** Card S1b: told the name and milliseconds of a unit whose stretch (built and hashed) took `SLOW_UNIT_MS` or more. */
+  /** Card S1b: told the name and longest stretch (ms, the waiting for files left out) of a unit in which one took `SLOW_UNIT_MS` or more. */
   slow?: (unit: string, ms: number) => void;
   /** The threshold for `slow`, ms; tests lower it. Default `SLOW_UNIT_MS`. */
   slowMs?: number;
@@ -80,6 +81,10 @@ export interface MirrorOutcome {
 
 /** How long after the owner's last edit the mirror passes once (plan 7e02b60). */
 export const MIRROR_EDIT_DEBOUNCE_MS = 60_000;
+/** How often a weekend whose files change while they are read is read again before it is read in one stretch, as they all once were. */
+const READ_AGAIN = 2;
+/** How many stored places are read before the loop is given back. */
+const PLACES_BATCH = 50;
 /** Card V5: how often a pass held back by the job's hold asks again. */
 export const MIRROR_HELD_RETRY_MS = 30_000;
 
@@ -207,17 +212,64 @@ export class BmoretgifMirror {
 
   /**
    * Card S1/A: the documents one Friday at a time, then the meta, in the order they were always in. `publish` hashes each unit as it comes and gives
-   * the loop back before the next, so no synchronous stretch is longer than one issue's pictures and pages.
+   * the loop back before the next; within a Friday the loop turns while each picture and page is read.
    */
-  async *#units(): AsyncGenerator<{ name: string; docs: PublishedDoc[]; dropped: number }> {
+  async *#units(stretches = new Stretches()): AsyncGenerator<{ name: string; docs: PublishedDoc[]; dropped: number }> {
     const published: string[] = [];
     for (const friday of this.fridays()) {
+      let unit = null;
+      for (let left = READ_AGAIN; unit === null && left > 0; left--) unit = await this.#weekend(friday, stretches);
+      yield { name: `weekend ${friday}`, ...(unit ?? (await this.#weekend(friday, null))!) };
+      published.push(friday);
+    }
+    if (published.length > 0) {
+      const docs: PublishedDoc[] = [];
+      docs.push({ path: "bmoretgif/meta", data: { latest: published[0]!, fridays: published, latestRun: this.#latestRun(published[0]!), ...(this.#deps.sources?.() ?? {}) } });
+      yield { name: "meta", docs, dropped: 0 };
+    }
+  }
+
+  /**
+   * One Friday's documents. After a start none of its files is in the system's cache, and some 260 pictures and pages read one after another held
+   * the loop for seconds: they are read with the loop turning. What is made of them is made in one stretch at the end, and only if every file is
+   * still the one that was read: an edit or a run in between would leave a weekend half from before it. Null then (or where a read failed): again.
+   * Without `stretches` everything is read in one stretch, and nothing can come between.
+   */
+  async #weekend(friday: string, stretches: Stretches | null): Promise<{ docs: PublishedDoc[]; dropped: number } | null> {
+    const { dir, store } = this.#deps;
+    const stamp = (path: string): string => {
+      const { mtimeNs, size } = statSync(path, { bigint: true });
+      return `${mtimeNs}:${size}`;
+    };
+    const held = new Map<string, { bytes: Buffer; stamp: string }>();
+    const read = async (path: string): Promise<Buffer> => {
+      const had = held.get(path);
+      if (had) return had.bytes;
+      const before = stamp(path);
+      const bytes = stretches ? await stretches.wait(() => readFile(path)) : readFileSync(path);
+      held.set(path, { bytes, stamp: before });
+      return bytes;
+    };
+    try {
+      const payload = await issuePayload(dir, friday, null, read);
+      const preview = latestPreview(dir, friday);
+      const pages: (string | null)[] = [];
+      for (let k = 1; k <= (preview?.pages ?? 0); k++) {
+        const path = previewPagePath(dir, friday, preview!.n, k);
+        pages.push(path && (await read(path)).toString("base64"));
+      }
+      if (stretches) {
+        // The places, scattered in the store's file, are asked for below in one stretch: read here a few at a time, they are then in SQLite's cache.
+        for (let after = 0, rows; (rows = store.bmoretgifPlacesWithCoordinates(after, PLACES_BATCH)).length > 0; after = rows.at(-1)!.id) await stretches.wait(nextTurn);
+        // From here to the end nothing is waited for.
+        for (const [path, was] of held) if (stamp(path) !== was.stamp) return null;
+        if (JSON.stringify(latestPreview(dir, friday)) !== JSON.stringify(preview)) return null;
+      }
       const docs: PublishedDoc[] = [];
       let dropped = 0;
-      const payload = await issuePayload(this.#deps.dir, friday, null);
       // Its cards' starts and coords as GET fills them (plans ef71ef8, e057b71), for the hosted copy's filters on an
       // issue made before its cards carried them; in the document only, the issue file never written.
-      const issue = JSON.stringify(withCoords(withStarts(payload.issue, friday), () => this.#deps.store.bmoretgifPlacesWithCoordinates()));
+      const issue = JSON.stringify(withCoords(withStarts(payload.issue, friday), () => store.bmoretgifPlacesWithCoordinates()));
       if (issue.length > ISSUE_MAX_CHARS) throw new Error(`the issue of ${friday} is ${issue.length} characters, over the mirror's ${ISSUE_MAX_CHARS}`);
       const pictures: string[] = [];
       for (const [id, picture] of Object.entries(payload.images)) {
@@ -229,13 +281,11 @@ export class BmoretgifMirror {
         docs.push({ path: `bmoretgif/${friday}/pictures/${id}`, data: { contentType: picture.contentType, base64: picture.base64, width: picture.width, height: picture.height } });
       }
       // Publish's preview (plan 316f530): the newest one's pages, for the twin's Publish, operators only by the rules.
-      const preview = latestPreview(this.#deps.dir, friday);
       let previewSummary: Record<string, unknown> | null = null;
       if (preview) {
         let shown = 0;
         for (let k = 1; k <= preview.pages; k++) {
-          const path = previewPagePath(this.#deps.dir, friday, preview.n, k);
-          const base64 = path ? readFileSync(path).toString("base64") : null;
+          const base64 = pages[k - 1];
           if (!base64 || base64.length > MIRROR_PICTURE_MAX_BASE64) {
             dropped += 1;
             continue;
@@ -245,18 +295,15 @@ export class BmoretgifMirror {
         }
         // Each card's page (plan ef71ef8), so the hosted copy's Publish shows a filter's pages as the mini's does; null
         // when the PDF's pages are not the doc's, or a page was left out over the cap, or the preview is older.
-        previewSummary = { n: preview.n, at: preview.at, pages: shown, current: isCurrent(this.#deps.dir, preview), published: preview.published, cards: shown === preview.pages ? (preview.cards ?? null) : null };
+        previewSummary = { n: preview.n, at: preview.at, pages: shown, current: isCurrent(dir, preview, (path) => held.get(realpathSync(path))?.bytes ?? readFileSync(path)), published: preview.published, cards: shown === preview.pages ? (preview.cards ?? null) : null };
       }
       // The counts of the run issue.json is from: a degraded run since leaves both.
-      const run = this.#deps.store.latestOkBmoretgifRun(friday);
+      const run = store.latestOkBmoretgifRun(friday);
       docs.push({ path: `bmoretgif/${friday}`, data: { friday, issue, counts: run?.counts ?? null, runId: run?.id ?? null, startedBy: run?.started_by ?? null, pictures: pictures.sort(), preview: previewSummary } });
-      published.push(friday);
-      yield { name: `weekend ${friday}`, docs, dropped };
-    }
-    if (published.length > 0) {
-      const docs: PublishedDoc[] = [];
-      docs.push({ path: "bmoretgif/meta", data: { latest: published[0]!, fridays: published, latestRun: this.#latestRun(published[0]!), ...(this.#deps.sources?.() ?? {}) } });
-      yield { name: "meta", docs, dropped: 0 };
+      return { docs, dropped };
+    } catch (error) {
+      if (stretches) return null;
+      throw error;
     }
   }
 
@@ -294,9 +341,10 @@ export class BmoretgifMirror {
     let dropped = 0;
     const yieldToLoop = this.#deps.yieldToLoop ?? nextTurn;
     try {
-      await yieldToLoop();
-      let stretch = performance.now();
-      for await (const unit of this.#units()) {
+      const stretches = new Stretches();
+      await stretches.wait(yieldToLoop);
+      stretches.take();
+      for await (const unit of this.#units(stretches)) {
         dropped += unit.dropped;
         for (const doc of unit.docs) {
           const hash = hashOf(doc.data);
@@ -305,10 +353,9 @@ export class BmoretgifMirror {
           if (doc.path === META) meta = doc;
           if (state[doc.path] !== hash) changed.push({ doc, hash });
         }
-        const took = Math.round(performance.now() - stretch);
+        const took = Math.round(stretches.take());
         if (took >= (this.#deps.slowMs ?? SLOW_UNIT_MS)) this.#deps.slow?.(unit.name, took);
-        await yieldToLoop();
-        stretch = performance.now();
+        await stretches.wait(yieldToLoop);
       }
     } catch (error) {
       return failed(`nothing published (${why}): ${(error as Error).message}`);

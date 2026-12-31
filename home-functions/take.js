@@ -19,7 +19,7 @@ function plain(part) {
   const text = (value) => value === undefined || value === null || typeof value === "string" || typeof value === "number";
   const list = (value) => (Array.isArray(value) ? value : []);
   return (
-    list(part.steps).every((step) => !Array.isArray(step) || text(step[5])) &&
+    list(part.steps).every((step) => !Array.isArray(step) || (text(step[5]) && text(step[6]))) &&
     list(part.sketches).every((sketch) => !sketch || (text(sketch.back) && list(sketch.rows).every((row) => !Array.isArray(row) || [6, 7, 8, 14].every((i) => text(row[i])))))
   );
 }
@@ -52,7 +52,11 @@ function ours(part) {
       row[11] = row[13].length; // not even how long a dropped word was
       row[14] = "";
     }
-  for (const step of part.steps) if (step[1] === "click") step[5] = names(step[5]);
+  for (const step of part.steps)
+    if (step[1] === "click") {
+      step[5] = names(step[5]);
+      step.length = 6; // whatever the shared file keeps after the name isn't ours: today, where the clicked link leads
+    }
   if (part.view) part.view.from = ""; // where they came from is a word we didn't write
   return part;
 }

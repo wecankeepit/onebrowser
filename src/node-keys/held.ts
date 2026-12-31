@@ -236,6 +236,15 @@ export class HeldKeys implements HeldSecrets {
     return this.#state.sent[to]?.[name] ?? null;
   }
 
+  namesSentTo(to: string): string[] {
+    return Object.hasOwn(this.#state.sent, to) ? Object.keys(this.#state.sent[to]!).filter((name) => name !== TEST_NAME).sort() : [];
+  }
+  /** When anything was last sent to it from here (ms), or null. */
+  sentTo(to: string): number | null {
+    const all = Object.hasOwn(this.#state.sent, to) ? Object.values(this.#state.sent[to]!) : [];
+    return all.length > 0 ? Math.max(...all) : null;
+  }
+
   /** Whether names have come that the registry was not told of; `told` closes the press. */
   get untold(): boolean {
     return this.#state.untold;

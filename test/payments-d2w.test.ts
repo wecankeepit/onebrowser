@@ -223,7 +223,7 @@ describe("the hourly asker", () => {
 describe("the docs", () => {
   it.skipIf(absent("docs/api.md"))("name the evidence and the switch", () => {
     const docs = readFileSync(join(import.meta.dirname, "..", "docs", "api.md"), "utf8");
-    for (const word of ["Program readers: what a plan's own program says", "unifiedWindows", "account/rateLimits/read", "payments.program_limits", "payments.program_limits` is a config switch", "`agy usage`", "Extras and the allowance table", "planAllowanceAll"]) expect(docs, word).toContain(word);
+    for (const word of ["Program readers: what a plan's own program says", "unifiedWindows", "account/rateLimits/read", "payments.program_limits", "payments.program_limits` is a config switch", "`agy usage --json`", "Extras and the allowance table", "planAllowanceAll"]) expect(docs, word).toContain(word);
   });
 });
 

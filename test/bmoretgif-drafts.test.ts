@@ -153,7 +153,7 @@ describe("the assembly over the chosen sources", () => {
       registry,
       files,
       nav: store.bmoretgifNav(),
-      config: () => registry.config as never,
+      config: () => ({ ...registry.config, front_page: { api_key: "env:GEMINI_API_KEY" } }) as never,
       secrets: { resolve: async () => "k" },
       capture: async (deps, source) => {
         read.push(`${source.id}${(deps as { fresh?: boolean }).fresh ? " fresh" : ""}`);
@@ -212,7 +212,7 @@ describe("the assembly over the chosen sources", () => {
       registry,
       files,
       nav: store.bmoretgifNav(),
-      config: () => registry.config as never,
+      config: () => ({ ...registry.config, front_page: { api_key: "env:GEMINI_API_KEY" } }) as never,
       secrets: { resolve: async () => "k" },
       capture: async (_deps, source) =>
         source.id === "feed"
@@ -257,7 +257,7 @@ describe("the assembly over the chosen sources", () => {
       registry,
       files,
       nav: store.bmoretgifNav(),
-      config: () => registry.config as never,
+      config: () => ({ ...registry.config, front_page: { api_key: "env:GEMINI_API_KEY" } }) as never,
       secrets: { resolve: async () => "k" },
       capture: async (_deps, source) => (source.id === "feed" ? { state: "ok", reason: null, capture: { ...capture, capturedAt: "2026-10-30T15:00:00.000Z" } as never, woke: false } : { state: "walled", reason: "fixture", capture: null, woke: false }),
       extract: (async (captured: { source: string; capturedAt: string }) => {

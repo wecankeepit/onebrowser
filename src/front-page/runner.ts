@@ -30,11 +30,14 @@ import { captureSource, type CaptureState } from "./capture.ts";
 import { reachOf } from "../policy/reach.ts";
 import { accountRefusal } from "../model/refusal.ts";
 import { ModelError, organise } from "./model.ts";
-import { FRONT_AI } from "./sorting-trouble.ts";
+import { FRONT_AI, NOT_SORTED } from "./sorting-trouble.ts";
 import { NobodySorts, type ProgramSorter } from "./sorter.ts";
 import { YOUTUBE_FRAMING } from "./youtube.ts";
 import { ASK_STAND_MS, AskRefused, AskUncertain, CLAIM_LIMIT_MS, outputFromAnswer, type Answer, type AskState, type FailWhy, type SourceAsker, refusedByRules } from "./source-pair.ts";
-import { dayIn, hourIn, linksFor, type Capture, type FrontPageFiles } from "./files.ts";
+import { dayIn, hourIn, linksFor, sortedFrom, type Capture, type FrontPageFiles } from "./files.ts";
+
+/** The reason of a source read for somebody who asked for the headlines unsorted. */
+const CHOSEN = "you asked for the headlines unsorted";
 
 /** Card HB4: how the row of a source begins that another node read and whose page never came here: it is read here, once. */
 const NEVER_CAME = "its page never came here";
@@ -79,7 +82,8 @@ export interface RunStatus {
 }
 
 /** `pair`: card LN1, one source read for another node that asked for it (a manual kind: it does not need the job). */
-export type RunReason = "schedule" | "refresh" | "catch-up" | "pair";
+/** `kept`: only what was read earlier today and nobody could sort then; it opens no site. */
+export type RunReason = "schedule" | "refresh" | "catch-up" | "pair" | "kept";
 
 /** What `start` backfilled: index rows added and outputs given their links, or why it stopped. */
 export interface Backfilled {
@@ -137,8 +141,8 @@ export interface RunnerDeps {
   block: () => FrontPageConfig | null;
   capture?: typeof captureSource;
   organise?: typeof organise;
-  /** Card NU8: who sorts where the block names no key; nothing is read before the person's yes. */
-  sorter?: Pick<ProgramSorter, "call" | "agreed" | "stopped" | "atOnce">;
+  /** Card NU8: who sorts where the block names no key; nothing is read before the person's yes, or before they ask for the headlines unsorted. */
+  sorter?: Pick<ProgramSorter, "call" | "agreed" | "stopped" | "atOnce" | "plain" | "reads" | "able" | "fresh">;
   now?: () => Date;
   /**
    * After a run, whatever it read (M34: the hosted mirror publishes then).
@@ -261,7 +265,11 @@ export class FrontPageRunner {
   async runAll(why: RunReason, only?: string, goesOn = false): Promise<{ started: boolean }> {
     // Nobody waits for most runs: what one cannot finish is said here and ends nothing else.
     try {
-      if (!this.#runnable(only) || this.#status.running || this.#status.queued) return { started: false };
+      if (!this.#runnable(only)) return { started: false };
+      if (this.#status.running || this.#status.queued) {
+        if (goesOn && this.#status.running) this.#onceMore = true;
+        return { started: false };
+      }
       const queue = this.#deps.queue;
       if (!queue) return await this.#run(why, only, goesOn);
       this.#status = { ...this.#status, queued: true };
@@ -279,22 +287,40 @@ export class FrontPageRunner {
     return block.api_key === undefined ? this.#deps.sorter : undefined;
   }
 
-  /** Card NU8: this run found no program that may sort; the sources after it are left with the stories they have, and not visited. */
+  /** Card NU8: this run found no program that may sort: the sources after it are read and kept, and nobody is asked for them. */
   #spent: string | null = null;
+  /** A yes, or the wish for the headlines unsorted, that came while a run was going: what that one leaves is taken up right after it. */
+  #onceMore = false;
 
   /** Card PA1: this run's key can't be used at all, and why, as the row of the source it was met at says it: no other source is sent with it. */
   #refused: string | null = null;
-  /** The sources this run read after that and left unsorted. */
+  /** The sources this run read after that, or with nobody to sort them, and left unsorted. */
   #unsorted = 0;
 
-  /** Card PA1: a source this day left unsorted for the key, whose page is kept here: sorting it opens nothing, so it doesn't matter who may visit the site now. */
-  #kept(block: FrontPageConfig, left: Readonly<Record<string, "read" | "sort">>, source: FrontPageSource, day: string): boolean {
-    return block.api_key !== undefined && left[source.id] === "sort" && source.refuses_here !== true && this.#deps.files.readCapture(day, source.id) !== null;
+  /**
+   * Card PA1: a source this day left unsorted, for the key or for a program at its limit, whose page is kept here: sorting it opens nothing, so it doesn't matter who may visit the site now,
+   * nor that a standby's one visit of the day is used up.
+   */
+  #kept(left: Readonly<Record<string, "read" | "sort">>, source: FrontPageSource, day: string): boolean {
+    return left[source.id] === "sort" && source.refuses_here !== true && this.#deps.files.readCapture(day, source.id) !== null;
+  }
+
+  /** The sources of the day that were read here and that nobody could sort: sorting them now opens no site. Not one with a second visit due, nor one another computer is asked for. */
+  #toSort(block: FrontPageConfig, day: string): FrontPageSource[] {
+    const left = this.#deps.files.readLeft(day);
+    return block.sources.filter((s) => this.#kept(left, s, day) && !this.#retryDue(s.id, day) && this.#pair.get(this.#pairKey(day, s.id)) !== "wait");
+  }
+
+  /** The sources being read and sorted now that had nothing unsorted to show before: the page keeps their older stories until they are done. */
+  readonly #inWork = new Set<string>();
+
+  sortingFirst(source: string): boolean {
+    return this.#inWork.has(source);
   }
 
   #runnable(only: string | undefined): boolean {
     const block = this.#deps.block();
-    if (block && this.#sorter(block)?.agreed() === false) return false;
+    if (block && this.#sorter(block)?.reads === false) return false;
     return Boolean(block && (only === undefined || block.sources.some((s) => s.id === only)));
   }
 
@@ -303,9 +329,9 @@ export class FrontPageRunner {
     const block = this.#deps.block();
     if (!block) return { started: false };
     // One named source, for a re-read after a fix; every source otherwise.
-    const sources = only === undefined ? block.sources : block.sources.filter((s) => s.id === only);
-    if (sources.length === 0) return { started: false };
     const day = dayIn(block.timezone, this.#now());
+    const sources = why === "kept" ? this.#toSort(block, day) : only === undefined ? block.sources : block.sources.filter((s) => s.id === only);
+    if (sources.length === 0) return { started: false };
     this.#status = {
       running: true,
       queued: false,
@@ -351,14 +377,20 @@ export class FrontPageRunner {
       // Card PA1: with a key too, after the key or its account could not be used.
       const left = whole && why === "refresh" ? this.#deps.files.readLeft(day) : {};
       // One that another computer reads is not waited for: it would keep every Refresh of the day from beginning at the front.
-      const goesOn = Boolean(sorter && whole && missing) || sources.some((s) => left[s.id] !== undefined && (!this.#blocked(s) || this.#kept(block, left, s, day)));
+      // One read today and not sorted is not opened again by the day's other runs either, but sorted from what was kept.
+      const keptToday = whole && sorter ? this.#deps.files.readLeft(day) : left;
+      // Unsorted, what is kept waits for nobody: only one not tried yet today is left, and with none a Refresh reads all of them again. One that was tried and failed isn't: it would keep every Refresh from the others.
+      const isLeft = (s: FrontPageSource): boolean =>
+        sorter?.plain ? why === "refresh" && whole && !this.#blocked(s) && (left[s.id] === "read" || ranToday(s) === null) : left[s.id] !== undefined && (!this.#blocked(s) || this.#kept(left, s, day));
+      const goesOn = Boolean(sorter && whole && missing) || sources.some(isLeft);
       // Those left come first, then those that failed; a day's sorted ones are not paid for again.
       const inTurn = goesOn ? sources.toSorted((a, b) => Number(left[b.id] !== undefined) - Number(left[a.id] !== undefined)) : sources;
       // Written before the first source is read, so a daemon that stops in the middle finds it.
       if (whole && this.#unfinished[day] === undefined && !sources.every(ranToday)) this.#mark(day, "open");
       // Card LN1: the asks for the sources another node can read are written first, so that node reads while this one reads its own. Nothing waits for it.
       this.#retryRefused(day, sources, why === "refresh");
-      const asked = await this.#pairAsks(block, sources, day, ranToday);
+      // Unsorted was asked for: another computer, which would have its own program sort the page, is not asked.
+      const asked = sorter?.plain || why === "kept" ? new Set<string>() : await this.#pairAsks(block, sources, day, ranToday);
       // Card FP1: passed over, and waiting: no run row (it would count as attempted), only this mark, so a later tick takes it.
       const passOver = (id: string): void => {
         this.#set(id, "skipped");
@@ -378,7 +410,7 @@ export class FrontPageRunner {
         }
         // Card J1a: a source on an identity another node holds is passed over, quietly: no run row, no event, never a failed run.
         let standby: string | null = null;
-        if (this.#blocked(source) && !this.#kept(block, left, source, day)) {
+        if (this.#blocked(source) && !this.#kept(keptToday, source, day)) {
           // Card LN1: the node that holds it may be reading it for this one: the answer taken if it is in; else the source is passed over and taken later.
           if (asked.has(source.id)) {
             const got = await this.#pairLook(block, source, day, false);
@@ -399,7 +431,7 @@ export class FrontPageRunner {
             continue;
           }
           standby = visit === "own" ? null : visit.holder;
-        } else if (this.#deps.pair?.enabled() && (this.#pair.get(this.#pairKey(day, source.id)) === "wait" || (this.#waiting?.day === day && this.#waiting.ids.has(source.id)))) {
+        } else if (why !== "kept" && this.#deps.pair?.enabled() && (this.#pair.get(this.#pairKey(day, source.id)) === "wait" || (this.#waiting?.day === day && this.#waiting.ids.has(source.id)))) {
           // Card LN1d: a source that was asked of another node is read here only where the withdrawal was won (or no ask stands); an answer that is there is taken.
           const got = await this.#pairLook(block, source, day, true);
           if (got === "imported") {
@@ -415,22 +447,25 @@ export class FrontPageRunner {
         this.#status.current = source.id;
         this.#set(source.id, "running");
         // Card FP1b: the second try is taken here, whichever run reads the source (a manual one too); a model call that never got out is made again from the saved capture, not by a second visit.
-        const retry = this.#retryDue(source.id, day) ? this.#retries.get(source.id)!.kind : left[source.id] === "sort" ? "sort" : null;
+        // Pressed for from the front, it is opened again also where it is kept; not by a standby, whose one visit of the day is made.
+        const again = why === "refresh" && !goesOn && (standby !== null || !this.#blocked(source));
+        const retry = this.#retryDue(source.id, day) ? this.#retries.get(source.id)!.kind : keptToday[source.id] === "sort" && !again ? "sort" : null;
         this.#retries.delete(source.id);
         if (!sorter) {
           this.#deps.files.setLeft(day, source.id, null);
-          this.#set(source.id, await this.#runOne(block, source, day, apiKey, keyProblem, standby, retry));
+          this.#set(source.id, await this.#marked(source.id, day, () => this.#runOne(block, source, day, apiKey, keyProblem, standby, retry)));
           continue;
         }
-        this.#spent ??= sorter.stopped;
-        if (this.#spent !== null) {
-          this.#set(source.id, this.#leftOut(block, source, day, this.#spent));
+        // Asked at each source: the yes can be given or taken back while the run is going.
+        const unsorted = sorter.stopped ?? this.#spent;
+        if (unsorted !== null) {
+          this.#set(source.id, sorter.reads ? await this.#readOnly(block, source, day, sorter.plain ? CHOSEN : unsorted, standby, retry, again && sorter.plain) : this.#leftOut(block, source, day, unsorted));
           continue;
         }
         // Taken off the list as its turn comes; where nobody can sort it after all it goes back on.
         this.#deps.files.setLeft(day, source.id, null);
         await new Promise<void>((read) => {
-          const whole: Promise<void> = this.#runOne(block, source, day, null, null, standby, retry, read)
+          const whole: Promise<void> = this.#marked(source.id, day, () => this.#runOne(block, source, day, null, null, standby, retry, read))
             .catch((): CaptureState => "failed")
             .then((state) => {
               this.#set(source.id, state);
@@ -454,8 +489,10 @@ export class FrontPageRunner {
       // After every read, a single source's Refresh included.
       this.#lateLook(day);
       if (this.#unsorted > 0) {
-        const sources = `${this.#unsorted} more ${this.#unsorted === 1 ? "source was" : "sources were"}`;
-        this.#deps.registry.record({ level: "warn", type: "front_page.not_sorted", msg: `${this.#deps.page ?? "front"}: the model's key or its account can't be used, so ${sources} read and not sorted, with no further call; a Refresh goes on from what was read` });
+        const sources = `${this.#unsorted} ${sorter ? "" : "more "}${this.#unsorted === 1 ? "source was" : "sources were"}`;
+        const why = !sorter ? "the model's key or its account can't be used" : sorter.plain ? "the headlines are shown unsorted, as asked" : `nobody can sort now (${this.#spent ?? "the yes was taken back"})`;
+        const then = !sorter ? "a Refresh goes on from what was read" : "a later run sorts from what was read";
+        this.#deps.registry.record({ level: sorter?.plain ? "info" : "warn", type: "front_page.not_sorted", msg: `${this.#deps.page ?? "front"}: ${why}, so ${sources} read and not sorted, with no further call; ${then}` });
       }
     } finally {
       this.#status = { ...this.#status, running: false, current: null };
@@ -478,6 +515,10 @@ export class FrontPageRunner {
           /* looked at again within the hour */
         }
       }
+    }
+    if (this.#onceMore) {
+      this.#onceMore = false;
+      void this.runAll("refresh", undefined, true);
     }
     return { started: true };
   }
@@ -892,7 +933,9 @@ export class FrontPageRunner {
    * (`claimed: false`). The run row is this node's, as any read of the source is.
    */
   async readFor(source: string, claim?: () => Promise<boolean>, already?: () => boolean, open?: () => boolean): Promise<{ started: boolean; claimed: boolean }> {
-    if (!this.#runnable(source)) return { started: false, claimed: true };
+    const block = this.#deps.block();
+    // The answer to another computer is a sorted page: with nobody to sort it here, no site is opened for it.
+    if (!this.#runnable(source) || (block && this.#sorter(block)?.agreed() === false)) return { started: false, claimed: true };
     const go = async (): Promise<{ started: boolean; claimed: boolean }> => {
       if (claim && !(await claim())) return { started: false, claimed: false };
       // Card LN1d (third round): asked again inside the slot, once the run of this source that stood before it has ended: a source read today is not read a second time.
@@ -934,7 +977,26 @@ export class FrontPageRunner {
     if (entry) entry.state = state;
   }
 
-  /** Card NU8: a source this run doesn't come to, with nobody left to sort it: its row says why, and the page keeps the stories it has. One sorted earlier today stands. */
+  /**
+   * A source's turn with nobody to sort it (contract program-seats §35): it is read and kept, for the page to show its own headlines and for a later run to sort. One visit a day is
+   * all it gets for that: what was read or sorted earlier today is not opened again, but at a press of Refresh by somebody who asked for the headlines unsorted (`again`).
+   */
+  async #readOnly(block: FrontPageConfig, source: FrontPageSource, day: string, why: string, standby: string | null, retry: "read" | "model" | "sort" | null, again: boolean): Promise<SourceState> {
+    const { files } = this.#deps;
+    const sorted = files.readOutput(day, source.id) !== null;
+    const kept = files.readCapture(day, source.id);
+    if (!again) {
+      if (sorted && !kept?.unsorted) return why === CHOSEN ? "ok" : this.#leftOut(block, source, day, why);
+      // Read today, and it had no story link: that row stands, and there is nothing to show or sort.
+      if (kept?.links.length === 0) return "failed";
+    }
+    // Where the reading fails, what was kept before it is still there to be sorted; with nothing kept, a wall met now is this source's own end.
+    files.setLeft(day, source.id, kept && kept.links.length > 0 && (!sorted || kept.unsorted) ? "sort" : null);
+    const open = again || !kept;
+    return this.#runOne(block, source, day, null, null, open ? standby : null, open ? (retry === "read" ? retry : null) : "sort", undefined, why);
+  }
+
+  /** Card NU8: a source this run doesn't open: the yes was taken back, or it was sorted earlier today and stands. Its row says why, and the page keeps the stories it has. */
   #leftOut(block: FrontPageConfig, source: FrontPageSource, day: string, why: string): SourceState {
     const { registry, files } = this.#deps;
     if (files.readLeft(day)[source.id] === undefined) files.setLeft(day, source.id, "read");
@@ -942,6 +1004,18 @@ export class FrontPageRunner {
     const id = registry.store.startFrontPageRun(source.id, day, this.#now().toISOString(), block.model, null);
     registry.store.finishFrontPageRun(id, { state: "failed", reason: why, woke: false, finished_at: this.#now().toISOString() });
     return "failed";
+  }
+
+  /** `read` with the source marked as being read and sorted; not one that showed its own headlines already, which goes on showing them. */
+  async #marked(source: string, day: string, read: () => Promise<CaptureState>): Promise<CaptureState> {
+    const before = this.#deps.files.readCapture(day, source);
+    const output = this.#deps.files.readOutput(day, source);
+    if (before === null || (output && sortedFrom(output, before) === before.capturedAt)) this.#inWork.add(source);
+    try {
+      return await read();
+    } finally {
+      this.#inWork.delete(source);
+    }
   }
 
   async #runOne(
@@ -955,6 +1029,8 @@ export class FrontPageRunner {
     retry: "read" | "model" | "sort" | null = null,
     /** Card NU8: told once the page is read, for a run whose sorting goes on beside the next one. */
     onRead?: () => void,
+    /** Why nobody sorts it: it is read and kept, and nobody is asked. */
+    unsorted: string | null = null,
   ): Promise<CaptureState> {
     const { registry, files } = this.#deps;
     // Card NR1: the last guard. Every way here has asked `#blocked` first; a source that refuses this machine is never opened, and no run row says it was tried.
@@ -981,12 +1057,15 @@ export class FrontPageRunner {
     };
 
     // Card FP1b: the model's second try reads the day's saved capture: the site is not visited again.
-    const saved = retry === "model" || retry === "sort" ? files.readCapture(day, source.id) : null;
+    const before = files.readCapture(day, source.id);
+    const saved = retry === "model" || retry === "sort" ? before : null;
     const captured =
       saved !== null
         ? { state: "ok" as const, reason: null, capture: saved, woke: false }
         : await (this.#deps.capture ?? captureSource)({ registry, files }, block, source, day, standby === null ? {} : { standby: true });
     if (captured.state !== "ok" || !captured.capture) {
+      // A page that came without one story link was written over the day's earlier reading, which is the one worth keeping.
+      if (captured.capture && before && before.links.length > 0) files.writeCapture(day, before);
       const state = finish(captured.state === "ok" ? "failed" : captured.state, captured.reason ?? "no capture", captured.woke);
       // Card FP1b: a read that failed with no request having left this machine is tried once more, later the same day. A wall, a pace, an answer, a reset or a timeout is not.
       if (captured.state === "failed" && reachOf(captured.reason ?? "") === "never_reached") this.#planRetry(source, day, "read");
@@ -998,6 +1077,13 @@ export class FrontPageRunner {
     const measured = { input_bytes: capture.bytes };
     const sorter = this.#sorter(block);
     onRead?.();
+    if (unsorted !== null) {
+      this.#unsorted += 1;
+      const sorted = saved === null ? files.readOutput(day, source.id) : null;
+      if (sorted) files.writeCapture(day, { ...capture, unsorted: before ? sortedFrom(sorted, before) : sorted.generatedAt });
+      files.setLeft(day, source.id, "sort");
+      return finish(unsorted === CHOSEN ? "skipped" : "failed", `${NOT_SORTED}${unsorted}`, captured.woke, measured, true);
+    }
     // Card PA1: no key here, or refused for its key or account a moment ago: the page is read and kept, and nobody is asked for it.
     if (!sorter && this.#refused !== null) {
       this.#unsorted += 1;
@@ -1023,6 +1109,7 @@ export class FrontPageRunner {
         backgroundBytes: block.background_bytes,
         ...(source.google_surface === "youtube" ? { framing: YOUTUBE_FRAMING } : {}),
         ...(source.language ? { language: source.language } : {}),
+        now: () => this.#now(),
       });
       // The output carries its own links, so the archive outlives the capture (M31).
       files.writeOutput(day, { ...edited.output, links: linksFor(edited.output, capture) });
@@ -1056,13 +1143,15 @@ export class FrontPageRunner {
       if (error instanceof NobodySorts) {
         this.#spent = error.message;
         files.setLeft(day, source.id, "sort");
-        return finish("failed", error.message, captured.woke, measured);
+        return finish("failed", `${NOT_SORTED}${error.message}`, captured.woke, measured);
       }
       const reason = error instanceof ModelError ? `model: ${error.message}` : `model: ${(error as Error).message}`;
       if (!sorter && error instanceof ModelError && accountRefusal(error.message) !== null) {
         this.#refused = reason;
         files.setLeft(day, source.id, "sort");
       }
+      // A program whose answer couldn't be used is asked once more by itself (`#sortKept`), from what was kept; after that at a Refresh.
+      if (sorter && error instanceof ModelError) files.setLeft(day, source.id, "sort");
       const state = finish("failed", reason, captured.woke, measured);
       // Card FP1b: a model call that never got out (no name lookup, no network) is made again once, later the same day, from the capture just saved.
       if (error instanceof ModelError && error.reach === "never_reached") this.#planRetry(source, day, "model");
@@ -1337,9 +1426,38 @@ export class FrontPageRunner {
     if (this.#resumeWaiting(block, day, now)) return true;
     // Card FP1b: the one second try of a source whose request never left this machine.
     if (this.#resumeRetries(block, day, now)) return true;
-    if (hourIn(block.timezone, now) !== block.hour || this.#lastScheduledDay === day) return false;
+    if (hourIn(block.timezone, now) !== block.hour || this.#lastScheduledDay === day) return this.#sortKept(block, day, now);
     this.#lastScheduledDay = day;
     void this.runAll("schedule");
+    return true;
+  }
+
+  /** The day whose kept pages were tried since their program was last seen unable to sort: they aren't tried again before that has passed once more. */
+  #keptTried: string | null = null;
+
+  /**
+   * Once a program with the yes can sort again (its allowance is back, somebody signed in), what was read today and left unsorted is sorted by itself, from what was kept; no site is
+   * opened. Once for each such return: a program that stops again in the middle is asked again only after it was seen unable, and then able. Not before the page's hour, whose own run
+   * takes what was kept, nor where the day isn't whole here.
+   */
+  async #sortKept(block: FrontPageConfig, day: string, now: Date): Promise<boolean> {
+    const sorter = this.#sorter(block);
+    const idle = () => !this.#status.running && !this.#status.queued;
+    if (!sorter || sorter.plain || !sorter.reads || !idle() || this.#unfinished[day] !== undefined || hourIn(block.timezone, now) < block.hour) return false;
+    const kept = this.#toSort(block, day);
+    if (kept.length === 0) {
+      this.#keptTried = null;
+      return false;
+    }
+    await sorter.fresh();
+    if (!sorter.able) {
+      this.#keptTried = null;
+      return false;
+    }
+    if (this.#keptTried === day || !idle() || this.#dayNotWhole(block, day) !== null) return false;
+    this.#keptTried = day;
+    this.#deps.registry.record({ level: "info", type: "front_page.sorted_later", msg: `${this.#deps.page ?? "front"}: the stories can be sorted again; ${kept.map((s) => s.id).join(", ")} from what was read earlier today, no site is opened` });
+    void this.runAll("kept");
     return true;
   }
 

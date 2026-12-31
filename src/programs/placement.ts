@@ -114,7 +114,7 @@ export interface Over {
 
 /** What differs between the channels. */
 export interface PlacementKind<Req extends Placeable, Res extends Placed> {
-  /** The request for one candidate: the list dropped, the site, model and effort the candidate's, the one deadline. */
+  /** The request for one candidate: the list dropped, the site, model and effort the candidate's (and its level, where it names one), the one deadline. */
   single(request: Req, candidate: Candidate, deadline: number): Req;
   /** The reason a result is passed over rather than answered, or null: the endings that come before an answer. */
   classify(result: Res, request: Req): Over | null;
@@ -164,7 +164,7 @@ export interface PlacementDeps<Req extends Placeable = ProgramRequest, Res exten
 export const PROGRAM_KIND: PlacementKind<ProgramRequest, TurnResult> = {
   single(request, c, deadline) {
     const { candidates: _list, ...rest } = request;
-    return { ...rest, surface: c.site, deadlineMs: deadline, ...(c.model !== undefined ? { model: c.model } : {}), ...(c.effort !== undefined ? { effort: c.effort } : {}) } as ProgramRequest;
+    return { ...rest, surface: c.site, deadlineMs: deadline, ...(c.model !== undefined ? { model: c.model } : {}), ...(c.effort !== undefined ? { effort: c.effort } : {}), ...(c.permission !== undefined ? { permission: c.permission } : {}) } as ProgramRequest;
   },
   classify: (result) => overReason(result),
   attach: (result, info) => ({ ...result, placement: info }),

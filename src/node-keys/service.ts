@@ -19,7 +19,9 @@ import { KeyStoreError } from "../payments/key-store.ts";
 import { BridgeError } from "../seats/bridge/auth.ts";
 import type { SecretResolver } from "../secrets/index.ts";
 import { BOX_MAX_CHARS, FILE_MAX_BYTES, openBox, sealBox, VALUE_MAX_BYTES, type BoxInside } from "./box.ts";
-import { emptyBox, peerHalf, peerSays, publishHalf, putBox, waitingBoxes, type NodeKeysSession, type PeerSays, type WaitingBox } from "./documents.ts";
+import type { KeyPeer, KeyPost } from "../joining/joining.ts";
+import { VISIT_CHARS, type Said, type ToSend } from "../joining/post.ts";
+import { BOX_LIFE_MS, emptyBox, peerHalf, peerSays, publishHalf, putBox, saidOfKeys, waitingBoxes, type NodeKeysSession, type PeerSays, type WaitingBox } from "./documents.ts";
 import type { HeldKeys, PairState } from "./held.ts";
 import type { KeyCopies } from "../payments/key-copies.ts";
 import { accountIdOf, accountName, configNames, GOG_CLIENT, NOTIFY_URL, TEST_NAME, untickedByDefault, type ConfigName, type KeyKind } from "./names.ts";
@@ -38,6 +40,10 @@ const BOX_AGE_MS = 65 * 60_000;
 /** A key store that did not answer is asked again this seldom: each try may put a password prompt on the owner's screen. A look at the page asks at once. */
 export const STORE_RETRY_MS = 5 * 60_000;
 export const NAMES_PER_PRESS = 64;
+/** What the other joined computers hold is asked for this seldom while nobody looks, for the day one of them is lost (lost.ts). */
+const ALL_EVERY_MS = 3_600_000;
+/** Looks in one go, where more waits than fits into one. */
+const LOOKS_AT_ONCE = 8;
 
 /** Why a box was refused, as the sender's page is told: one fixed word. */
 export const REFUSALS = {
@@ -52,6 +58,7 @@ export const REFUSALS = {
   clock: "the two machines' clocks differ by more than five minutes",
   not_kept: "that machine's key store did not keep it",
   removed: "that account was removed",
+  kept: "somebody there chose to keep the one that computer had",
 } as const;
 export type Refusal = keyof typeof REFUSALS;
 /** Refused without knowing the time inside, so these carry the server's time of the box instead of the sender's. */
@@ -73,6 +80,8 @@ export class NodeKeysError extends Error {
 export interface NodeKeysDeps {
   config: () => ResolvedConfig;
   held: HeldKeys;
+  /** Whether other computers know this one by its key pair (src/joining/joining.ts). */
+  known?: () => boolean;
   /** The daemon's resolver: `.env` first, then what was received. */
   secrets: Pick<SecretResolver, "resolve" | "presence" | "inEnvFile">;
   gogClient: () => string;
@@ -82,9 +91,32 @@ export interface NodeKeysDeps {
   arrived: () => void;
   /** Card NT2: a name was taken and is now kept here (once per arrival, never at a start). Never awaited, never throws into the press. */
   received?: (name: string) => void;
+  /** The computers that joined this one (src/joining/joining.ts): keys go to them by way of the one that keeps their list. */
+  joined?: KeyPost;
+  /** What a joined computer last said of its keys, as a heartbeat would. */
+  heard?: (node: string, name: string, document: Record<string, unknown>) => void;
   /** Card NK3: the payment accounts' keys. Unset, none is asked for, sent or taken. */
   accounts?: Pick<KeyCopies, "rows" | "asks" | "forBox" | "take" | "takeBack" | "deleteAsked">;
   now?: () => number;
+}
+
+/**
+ * How boxes come and go: over the paired service for the nodes this one's config names, or over the computer that keeps the list for those that joined. What decides is
+ * `pinned` in either case; the rest is transport.
+ */
+interface Way {
+  /** What this machine is called inside a box. */
+  self: string;
+  pinned: (node: string) => PublicHalf | null;
+  /** What the owner calls it. */
+  called: (node: string) => string;
+  empty: (box: WaitingBox) => Promise<void>;
+  putAll: (node: string, kid: string, boxes: readonly { name: string; nonce: string; box: string }[], failed: (name: string, error: BridgeError) => void) => Promise<boolean[]>;
+}
+/** A box that would replace a key of this machine's: it waits for a press here (docs/joining-ceremony.md, section 5). */
+interface Offer {
+  box: WaitingBox;
+  inside: BoxInside;
 }
 
 interface Press {
@@ -120,6 +152,13 @@ export class NodeKeys {
   #saidListing = false;
   #timer: ReturnType<typeof setInterval> | null = null;
   #queue: Promise<unknown> = Promise.resolve();
+  /** Of the joined computers: the last look and whether it was answered, what each said, what is dealt with and not yet told, and what waits for a press. */
+  #joinedAt = 0;
+  #joinedOk: boolean | null = null;
+  #allAt = -Infinity;
+  #said: Record<string, Said> = {};
+  #done = new Set<string>();
+  readonly #offers = new Map<string, Offer>();
   #ticking = false;
 
   constructor(deps: NodeKeysDeps) {
@@ -142,6 +181,72 @@ export class NodeKeys {
     return peerNodes(config.holds.peers).filter((node) => node !== config.node);
   }
 
+  #joinedPeers(): KeyPeer[] {
+    return this.#deps.joined?.self() == null ? [] : this.#deps.joined.peers();
+  }
+  #joinedPeer(node: string): KeyPeer | null {
+    return this.#joinedPeers().find(({ id }) => id === node) ?? null;
+  }
+  /** Every other computer keys can go to, by config or joined. */
+  everyPeer(): string[] {
+    return [...this.peers(), ...this.#joinedPeers().map(({ id }) => id)];
+  }
+  /** What a joined computer last said, as a heartbeat; null for any other. */
+  saidBy(node: string): Record<string, unknown> | null {
+    const said = this.#joinedPeer(node) && Object.hasOwn(this.#said, node) ? this.#said[node]! : null;
+    return said && beatOf(said);
+  }
+
+  #overService(session: NodeKeysSession): Way {
+    const { held } = this.#deps;
+    const self = this.#deps.config().node;
+    return {
+      self,
+      pinned: (node) => held.pinned(node),
+      called: (node) => node,
+      empty: (box) => emptyBox(session, box),
+      putAll: async (node, kid, boxes, failed) => {
+        const put: boolean[] = [];
+        for (const { name, nonce, box } of boxes) {
+          try {
+            put.push(await putBox(session, node, name, { nonce, box, from: self, kid }, this.#now()));
+          } catch (error) {
+            if (error instanceof BridgeError) failed(name, error);
+            put.push(false);
+          }
+        }
+        return put;
+      },
+    };
+  }
+  #overList(joined: KeyPost, self: string): Way {
+    return {
+      self,
+      pinned: (node) => {
+        const peer = this.#joinedPeer(node);
+        return peer && { kid: peer.id, publicKey: peer.publicKey };
+      },
+      called: (node) => this.#joinedPeer(node)?.name ?? "a computer that has left",
+      empty: async (box) => void this.#done.add(box.path),
+      putAll: async (node, _kid, boxes) => {
+        const put: boolean[] = [];
+        // As many in one visit as fit.
+        for (let at = 0; at < boxes.length; ) {
+          const some: ToSend[] = [];
+          for (let size = 0; at + some.length < boxes.length; ) {
+            const next = boxes[at + some.length]!;
+            size += next.box.length;
+            if (some.length > 0 && size > VISIT_CHARS) break;
+            some.push({ to: node, name: next.name, nonce: next.nonce, box: next.box });
+          }
+          put.push(...(await joined.put(some).catch(() => some.map(() => false))));
+          at += some.length;
+        }
+        return put;
+      },
+    };
+  }
+
   #names(): ConfigName[] {
     return configNames(this.#deps.config());
   }
@@ -159,7 +264,7 @@ export class NodeKeys {
   /** The upkeep: the pair, the public half, the presence of names, the boxes. Never throws, never overlaps itself. */
   async tick(): Promise<void> {
     // Card TH1: a machine without peers has no upkeep to do, but its list of what it lacks still asks which names it holds: that look is made here, kept apart from the upkeep's own.
-    if (this.peers().length === 0) return this.#lookAlone();
+    if (this.everyPeer().length === 0) return this.#lookAlone();
     if (this.#ticking) return;
     this.#ticking = true;
     try {
@@ -188,9 +293,63 @@ export class NodeKeys {
     if (held.row(TEST_NAME) && !this.#testAsked()) await held.remove(TEST_NAME);
     // Not before this start's first look: the rest of a press may be waiting.
     if (this.#lookedAt !== 0) this.#settlePresses();
+    if (this.#pair !== "ready") return;
+    // Either way by itself: one that fails doesn't keep the other from its boxes.
+    const failed: unknown[] = [];
+    await this.#overJoined().catch((error: unknown) => failed.push(error));
+    if (this.peers().length > 0) await this.#overBridge().catch((error: unknown) => failed.push(error));
+    if (failed.length > 0) throw failed.find((error) => error instanceof KeyStoreError) ?? failed[0];
+  }
+
+  /** The joined computers: says what is here, takes what waits, and says once more what became of it. */
+  async #overJoined(): Promise<void> {
+    const { joined } = this.#deps;
+    const self = joined?.self() ?? null;
+    if (!joined || self === null || this.#joinedPeers().length === 0) {
+      this.#said = {};
+      this.#done.clear();
+      return this.#offers.clear();
+    }
+    const now = this.#now();
+    for (const [id, { box, inside }] of this.#offers) if (now - inside.sealedAt > BOX_LIFE_MS || this.#joinedPeer(box.from) === null) this.#offers.delete(id);
+    const soon = now < this.#soonUntil;
+    // The page was just opened, and the last look didn't ask what the others have: asked now, so that the page's first answer has it.
+    const opened = soon && this.#joinedOk === true && this.#allAt < this.#joinedAt;
+    if (this.#joinedAt !== 0 && !opened && now - this.#joinedAt < (soon ? LOOK_SOON_MS : LOOK_IDLE_MS)) return;
+    this.#joinedAt = now;
+    const way = this.#overList(joined, self);
+    const all = soon || now - this.#allAt >= ALL_EVERY_MS;
+    for (let looks = 0, more = true; more && looks < LOOKS_AT_ONCE; looks++) {
+      const done = [...this.#done];
+      let look: Awaited<ReturnType<KeyPost["look"]>>;
+      try {
+        look = await joined.look({ says: this.#saysHere(), done, have: [...this.#offers.keys()], all: all && looks === 0 });
+      } catch {
+        // Off, asleep, or its disk full: asked again at the next look. The page says it.
+        this.#joinedOk = false;
+        return;
+      }
+      this.#joinedOk = true;
+      for (const id of done) this.#done.delete(id);
+      if (all && looks === 0) this.#allAt = now;
+      if (look.said) {
+        this.#said = look.said;
+        for (const { id, name } of this.#joinedPeers()) if (look.said[id]) this.#deps.heard?.(id, name, beatOf(look.said[id]));
+      }
+      const boxes = look.boxes
+        .filter(({ id }) => !this.#done.has(id) && !this.#offers.has(id))
+        .map(({ id, name, from, nonce, box, at }): WaitingBox => ({ path: id, updateTime: "", name, from, kid: "", nonce, box, sealedAt: at }));
+      if (boxes.length > 0) await this.#take(way, boxes);
+      more = look.more || this.#done.size > 0 || boxes.length > 0;
+    }
+    this.#settlePresses();
+  }
+
+  async #overBridge(): Promise<void> {
+    const { held } = this.#deps;
     const session = this.#deps.session();
     const half = held.half();
-    if (!session || !half || this.#pair !== "ready") return;
+    if (!session || !half) return;
     const mark = `${session.owner} ${half.kid}`;
     if (this.#published !== mark) {
       await publishHalf(session, this.#deps.config().node, half);
@@ -216,7 +375,7 @@ export class NodeKeys {
       }
       return;
     }
-    if (boxes.length > 0) await this.#take(session, boxes);
+    if (boxes.length > 0) await this.#take(this.#overService(session), boxes, session);
     this.#settlePresses();
   }
 
@@ -249,26 +408,27 @@ export class NodeKeys {
 
   // ---- receiving
 
-  async #take(session: NodeKeysSession, boxes: WaitingBox[]): Promise<void> {
+  /** `session`: only over the paired service, where the made-up name is taken from a node that isn't confirmed. */
+  async #take(way: Way, boxes: WaitingBox[], session: NodeKeysSession | null = null): Promise<void> {
     const { held } = this.#deps;
     const mine = await this.#privateHalf();
     this.#soonUntil = this.#now() + LOOK_SOON_FOR_MS;
     const opened: { box: WaitingBox; inside: BoxInside }[] = [];
     const halves = new Map<string, PublicHalf | null>();
     for (const box of boxes) {
-      const test = box.name === TEST_NAME && this.#testAsked() && this.peers().includes(box.from);
+      const test = session !== null && box.name === TEST_NAME && this.#testAsked() && this.peers().includes(box.from);
       if (!halves.has(box.from)) {
         // The pinned half, never the published one; the made-up name alone is opened without a confirmation.
-        halves.set(box.from, held.pinned(box.from));
+        halves.set(box.from, way.pinned(box.from));
       }
-      const from = halves.get(box.from) ?? (test ? await peerHalf(session, box.from) : null);
+      const from = halves.get(box.from) ?? (test ? await peerHalf(session!, box.from) : null);
       if (!from) {
-        await this.#refuse(session, box, box.sealedAt, "unconfirmed", false);
+        await this.#refuse(way, box, box.sealedAt, "unconfirmed", false);
         continue;
       }
       const inside = await openBox(box, mine, from.publicKey);
-      if (!inside) await this.#refuse(session, box, box.sealedAt, "unreadable", false);
-      else if (inside.name !== box.name || inside.node !== this.#deps.config().node || inside.from !== box.from) await this.#refuse(session, box, inside.sealedAt, "mismatch", false);
+      if (!inside) await this.#refuse(way, box, box.sealedAt, "unreadable", false);
+      else if (inside.name !== box.name || inside.node !== way.self || inside.from !== box.from) await this.#refuse(way, box, inside.sealedAt, "mismatch", false);
       else opened.push({ box, inside });
     }
     opened.sort((a, b) => a.inside.sealedAt - b.inside.sealedAt);
@@ -278,48 +438,83 @@ export class NodeKeys {
       const already = held.takenAt(inside.name);
       if (inside.sealedAt === already) {
         // Taken before a stop kept it from being emptied.
-        await emptyBox(session, box);
+        await way.empty(box);
         this.#settle(inside);
         continue;
       }
       const why = newest.get(inside.name) !== row || inside.sealedAt < already ? "old" : await this.#refusal(box, inside);
       if (why) {
-        await this.#refuse(session, box, inside.sealedAt, why, why !== "old" && why !== "clock");
+        await this.#refuse(way, box, inside.sealedAt, why, why !== "old" && why !== "clock");
         this.#settle(inside);
         continue;
       }
-      try {
-        if (inside.kind === "account") {
-          const no = await this.#takeAccount(inside);
-          if (no) {
-            await this.#refuse(session, box, inside.sealedAt, no, no !== "not_kept");
-            this.#settle(inside);
-            continue;
-          }
-          held.noteTaken(inside.name, inside.sealedAt);
-          this.#deps.record({ level: "info", type: "node_keys.received", msg: `${inside.name} came from ${inside.from} and is in this machine's key store` });
-          this.#settle(inside);
-          await emptyBox(session, box);
-          continue;
+      if (session === null && (await this.#wouldReplace(inside))) {
+        // One newer than what waits under this name takes its place.
+        for (const [id, offer] of this.#offers) {
+          if (offer.inside.name !== inside.name) continue;
+          this.#offers.delete(id);
+          await this.#refuse(way, offer.box, offer.inside.sealedAt, "old", false);
         }
-        await held.store(inside.name, inside.kind, inside.content, inside.from, inside.sealedAt);
-      } catch (error) {
-        // A key store that is locked now may open within the box's hour, so the box stays; any other failure is the sender's to know.
-        if (error instanceof KeyStoreError && error.code !== "failed") throw error;
-        await this.#refuse(session, box, inside.sealedAt, "not_kept", false);
+        this.#offers.set(box.path, { box, inside });
+        this.#deps.record({ level: "info", type: "node_keys.offered", msg: `${inside.name} came from ${way.called(inside.from)} and would replace the one here, so it waits for a press on this computer's Keys page` });
         this.#settle(inside);
         continue;
       }
-      this.#here[inside.name] = true;
-      try {
-        this.#deps.received?.(inside.name);
-      } catch {
-        // What a machine does with an arrival is its own; the press goes on.
-      }
-      this.#deps.record({ level: "info", type: "node_keys.received", msg: `${inside.name} came from ${inside.from} and is in this machine's ${inside.kind === "file" ? "files" : "key store"}` });
-      this.#settle(inside);
-      await emptyBox(session, box);
+      await this.#keep(way, box, inside);
     }
+  }
+
+  /** Whether another key than this one would have to go for it. */
+  async #wouldReplace(inside: BoxInside): Promise<boolean> {
+    if (!inside.replace || inside.name === TEST_NAME) return false;
+    const id = accountIdOf(inside.name);
+    if (id !== null) {
+      if (this.#deps.accounts?.rows().find((row) => row.id === id)?.state !== "here") return false;
+      return (await this.#deps.accounts.forBox(id))?.value !== inside.content.toString("utf8");
+    }
+    if (inside.kind === "file") {
+      const path = this.#deps.held.pathOf(inside.name);
+      return existsSync(path) && !(await readFile(path).catch(() => Buffer.alloc(0))).equals(inside.content);
+    }
+    if (inside.name === NOTIFY_URL && this.#notifyLiteral() !== null) return true;
+    return this.#deps.held.has(inside.name) && (await this.#deps.held.get(inside.name)) !== inside.content.toString("utf8");
+  }
+
+  /** One box's key put where it belongs, and the box emptied. */
+  async #keep(way: Way, box: WaitingBox, inside: BoxInside): Promise<void> {
+    const { held } = this.#deps;
+    const from = way.called(inside.from);
+    try {
+      if (inside.kind === "account") {
+        const no = await this.#takeAccount(inside, from);
+        if (no) {
+          await this.#refuse(way, box, inside.sealedAt, no, no !== "not_kept");
+          this.#settle(inside);
+          return;
+        }
+        held.noteTaken(inside.name, inside.sealedAt);
+        this.#deps.record({ level: "info", type: "node_keys.received", msg: `${inside.name} came from ${from} and is in this machine's key store` });
+        this.#settle(inside);
+        await way.empty(box);
+        return;
+      }
+      await held.store(inside.name, inside.kind, inside.content, from, inside.sealedAt);
+    } catch (error) {
+      // A key store that is locked now may open within the box's hour, so the box stays; any other failure is the sender's to know.
+      if (error instanceof KeyStoreError && error.code !== "failed") throw error;
+      await this.#refuse(way, box, inside.sealedAt, "not_kept", false);
+      this.#settle(inside);
+      return;
+    }
+    this.#here[inside.name] = true;
+    try {
+      this.#deps.received?.(inside.name);
+    } catch {
+      // What a machine does with an arrival is its own; the press goes on.
+    }
+    this.#deps.record({ level: "info", type: "node_keys.received", msg: `${inside.name} came from ${from} and is in this machine's ${inside.kind === "file" ? "files" : "key store"}` });
+    this.#settle(inside);
+    await way.empty(box);
   }
 
   async #refusal(box: WaitingBox, inside: BoxInside): Promise<Refusal | null> {
@@ -342,17 +537,17 @@ export class NodeKeys {
     return null;
   }
 
-  async #takeAccount(inside: BoxInside): Promise<Refusal | null> {
+  async #takeAccount(inside: BoxInside, from: string): Promise<Refusal | null> {
     const { provider, keyAt } = inside.account!;
     // A key said to have been entered after it was sealed is not believed: it would outrank every later one.
     if (Date.parse(keyAt) > inside.sealedAt + CLOCK_MS) return "clock";
-    return this.#deps.accounts!.take({ id: accountIdOf(inside.name)!, provider, keyAt, from: inside.from, replace: inside.replace, value: inside.content.toString("utf8") });
+    return this.#deps.accounts!.take({ id: accountIdOf(inside.name)!, provider, keyAt, from, replace: inside.replace, value: inside.content.toString("utf8") });
   }
 
-  async #refuse(session: NodeKeysSession, box: WaitingBox, sent: number, why: Refusal, final: boolean): Promise<void> {
+  async #refuse(way: Way, box: WaitingBox, sent: number, why: Refusal, final: boolean): Promise<void> {
     this.#deps.held.noteRefused(box.name, box.from, sent, why, final);
-    this.#deps.record({ level: "warn", type: "node_keys.refused", msg: `${box.name} from ${box.from} was not taken: ${why}` });
-    await emptyBox(session, box);
+    this.#deps.record({ level: "warn", type: "node_keys.refused", msg: `${box.name} from ${way.called(box.from)} was not taken: ${why}` });
+    await way.empty(box);
   }
 
   /** One name of a press is dealt with, taken or not. */
@@ -386,13 +581,20 @@ export class NodeKeys {
 
   /** This node's lines in its own heartbeat: names, times and node ids. */
   heartbeat(): Record<string, unknown> {
-    if (this.peers().length === 0) return {};
+    return this.peers().length === 0 ? {} : { nodeKeys: { ...this.#lines(), confirmed: this.#deps.held.confirmed() } };
+  }
+  /** The same for the joined computers, with what waits here for a press. */
+  #saysHere(): Record<string, unknown> {
+    const { asks, holds, refused } = this.#lines();
+    // So many are more than any config names; a longer list wouldn't fit into a visit.
+    return { asks: asks.slice(0, 100), holds: holds.slice(0, 100), refused, waits: [...this.#offers.values()].map(({ inside }) => ({ name: inside.name, sent: new Date(inside.sealedAt).toISOString() })) };
+  }
+  #lines() {
     const names = this.#names();
     const { held } = this.#deps;
     const accounts = this.#deps.accounts?.rows() ?? [];
     const sentOf = (name: string): string | null => (held.takenAt(name) > 0 ? new Date(held.takenAt(name)).toISOString() : null);
     return {
-      nodeKeys: {
         asks: [...names.filter((row) => this.#here[row.name] === false || (row.name === TEST_NAME && this.#testAsked())).map((row) => row.name), ...accounts.filter((row) => row.state !== "here").map((row) => accountName(row.id))],
         holds: names
           .filter((row) => this.#here[row.name] === true)
@@ -402,18 +604,16 @@ export class NodeKeys {
           })
           .concat(accounts.filter((row) => row.state === "here").map((row) => ({ name: accountName(row.id), at: null, sent: row.from === null ? null : sentOf(accountName(row.id)) }))),
         refused: held.refused().map((row) => ({ name: row.name, sent: new Date(row.sent).toISOString(), why: row.why })),
-        confirmed: held.confirmed(),
-      },
     };
   }
 
-  #code(node: string, half: PublicHalf): Promise<string> {
+  #code(node: string, half: PublicHalf, self = this.#deps.config().node): Promise<string> {
     const own = this.#deps.held.half();
     if (!own) throw new NodeKeysError(409, "no_pair", "this machine has no key pair yet");
-    const id = `${own.publicKey} ${node} ${half.publicKey}`;
+    const id = `${self} ${own.publicKey} ${node} ${half.publicKey}`;
     let code = this.#codes.get(id);
     if (!code) {
-      code = pairingCode({ node: this.#deps.config().node, publicKey: own.publicKey }, { node, publicKey: half.publicKey });
+      code = pairingCode({ node: self, publicKey: own.publicKey }, { node, publicKey: half.publicKey });
       // Kept, since it costs a third of a second; a key swapped back and forth does not grow it without end.
       if (this.#codes.size >= 16) this.#codes.clear();
       this.#codes.set(id, code);
@@ -455,10 +655,11 @@ export class NodeKeys {
     const session = this.#deps.session();
     const names = this.#names();
     const here = await this.#presence();
+    const joined = this.#joinedPeers();
     return {
       node: config.node,
-      ready: session !== null && this.#pair === "ready" && this.#trouble === null,
-      why: this.#trouble ? TROUBLE[this.#trouble] : this.#pair === "lost" ? "this machine's own key pair is no longer in its key store" : session ? null : "this computer is not paired",
+      ready: (session !== null || joined.length > 0) && this.#pair === "ready" && this.#trouble === null,
+      why: this.#trouble ? TROUBLE[this.#trouble] : this.#pair === "lost" ? "this machine's own key pair is no longer in its key store" : session || joined.length > 0 ? null : "this computer is not paired",
       pairLost: this.#pair === "lost",
       listing: this.#listing && { ...this.#listing, at: new Date(this.#listing.at).toISOString() },
       names: names.map((row) => {
@@ -468,7 +669,8 @@ export class NodeKeys {
       // Card NK3: label and provider, for the owner; the names carry ids only.
       accounts: (this.#deps.accounts?.rows() ?? []).map((row) => ({ ...row, name: accountName(row.id) })),
       removedElsewhere: this.#deps.accounts?.asks() ?? [],
-      peers: await Promise.all(this.peers().map((node) => this.#peerView(session, node, names, here))),
+      peers: await Promise.all([...this.peers().map((node) => this.#peerView(session, node, names, here)), ...joined.map((peer) => this.#joinedView(peer, names, here))]),
+      offers: [...this.#offers].map(([id, offer]) => this.#offerView(id, offer)),
     };
   }
 
@@ -484,6 +686,45 @@ export class NodeKeys {
     }
     const pinned = held.pinned(node);
     const state = !half ? "no_key" : !pinned ? "unconfirmed" : pinned.publicKey !== half.publicKey ? "changed" : "confirmed";
+    return {
+      node,
+      state,
+      code: half && this.#pair === "ready" ? await this.#code(node, half) : null,
+      confirmedThere: says.confirmed.includes(this.#deps.config().node),
+      speaks: says.speaks,
+      lastSeen: says.lastSeen === null ? null : new Date(says.lastSeen).toISOString(),
+      names: this.#rows(node, says, names, here),
+    };
+  }
+
+  /** One of the computers that joined this one: compared by joining, or known by the word of the one that keeps the list. */
+  async #joinedView(peer: KeyPeer, names: ConfigName[], here: Record<string, boolean>): Promise<Record<string, unknown>> {
+    const said = this.saidBy(peer.id);
+    const says = saidOfKeys(said ?? {});
+    return {
+      node: peer.id,
+      name: peer.name,
+      state: peer.another ? "another" : "joined",
+      code: this.#pair === "ready" && this.#deps.held.half() ? await this.#joinedCode(peer) : null,
+      confirmedThere: true,
+      speaks: says.speaks,
+      lastSeen: says.lastSeen === null ? null : new Date(says.lastSeen).toISOString(),
+      letIn: { by: peer.by, at: peer.at, first: this.#deps.held.sentTo(peer.id) === null },
+      reached: this.#joinedOk !== false,
+      names: this.#rows(peer.id, says, names, here),
+    };
+  }
+  #joinedCode(peer: KeyPeer): Promise<string> {
+    return this.#code(peer.id, { kid: peer.id, publicKey: peer.publicKey }, this.#deps.joined!.self()!);
+  }
+  #offerView(id: string, { inside }: Offer): { id: string; name: string; label: string; from: string; at: string } {
+    const account = this.#deps.accounts?.rows().find((row) => row.id === accountIdOf(inside.name));
+    return { id, name: inside.name, label: account?.label ?? inside.name, from: this.#joinedPeer(inside.from)?.name ?? "a computer that has left", at: new Date(inside.sealedAt).toISOString() };
+  }
+
+  /** Each name as it stands here and there. */
+  #rows(node: string, says: PeerSays, names: ConfigName[], here: Record<string, boolean>) {
+    const { held } = this.#deps;
     const holds = new Map(says.holds.map((row) => [row.name, row]));
     const asks = new Set(says.asks);
     const known = new Map(names.map((row) => [row.name, row]));
@@ -507,7 +748,7 @@ export class NodeKeys {
             ? null
             : {
                 at: new Date(sent).toISOString(),
-                state: refused ? "refused" : holds.get(name)?.sent === sent ? "received" : old ? "expired" : "waiting",
+                state: refused ? "refused" : holds.get(name)?.sent === sent ? "received" : says.waits.some((row) => row.name === name && row.sent === sent) ? "asks" : old ? "expired" : "waiting",
                 why: refused ? (REFUSALS[refused.why as Refusal] ?? "it was refused there") : null,
               },
       };
@@ -524,15 +765,7 @@ export class NodeKeys {
     ];
     // What is missing there comes first, then by name.
     rows.sort((a, b) => Number(b.there === "lacks") - Number(a.there === "lacks") || (a.name < b.name ? -1 : 1));
-    return {
-      node,
-      state,
-      code: half && this.#pair === "ready" ? await this.#code(node, half) : null,
-      confirmedThere: says.confirmed.includes(this.#deps.config().node),
-      speaks: says.speaks,
-      lastSeen: says.lastSeen === null ? null : new Date(says.lastSeen).toISOString(),
-      names: rows,
-    };
+    return rows;
   }
 
   // ---- the owner's presses (the route has already asked who is pressing)
@@ -547,6 +780,12 @@ export class NodeKeys {
   /** `code` is the one the owner's page showed: a half swapped between the owner's look and the owner's press is refused. */
   confirm(node: string, code: unknown): Promise<void> {
     return this.#alone(async () => {
+      const peer = this.#joinedPeer(node);
+      if (peer) {
+        if (!codesMatch(await this.#joinedCode(peer), code)) throw new NodeKeysError(409, "code_changed", "the code is no longer the one the page showed; look at both machines again");
+        this.#deps.joined!.compared(node);
+        return this.#deps.record({ level: "info", type: "node_keys.confirmed", msg: `${peer.name} was compared and confirmed on this machine's page` });
+      }
       const session = this.#peer(node);
       await this.#privateHalf();
       const half = await peerHalf(session, node);
@@ -560,6 +799,7 @@ export class NodeKeys {
 
   unconfirm(node: string): Promise<boolean> {
     return this.#alone(async () => {
+      if (this.#joinedPeer(node)) throw new NodeKeysError(409, "joined", "that computer belongs with this one; take it away under \"My computers\", and nothing more is sent to it");
       const was = this.#deps.held.unpin(node);
       if (was) this.#deps.record({ level: "info", type: "node_keys.unconfirmed", msg: `${node}'s confirmation was taken away on this machine's page: nothing more is sent to it or taken from it` });
       return was;
@@ -569,6 +809,7 @@ export class NodeKeys {
   newPair(): Promise<void> {
     return this.#alone(async () => {
       if (this.#deps.held.unreadable) throw new NodeKeysError(409, "state", TROUBLE.state);
+      if (this.#deps.known?.()) throw new NodeKeysError(409, "joined", "your other computers know this one by its key, so it can't get a new one while they belong together; under \"My computers\", take the others away or leave them first");
       await this.#deps.held.newPair();
       this.#pair = "ready";
       this.#deps.record({ level: "info", type: "node_keys.pair", msg: "this machine has a new key pair; every other machine is to be confirmed again" });
@@ -577,6 +818,16 @@ export class NodeKeys {
 
   send(node: string, request: { code: unknown; names: readonly string[]; replace: boolean }): Promise<{ name: string; result: SendResult }[]> {
     return this.#alone(async () => {
+      const names = [...new Set(request.names)];
+      if (names.length === 0 || names.length > NAMES_PER_PRESS || names.includes(TEST_NAME)) throw new NodeKeysError(400, "bad_names", "tick at least one name");
+      const peer = this.#joinedPeer(node);
+      if (peer) {
+        const { joined } = this.#deps;
+        if (peer.another) throw new NodeKeysError(409, "another", `this isn't the ${peer.name} you sent keys to before; compare the 16 characters on both screens first`);
+        if (!codesMatch(await this.#joinedCode(peer), request.code)) throw new NodeKeysError(409, "code_changed", "that computer's key is no longer the one the page showed; look at the page again");
+        this.#joinedAt = Math.min(this.#joinedAt, this.#now() - LOOK_IDLE_MS + LOOK_SOON_MS);
+        return await this.#send(this.#overList(joined!, joined!.self()!), node, { kid: peer.id, publicKey: peer.publicKey }, names, request.replace);
+      }
       const session = this.#peer(node);
       const pinned = this.#deps.held.pinned(node);
       if (!pinned) throw new NodeKeysError(409, "unconfirmed", `${node} has not been confirmed on this machine`);
@@ -585,9 +836,7 @@ export class NodeKeys {
       if (!codesMatch(await this.#code(node, pinned), request.code)) throw new NodeKeysError(409, "code_changed", "the code is no longer the one the page showed; look at both machines again");
       const says = await peerSays(session, node);
       if (!says.confirmed.includes(this.#deps.config().node)) throw new NodeKeysError(409, "unconfirmed_there", `${node} has not confirmed this machine yet; press Confirm on its page too`);
-      const names = [...new Set(request.names)];
-      if (names.length === 0 || names.length > NAMES_PER_PRESS || names.includes(TEST_NAME)) throw new NodeKeysError(400, "bad_names", "tick at least one name");
-      return await this.#send(session, node, pinned, names, request.replace);
+      return await this.#send(this.#overService(session), node, pinned, names, request.replace);
     });
   }
 
@@ -599,11 +848,11 @@ export class NodeKeys {
       const [half, says] = await Promise.all([peerHalf(session, node), peerSays(session, node)]);
       if (!half) throw new NodeKeysError(409, "no_key", `${node} has not published a key yet`);
       if (!says.asks.includes(TEST_NAME)) throw new NodeKeysError(409, "test_not_asked", `${node} does not ask for the made-up name`);
-      return await this.#send(session, node, this.#deps.held.pinned(node) ?? half, [TEST_NAME], true);
+      return await this.#send(this.#overService(session), node, this.#deps.held.pinned(node) ?? half, [TEST_NAME], true);
     });
   }
 
-  async #send(session: NodeKeysSession, node: string, to: PublicHalf, names: readonly string[], replace: boolean): Promise<{ name: string; result: SendResult }[]> {
+  async #send(way: Way, node: string, to: PublicHalf, names: readonly string[], replace: boolean): Promise<{ name: string; result: SendResult }[]> {
     const mine = await this.#privateHalf();
     const known = new Map(this.#names().map((row) => [row.name, row]));
     const results = new Map<string, SendResult>();
@@ -621,24 +870,21 @@ export class NodeKeys {
       if (typeof content === "string") results.set(name, content);
       else ready.push({ name, kind: own!.kind, content });
     }
-    const from = this.#deps.config().node;
     const press = { id: randomBytes(8).toString("hex"), of: ready.length };
+    const sealed: { name: string; nonce: string; box: string; sealedAt: number }[] = [];
     for (const { name, kind, content, account } of ready) {
-      const now = this.#now();
-      const sealedAt = Math.max(now, (this.#deps.held.sentAt(node, name) ?? 0) + 1);
-      let result: SendResult = "failed";
-      try {
-        const sealed = await sealBox({ name, node, from, kind, sealedAt, press, replace, content, ...(account ? { account } : {}) }, mine, to.publicKey);
-        if (sealed.box.length > BOX_MAX_CHARS) result = "too_large";
-        else if (await putBox(session, node, name, { ...sealed, from, kid: to.kid }, now)) result = "sent";
-      } catch (error) {
-        if (error instanceof BridgeError) this.#deps.record({ level: "warn", type: "node_keys.not_sent", msg: `${name} could not be sent to ${node} (status ${error.status})` });
-      }
-      results.set(name, result);
-      if (result === "sent") {
-        this.#deps.held.noteSent(node, name, sealedAt);
-        this.#deps.record({ level: "info", type: "node_keys.sent", msg: `${name} was sent to ${node}` });
-      }
+      const sealedAt = Math.max(this.#now(), (this.#deps.held.sentAt(node, name) ?? 0) + 1);
+      const box = await sealBox({ name, node, from: way.self, kind, sealedAt, press, replace, content, ...(account ? { account } : {}) }, mine, to.publicKey);
+      if (box.box.length > BOX_MAX_CHARS) results.set(name, "too_large");
+      else sealed.push({ name, ...box, sealedAt });
+    }
+    const called = way.called(node);
+    const put = await way.putAll(node, to.kid, sealed, (name, error) => this.#deps.record({ level: "warn", type: "node_keys.not_sent", msg: `${name} could not be sent to ${called} (status ${error.status})` }));
+    for (const [i, { name, sealedAt }] of sealed.entries()) {
+      results.set(name, put[i] ? "sent" : "failed");
+      if (!put[i]) continue;
+      this.#deps.held.noteSent(node, name, sealedAt);
+      this.#deps.record({ level: "info", type: "node_keys.sent", msg: `${name} was sent to ${called}` });
     }
     return names.map((name) => ({ name, result: results.get(name) ?? "failed" }));
   }
@@ -665,6 +911,41 @@ export class NodeKeys {
     }
   }
 
+  /** What waits for a press here, by its id; for the window's words. */
+  offer(id: string): { name: string; label: string; from: string } {
+    const offer = this.#offers.get(id);
+    if (!offer) throw new NodeKeysError(404, "unknown_offer", "that key no longer waits here; look at the page again");
+    return this.#offerView(id, offer);
+  }
+  /** "Take it" or "Keep mine": what a joined computer sent takes the place of the key here, or doesn't. */
+  answerOffer(id: string, take: boolean): Promise<{ taken: boolean }> {
+    return this.#alone(async () => {
+      this.offer(id);
+      const { box, inside } = this.#offers.get(id)!;
+      const { joined, held } = this.#deps;
+      const self = joined?.self() ?? null;
+      const peer = this.#joinedPeer(inside.from);
+      if (!joined || self === null || !peer) {
+        this.#offers.delete(id);
+        throw new NodeKeysError(409, "left", "the computer that sent it no longer belongs with this one, so its key isn't taken");
+      }
+      const way = this.#overList(joined, self);
+      this.#joinedAt = 1;
+      const why = !take ? "kept" : inside.sealedAt < held.takenAt(inside.name) ? "old" : await this.#refusal(box, inside);
+      if (why) {
+        this.#offers.delete(id);
+        await this.#refuse(way, box, inside.sealedAt, why, why === "kept");
+        this.#settle(inside);
+        if (!take) return { taken: false };
+        throw new NodeKeysError(409, why, `it wasn't taken: ${REFUSALS[why]}`);
+      }
+      // A key store that is locked throws here, and the key goes on waiting.
+      await this.#keep(way, box, inside);
+      this.#offers.delete(id);
+      return { taken: held.takenAt(inside.name) === inside.sealedAt };
+    });
+  }
+
   /** A received name removed from this machine; what `.env` holds is never touched. */
   remove(name: string): Promise<boolean> {
     return this.#alone(async () => {
@@ -680,3 +961,6 @@ export class NodeKeys {
     return this.#alone(async () => (await this.#deps.accounts?.deleteAsked(id)) ?? false);
   }
 }
+
+/** What a joined computer said, in the form of a heartbeat. */
+const beatOf = ({ at, says }: Said): Record<string, unknown> => ({ lastSeen: new Date(at).toISOString(), nodeKeys: says });

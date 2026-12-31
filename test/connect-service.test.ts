@@ -9,12 +9,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { registerBridgeRoutes, type ServiceSettings } from "../src/api/bridge.ts";
 import { Presses, type Question } from "../src/api/press.ts";
 import { ASK_ORDER } from "../src/ask/order.ts";
+import { buildCatalog } from "../src/programs/catalog.ts";
 import { claudeAdapter } from "../src/programs/claude-code.ts";
 import { answersCatalog, AskService, type AskDeps } from "../src/ask/index.ts";
 import { firstConfigText } from "../src/config/first.ts";
 import { parseConfig } from "../src/config/load.ts";
 import { withoutService, withService, writeService, writeWithoutService } from "../src/config/set-owner.ts";
 import { ConfigStore } from "../src/config/store.ts";
+import { Kept } from "../src/programs/keep.ts";
 import type { SurfaceHeartbeat } from "../src/programs/service.ts";
 import { type ProgramRequest, renderInput, type Surface, type TurnResult } from "../src/programs/types.ts";
 import { PAIRED_SERVICE, readService, type ServiceConfig } from "../src/seats/bridge/connect.ts";
@@ -162,6 +164,13 @@ describe("what a connected computer lends", () => {
     expect(await ran[0]!.beforeStart!()).toBeNull();
   });
 
+  it("is asked to leave nothing where the request is, and says what stayed where the request looks for it (contract program-seats §37)", async () => {
+    const kept = new Kept();
+    const { ran } = await run(service({ "claude-code": beat() }), request({ keep: false, kept }));
+    expect(ran[0]).toMatchObject({ keep: false });
+    expect(ran[0]!.kept).toBe(kept);
+  });
+
   it("is no tool at all where none is asked for", async () => {
     const { ran } = await run(service({ "claude-code": beat() }), request({ tools: ["none"] }));
     expect(ran[0]).toMatchObject({ tools: ["none"], sealed: true });
@@ -197,6 +206,10 @@ describe("what a connected computer lends", () => {
   it("is published so: the web or nothing, no file and no level", () => {
     const doc = { site: "claude-code" as Surface, tools: ["shell", "file reads", "web search", "web fetch", "none", "mcp:notes"].map((label) => ({ label })), permissions: ["plan", "bypassPermissions"], takes: { files: true }, models: [1] };
     expect(answersCatalog(doc)).toEqual({ site: "claude-code", tools: [{ label: "web search" }, { label: "web fetch" }, { label: "none" }], permissions: [], models: [1] });
+    // Codex's own words speak of the shell an ordinary turn keeps; held as here it has none.
+    const codex = answersCatalog(buildCatalog("codex", { parallel: 1, readAt: new Date(0), codexHome: "/nowhere", mcpNames: [] }));
+    expect(codex.tools.map((t) => t.label)).toEqual(["web search", "none"]);
+    for (const tool of codex.tools) expect(tool.does).toMatch(/no shell/);
   });
 
   it("is no command either: a question that is one, as it came, starts Claude Code with its commands off", async () => {

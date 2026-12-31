@@ -396,11 +396,14 @@ export class AskService {
   }
 }
 
+/** What codex's two are here, where every such turn is held (`fromCloud`); its own words speak of the shell an ordinary turn keeps. */
+const CODEX_HELD: Readonly<Record<string, string>> = { "web search": "searches the live web; no shell, and no file of this computer", [NONE_TOOL]: "no tools at all: no shell, no files, no web; the turn only answers from what it is given" };
+
 /** A program's catalog as a computer that lends the cloud answers and no tools publishes it: the web, no files and no level to choose. */
 export function answersCatalog<T extends { site: Surface; tools: { label: string }[]; permissions: string[]; takes?: unknown }>(doc: T): T {
   const web = ASK_ORDER.find((row) => row.surface === doc.site)?.tools ?? [];
   const { takes: _takes, ...rest } = doc;
-  return { ...rest, tools: doc.tools.filter((t) => t.label === NONE_TOOL || web.includes(t.label)), permissions: [] } as unknown as T;
+  return { ...rest, tools: doc.tools.filter((t) => t.label === NONE_TOOL || web.includes(t.label)).map((t) => (doc.site === "codex" && CODEX_HELD[t.label] ? { ...t, does: CODEX_HELD[t.label] } : t)), permissions: [] } as unknown as T;
 }
 
 const timeOf = (iso: string): string => new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));

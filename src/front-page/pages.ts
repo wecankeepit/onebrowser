@@ -33,7 +33,7 @@ import type { RecordedEvent, Registry } from "../registry/index.ts";
 import type { SecretResolver } from "../secrets/index.ts";
 import type { Store } from "../store/index.ts";
 import type { FrontPageDeps, PageSummary } from "../api/front-page.ts";
-import { dayIn, FrontPageFiles } from "./files.ts";
+import { dayIn, FrontPageFiles, sortedFrom } from "./files.ts";
 import { FrontPagePublisher, type PublishWriter } from "./publish.ts";
 import { FrontPageRestorer } from "./restore.ts";
 import { CATCH_UP_DELAY_MS, FrontPageRunner, RunQueue, type Backfilled, type RunnerDeps } from "./runner.ts";
@@ -85,6 +85,7 @@ export function pageStore(store: Store, page: string): FrontPageDeps["store"] {
     frontPageReadAt: (source, day) => store.frontPageReadAt(source, day),
     frontPageIndexDays: (source) => store.frontPageIndexDays(source),
     frontPageIndexSummary: () => store.frontPageIndexSummary(),
+    frontPageIndexSummaryOf: (source) => store.frontPageIndexSummaryOf(source),
     recordFrontPageLoad: (device, at, gapMs) => store.recordFrontPageLoad(device, at, gapMs, page),
     frontPageVisitBefore: (device) => store.frontPageVisitBefore(device, page),
   };
@@ -188,6 +189,8 @@ export class FrontPages {
 
   /** Card PA1: what keeps the AI from sorting the pages' stories now, from every page's runs of the last month; null while it sorts. */
   #sortingTrouble(): SortingTrouble | null {
+    // The key was taken out of the settings: what it met is over, and the programs that sort now say themselves what they need.
+    if (this.entries().every((entry) => entry.block.api_key === undefined)) return null;
     const { store } = this.#deps.registry;
     const now = (this.#deps.now ?? (() => new Date()))().getTime();
     const since = new Date(now - 30 * 86_400_000).toISOString();
@@ -363,7 +366,8 @@ export class FrontPages {
       const run = store.latestFrontPageRun(source, day);
       const made = run?.state === "ok" ? parts.files.readOutput(day, source) : null;
       if (!made || made.model.startsWith("made on ")) return null;
-      return { output: JSON.stringify(made), capturedAt: parts.files.readCapture(day, source)?.capturedAt ?? made.generatedAt, model: made.model };
+      const capture = parts.files.readCapture(day, source);
+      return { output: JSON.stringify(made), capturedAt: capture ? sortedFrom(made, capture) : made.generatedAt, model: made.model };
     };
     // Card LN1d (third round): what this node's own read of the source today came to, whatever its state: the one read a source and day is answered from.
     const attempt = (source: string, day: string): Exclude<MadeSource, { state: "unclaimed" }> | null => {

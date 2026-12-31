@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildCatalog } from "../src/programs/catalog.ts";
 import { OPENCODE_EFFORTS, OPENCODE_NONE, OPENCODE_TOOLS, opencodeAdapter, opencodeArgs, opencodeConfig, opencodeParser, opencodeUntil } from "../src/programs/opencode.ts";
+import { Kept, REMOVE_MS } from "../src/programs/keep.ts";
 import { ProgramPool } from "../src/programs/pool.ts";
 import { checkRequest, runProgramTurn, type TurnDeps } from "../src/programs/turn.ts";
 import type { ProgramRequest, TurnResult } from "../src/programs/types.ts";
@@ -404,5 +405,56 @@ describe("opencode's login look", () => {
   it("says nothing when the look itself failed", () => {
     expect(look.signedIn("", "segfault", 139)).toBeNull();
     expect(look.signedIn("", "", null)).toBeNull();
+  });
+});
+
+describe("an opencode turn that is to leave nothing (contract program-seats §37)", () => {
+  const LOG = "OpenCode's log file";
+  const lines = [{ ...stepStart, sessionID: "ses_made" }, answer(ANSWER), finish("stop")];
+  const turn = async (says: () => Promise<unknown>, over: Partial<ProgramRequest> = {}, scenario: object[] = lines) => {
+    const r = rig();
+    const ran: string[][] = [];
+    r.deps.runCleanup = async (_command, args) => (ran.push(args), says());
+    r.fake.scenario({ lines: scenario });
+    const kept = new Kept(300);
+    const result = await runProgramTurn(r.deps, request({ keep: false, kept, ...over }));
+    if (result.ok) result.cleanup();
+    return { r, ran, kept: kept.list(), result };
+  };
+
+  it("removes the conversation by its id and names the log file alone", async () => {
+    const { r, ran, kept } = await turn(async () => ({ code: 0 }));
+    expect(ran).toEqual([["session", "delete", "ses_made", "--standalone"]]);
+    expect(kept.map((k) => k.what)).toEqual([LOG]);
+    expect(r.store.unkeptTurns()).toEqual([]);
+  });
+
+  it("gives the answer all the same where that fails or takes too long, names it without an id or a path, and leaves the turn marked", async () => {
+    for (const [says, why] of [[async () => ({ code: 1 }), /couldn't be removed/], [async () => { throw new Error("no server"); }, /couldn't be removed/], [() => new Promise(() => undefined), /took too long/]] as const) {
+      const { r, kept, result } = await turn(says as () => Promise<unknown>);
+      expect(result).toMatchObject({ ok: true, text: ANSWER });
+      expect(kept.map((k) => k.what)).toEqual(["OpenCode's own copy of the conversation", LOG]);
+      expect(kept[0]!.why).toMatch(why);
+      expect(JSON.stringify(kept)).not.toMatch(/ses_|[/~]/);
+      expect(r.store.unkeptTurns()).toMatchObject([{ surface: "opencode", way: "program", session: "ses_made" }]);
+    }
+  });
+
+  it("says so where the program ended without naming a conversation, and runs nothing", async () => {
+    const { ran, kept, result } = await turn(async () => ({ code: 0 }), {}, []);
+    expect(result.ok).toBe(false);
+    expect(ran).toEqual([]);
+    expect(kept.map((k) => k.what)).toEqual(["OpenCode's own copy of the conversation, if it made one", LOG]);
+  });
+
+  it("holds an ending for its time in all, whatever number of turns a request took", async () => {
+    const kept = new Kept(200);
+    const from = performance.now();
+    expect(await kept.within(() => new Promise(() => undefined))).toBe("slow");
+    let started = false;
+    expect(await kept.within(async () => (started = true))).toBe("slow");
+    expect(started).toBe(false);
+    expect(performance.now() - from).toBeLessThan(2_000);
+    expect(REMOVE_MS).toBe(10_000);
   });
 });

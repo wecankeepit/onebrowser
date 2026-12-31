@@ -242,6 +242,12 @@ export interface SiteDriver {
      */
     sub2?: string | null;
     /**
+     * Card MT1: where the page shows `sub` on some visits only (gemini, 27 December 2026: its "+" menu is one flat list on one visit and a
+     * shorter list with "More tools" on the next, same account): the entry's label. The submenu is opened only where the menu code read this
+     * entry; where it did, a read is whole only with that list read too (`moreOf`). Absent where `sub` is always there.
+     */
+    subEntry?: RegExp;
+    /**
      * Card C3 (ruled 14 December 2026: Plaid stays on and turns run with it): row names, matched exactly,
      * that may stand on in a turn without refusing it, on every step. Such a row is still read and still shows as `connector` in
      * the answer's `by.tools`; it is never clicked and never put back. Any other row of the same kind refuses as before.
@@ -419,13 +425,18 @@ export const SITE_DRIVERS: Readonly<Record<SeatSite, SiteDriver>> = {
     // Add from Drive, "More uploads" (a submenu of uploads: Google Photos, Avatar, Notebooks, Import code), a separator, then eight
     // menuitemcheckbox rows: Search Google, Create images, Create videos, Create music, Canvas, Deep research, Guided learning and
     // Personal Intelligence (a second line, "Labs"). No role switch anywhere. Each row has an icon's name as a text child (the menu code skips it).
+    // Card MT1 (27 December 2026, the daemon's own records): there are two "+" menus, and the page changes between them from one visit to the
+    // next. The flat one above (a temporary chat: 3 menuitems and 6 checkboxes, `toolsRowsSeen` 95), and one whose top holds a fourth menuitem, "More
+    // tools", and 5 checkboxes, Search Google to Canvas (31), with Deep research, Guided learning and Personal Intelligence inside it (the
+    // reading of 25 December, 09:22Z; the turn refused at 18:22Z on the 27th).
     tools: {
       open: 'the "+" button beside the prompt box (Upload & tools; its label reads "Open input menu to select tools and upload types")',
-      // The rows are on the menu itself, so no submenu is opened. Until 14 December "More tools" held Guided learning and Personal Intelligence.
-      sub: null,
+      // Opened only where the menu shows it (`subEntry`); in the flat menu nothing is opened and no step is added.
+      sub: '"More tools"',
+      subEntry: /^\s*more tools\s*$/i,
       // The read is whole only with the list's last-but-one row in it ("Guided learning"; "Personal Intelligence", the last, is the owner's
       // own and may be absent): the menu fills after it opens, and turn 371 read 9 of 11 rows (Canvas was the sixth checkbox) and passed. Said by
-      // name when it is missing (toolsUnreadDetail).
+      // name when it is missing (toolsUnreadDetail). Card MT1: at the top or inside "More tools", wherever this visit's menu keeps it.
       complete: /^\s*Guided learning\b/,
       completeName: "Guided learning",
       // Card G4: the eight checkboxes of worker one's ordinary-chat look, then "Personal Intelligence" last (turn 374, a temporary chat, read 6 of the 8).
@@ -578,3 +589,30 @@ export const SITE_DRIVERS: Readonly<Record<SeatSite, SiteDriver>> = {
     },
   },
 };
+
+/** Card MT1: what the runs of the menu code say of a submenu that stands on some visits only. */
+export interface MoreRead {
+  /** The entry was among the rows: this visit's menu has the submenu. */
+  shown: boolean;
+  /** Its list was read. */
+  read: boolean;
+  /** The on/off rows known to be on the menu's top, by label: a click on one needs no submenu. */
+  top: string[];
+}
+
+/**
+ * Card MT1: the submenu of a rule with `subEntry`, by the menu code's runs in order. Its list was read where a later run saw an on/off row the
+ * first did not (a submenu of uploads holds none), or where a run already held the rule's closing row after the entry: the driver had both
+ * open at once, and the rows after the entry are then not known to be the top's.
+ */
+export function moreOf(t: Pick<SiteDriver["tools"], "subEntry" | "complete">, runs: readonly (readonly (readonly unknown[])[])[]): MoreRead {
+  const label = (item: readonly unknown[]) => String(item[2] ?? "").trim();
+  const onOff = (items: readonly (readonly unknown[])[]) => items.filter((item) => item[0] === "menuitemcheckbox" || item[0] === "switch").map(label);
+  const first = runs[0] ?? [];
+  const entryAt = (items: readonly (readonly unknown[])[]) => (t.subEntry ? items.findIndex((item) => t.subEntry!.test(label(item))) : -1);
+  const shown = runs.some((items) => entryAt(items) >= 0);
+  if (!shown) return { shown: false, read: false, top: onOff(first) };
+  const bothOpen = (items: readonly (readonly unknown[])[]) => entryAt(items) >= 0 && t.complete !== null && onOff(items.slice(entryAt(items) + 1)).some((l) => t.complete!.test(l));
+  const added = runs.slice(1).some((items) => onOff(items).some((l) => !onOff(first).includes(l)));
+  return { shown, read: added || runs.some(bothOpen), top: onOff(bothOpen(first) ? first.slice(0, entryAt(first)) : first) };
+}

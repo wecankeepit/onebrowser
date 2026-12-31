@@ -119,7 +119,9 @@ describe("the program service by the list", () => {
 
   it("is given the list, the shared page's document and its file by the start", () => {
     const main = readFileSync("src/main.ts", "utf8");
-    expect(main).toContain('computers: { list: () => configStore.current.config.computers, store: turnStore, ...turnsFile(join(DATA_DIR, "computers.json")) }');
+    expect(main).toContain('computers: { list: () => (byJoining() ? joining.places() : listed()), self: () => (byJoining() ? joining.self() : configStore.current.config.node), store: turnStore, ...turnsFile(join(DATA_DIR, "computers.json")) }');
+    // The line in the settings goes first.
+    expect(main).toContain("const byJoining = (): boolean => listed().length === 0 && joining.places().length > 0;");
     expect(main).toContain("homeTurns = home.turns;");
     expect(main).toContain("leaving: () => programs.turns.giveBack()");
   });

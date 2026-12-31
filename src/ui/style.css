@@ -462,7 +462,63 @@ select {
   white-space: pre;
 }
 
+/*
+ * What a part of the page is for: a question mark beside its name, and words that open under it and move the rest down, so that nothing is covered.
+ * The ids in the selectors are there for weight: some parts have rules of their own for every button and paragraph in them.
+ */
+body button:is(.mark, #explain) {
+  margin: 0;
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ink-dim);
+  font-weight: 600;
+  line-height: 1;
+  position: relative;
+}
+
+/* A finger's size, without moving anything. */
+.mark::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
+.mark:is([aria-pressed="true"], [aria-expanded="true"]) {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Beside a row that begins right under it. */
+.attention h2 + .mark::after {
+  inset: -8px -8px 0;
+}
+
+body h2 + button:is(.mark:not([hidden]), #explain) {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+h2:has(+ .mark:not([hidden])) {
+  display: inline-block;
+  padding-right: 0.5rem;
+}
+
+body p:is(.explains, #explain) {
+  margin: 0 1rem 0.7rem;
+  max-width: 40rem;
+  font-size: 0.9rem;
+}
+
+body .attention p:is(.explains, #explain) {
+  margin: 0 0.85rem 0.6rem;
+}
+
 footer {
+  flex-wrap: wrap;
   max-width: 46rem;
   margin: 1.6rem auto 0;
   padding: 0 1rem;
@@ -473,6 +529,11 @@ footer {
   color: var(--ink-dim);
   font-size: 0.74rem;
   font-family: var(--mono);
+}
+
+#footer-link {
+  color: inherit;
+  overflow-wrap: anywhere;
 }
 
 .link {

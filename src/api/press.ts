@@ -51,6 +51,9 @@ export const PRESS_NO = {
   declined: "you didn't agree in the window on this computer's screen, so nothing was done",
   late: "nobody answered the window on this computer's screen within a minute, so nothing was done",
   gone: "the page was closed before the window was answered, so nothing was done",
+  // docs/joining-ceremony.md, section 5: a program on a computer that joined this one must not be able to press here.
+  joined: "this was pressed on a computer that works together with this one, or did, and a press from there doesn't count here. Press on this computer itself, or on your phone. For a computer that isn't one of them any more, \"My computers\" on this computer's own page can allow it again",
+  whose: "it couldn't be told which of your devices this was pressed on, so nothing was done. Try again in a minute, or press on this computer itself",
 } as const;
 export type PressNo = keyof typeof PRESS_NO;
 export type Press = { ok: true; by: "tailscale" | "here" } | { ok: false; why: PressNo };
@@ -62,6 +65,8 @@ export interface PressDeps {
   /** The owner by their Tailscale login. A press takes this machine's own page as well (`fromOwnPage`): the rule there was before this one, unchanged. */
   owner: (request: PressRequest) => Promise<boolean>;
   window: PressWindow;
+  /** Why a press with the owner's login counts for nothing from the device it came from; null: it counts. */
+  barred?: (request: PressRequest) => Promise<"joined" | "whose" | null>;
   farEnd?: FarEndDeps;
   platform?: NodeJS.Platform;
   record?: (event: { level: "info"; type: string; msg: string }) => void;
@@ -138,9 +143,14 @@ export class Presses {
     return no(held === "silent" ? "silent" : "account");
   }
 
+  async #byLogin(request: PressRequest): Promise<Press> {
+    const why = (await this.#deps.barred?.(request).catch(() => "whose" as const)) ?? null;
+    return why === null ? { ok: true, by: "tailscale" } : no(why);
+  }
+
   /** Whether a press from where this request comes from could count, for the page to say so beforehand. Shows no window. */
   async may(request: PressRequest): Promise<Press> {
-    if (await this.#deps.owner(request).catch(() => false)) return { ok: true, by: "tailscale" };
+    if (await this.#deps.owner(request).catch(() => false)) return this.#byLogin(request);
     const here = await this.#here(request, true);
     if (!here.ok) return here;
     return (await this.#deps.window.able().catch(() => false)) ? here : no("window");
@@ -151,7 +161,7 @@ export class Presses {
    * pressed is closed.
    */
   async press(request: PressRequest, question: Question | (() => Promise<Question>) | null, gone?: AbortSignal): Promise<Press> {
-    if (await this.#deps.owner(request).catch(() => false)) return fromOwnPage(request.headers) ? { ok: true, by: "tailscale" } : no("page");
+    if (await this.#deps.owner(request).catch(() => false)) return fromOwnPage(request.headers) ? this.#byLogin(request) : no("page");
     const here = await this.#here(request, false);
     if (!here.ok || question === null) return here;
     // One at a time: a second window over the first could take the yes that was meant for it.

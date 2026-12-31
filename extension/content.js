@@ -12,7 +12,7 @@
 // page removes, or a stream that breaks after bytes arrived, is followed by a new frame asking the daemon for the rest from the
 // offset held here (at most 12 frames a file, each having to advance but for two forgiven); data-onebrowser-cuts holds "<frames removed>,<streams broken>".
 (() => {
-  const VERSION = "0.1.2";
+  const VERSION = "0.6.0";
   const ROOT = document.documentElement;
   const REF = /^[0-9a-f]{32}$/;
   const BRIDGE = chrome.runtime.getURL("bridge.html");

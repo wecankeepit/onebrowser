@@ -90,13 +90,14 @@ export const pdftoppmBin = (): string => popplerBin("pdftoppm");
 
 /**
  * What the issue is now: issue.json, and each printed picture's bytes. Null
- * without an issue. A picture that is gone counts as gone.
+ * without an issue. A picture that is gone counts as gone. `read` gives a file
+ * the caller already holds; it throws, as a read does, where there is none.
  */
-export function issueHash(dir: string, friday: string): string | null {
+export function issueHash(dir: string, friday: string, read: (path: string) => Buffer = (path) => readFileSync(path)): string | null {
   if (!FRIDAY.test(friday)) return null;
   let text: string;
   try {
-    text = readFileSync(join(dir, friday, "issue.json"), "utf8");
+    text = read(join(dir, friday, "issue.json")).toString("utf8");
   } catch {
     return null;
   }
@@ -111,7 +112,7 @@ export function issueHash(dir: string, friday: string): string | null {
     const path = card.image?.path;
     if (typeof path !== "string") continue;
     try {
-      hash.update(readFileSync(isAbsolute(path) ? path : join(dir, friday, path)));
+      hash.update(read(isAbsolute(path) ? path : join(dir, friday, path)));
     } catch {
       hash.update(`gone:${path}`);
     }
@@ -143,7 +144,7 @@ export function previewsOf(dir: string, friday: string): PreviewMeta[] {
 export const latestPreview = (dir: string, friday: string): PreviewMeta | null => previewsOf(dir, friday).at(-1) ?? null;
 
 /** Whether a preview is of the issue as it is now. */
-export const isCurrent = (dir: string, meta: PreviewMeta): boolean => meta.issueHash === issueHash(dir, meta.friday);
+export const isCurrent = (dir: string, meta: PreviewMeta, read?: (path: string) => Buffer): boolean => meta.issueHash === issueHash(dir, meta.friday, read);
 
 /** A preview page's file: page k (1-based) of preview n, or null. */
 export function previewPagePath(dir: string, friday: string, n: number, k: number): string | null {

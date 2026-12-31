@@ -61,7 +61,7 @@ export const NOTIFY_URL = "NOTIFY_URL";
 
 export const DIRECT_READS: readonly DirectRead[] = [
   { name: NOTIFY_URL, usedBy: "the address of notices to your phone (`daemon.notify.url`)", needed: (config) => config.daemon.notify.enabled },
-  { name: "GEMINI_API_KEY", usedBy: "the Payments page's own-keys check; the front page and bmoreTGIF where the config names no key of its own", needed: (config) => config.bmoretgif != null && config.front_page == null },
+  { name: "GEMINI_API_KEY", usedBy: "the Payments page's own-keys check; no AI is asked with it unless `front_page.api_key` names it", needed: () => false },
   { name: "NOUS_API_KEY", usedBy: "the Payments page's own-keys check and hermes's plan-credit page read (the Nous key); bmoreTGIF's routed models where they name it", needed: (config) => config.programs?.surfaces?.hermes?.enabled === true || pagesOn(config.payments?.pages) },
   { name: "MAPS_API_KEY", usedBy: "the Payments page's own-keys check; bmoreTGIF's Places lookups by default (`places_key`)", needed: (config) => config.bmoretgif != null },
   { name: "IA_ACCESS_KEY", usedBy: "the search client's `ia_save` route (Save Page Now through the archive.org account)", needed: (config) => anyRoute(config, "ia_save") },

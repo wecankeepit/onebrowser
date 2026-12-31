@@ -30,6 +30,9 @@ cpSync(fileURLToPath(new URL("../extension", import.meta.url)), ext, { recursive
 const man = JSON.parse(readFileSync(join(ext, "manifest.json"), "utf8"));
 man.host_permissions = [`http://127.0.0.1:${D}/*`];
 man.content_scripts[0].matches = [`http://127.0.0.1:${P}/*`];
+// The page driver's worker and page code are no part of this measure, and its worker would ask the live daemon for a turn.
+delete man.background;
+man.content_scripts.length = 1;
 man.web_accessible_resources[0].matches = [`http://127.0.0.1:${P}/*`];
 writeFileSync(join(ext, "manifest.json"), JSON.stringify(man));
 writeFileSync(join(ext, "bridge.js"), readFileSync(join(ext, "bridge.js"), "utf8").replace("127.0.0.1:7700", `127.0.0.1:${D}`));

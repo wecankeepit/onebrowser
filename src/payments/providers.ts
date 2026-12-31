@@ -521,6 +521,22 @@ export function providerName(id: string): string {
   return resolve(id)?.name ?? (id.startsWith("other:") ? id.slice(6) : id);
 }
 
+/** The company alone ("Google"), for a subscription: a catalog name with brackets names the paid API ("Google (Gemini API)"), which a plan is not. */
+export function companyName(id: string): string {
+  return providerName(id).replace(/\s*\([^)]*\)\s*$/, "");
+}
+
+/**
+ * What an account page is about, in the owner's words: a plan page is about the plan they pay for (the company alone where they have several of it, or none),
+ * a console page about the provider's API.
+ */
+export function pageSubject(page: PageSpec, plans: readonly { provider: string; plan: string }[]): string {
+  const provider = pageProvider(page);
+  if (page.kind === "console") return providerName(provider);
+  const mine = plans.filter((s) => s.provider === provider);
+  return mine.length === 1 ? mine[0]!.plan : companyName(provider);
+}
+
 /** Whether a provider has a check call. */
 export function checkSpecOf(id: string): CheckSpec | null {
   return resolve(id)?.check ?? null;

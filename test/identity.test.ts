@@ -11,7 +11,7 @@
  * check is on **who**, not on **whether**, and it fails closed in every
  * direction it can.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   describeGrant,
   describeRefusal,
@@ -253,4 +253,66 @@ describe("saying that it refused somebody", () => {
     });
     expect(said).not.toMatch(/[A-Za-z0-9_-]{16,}/);
   });
+});
+
+/** How long an answer is kept: a minute for a name, seconds for none, each counted from the answer. */
+describe("remembering who a device is", () => {
+  const asks = (answers: ({ machine: string; user: string } | null)[], takesMs = 0) => {
+    const state = { asked: 0 };
+    const whois = async () => {
+      const answer = answers[Math.min(state.asked++, answers.length - 1)] ?? null;
+      if (takesMs > 0) await new Promise((resolve) => setTimeout(resolve, takesMs));
+      return answer;
+    };
+    return { state, ask: () => verifyIdentity(direct(), OPERATOR, whois) };
+  };
+  const me = { machine: "tab.example.ts.net", user: OPERATOR };
+  const at = async (run: () => Promise<void>) => {
+    vi.useFakeTimers();
+    forgetIdentities();
+    try {
+      await run();
+    } finally {
+      forgetIdentities();
+      vi.useRealTimers();
+    }
+  };
+
+  it("asks again five seconds after an answer that named nobody", () =>
+    at(async () => {
+      const { state, ask } = asks([null, me]);
+      expect(await ask()).toBeNull();
+      vi.advanceTimersByTime(4_999);
+      expect(await ask()).toBeNull();
+      expect(state.asked).toBe(1);
+      vi.advanceTimersByTime(1);
+      expect(await ask()).not.toBeNull();
+      expect(state.asked).toBe(2);
+    }));
+
+  it("keeps a name for a minute and no longer, so a device taken away is out by then", () =>
+    at(async () => {
+      const { state, ask } = asks([me, null]);
+      expect(await ask()).not.toBeNull();
+      vi.advanceTimersByTime(59_999);
+      expect(await ask()).not.toBeNull();
+      expect(state.asked).toBe(1);
+      vi.advanceTimersByTime(1);
+      expect(await ask()).toBeNull();
+      expect(state.asked).toBe(2);
+    }));
+
+  it("counts from the answer, and shares one slow lookup among requests that arrive meanwhile", () =>
+    at(async () => {
+      const { state, ask } = asks([null, me], 7_000);
+      const first = ask();
+      await vi.advanceTimersByTimeAsync(6_000);
+      const second = ask();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await first).toBeNull();
+      expect(await second).toBeNull();
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(await ask()).toBeNull();
+      expect(state.asked).toBe(1);
+    }));
 });

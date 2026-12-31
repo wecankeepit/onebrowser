@@ -14,3 +14,34 @@ export function nextTurn(): Promise<void> {
   tail = mine;
   return mine;
 }
+
+/**
+ * How long a unit held the event loop, where the unit also waits (a file read, a turn of the loop): the time between two waits, never the waiting
+ * itself. Whatever a unit waits for goes through `wait`; `take` gives its longest stretch so far and begins the next unit's.
+ */
+export class Stretches {
+  #since = performance.now();
+  #longest = 0;
+
+  async wait<T>(work: () => Promise<T>): Promise<T> {
+    this.#end();
+    try {
+      return await work();
+    } finally {
+      this.#since = performance.now();
+    }
+  }
+
+  take(): number {
+    this.#end();
+    const longest = this.#longest;
+    this.#longest = 0;
+    return longest;
+  }
+
+  #end(): void {
+    const now = performance.now();
+    this.#longest = Math.max(this.#longest, now - this.#since);
+    this.#since = now;
+  }
+}

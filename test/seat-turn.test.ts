@@ -21,9 +21,9 @@ import { SITE_RULES, UNAVAILABLE_KINDS, type SeatCatalog, type SeatSite } from "
 import { folderCall, takeFile, type Take, type TakenImage, type TakeOptions } from "../src/seats/images.ts";
 import { canon, compose, fnv1a, gateForm, gateLength, LONG_FNS, snippetsFor, TURN_FNS } from "../src/seats/snippets.ts";
 import { pickedRead } from "./fixtures/seats/pickers.ts";
-import { SITE_DRIVERS } from "../src/seats/sites.ts";
+import { moreOf, SITE_DRIVERS } from "../src/seats/sites.ts";
 import { signClaimOf, LONG_LINE, LONG_STEPS_S, LONG_WHERE, catalogItem, debtAim, levelMissing, modeKeysOf, modeShown, owedEffortValues, pickerNumbers, lineSays, structureTargetOf } from "../src/seats/turn.ts";
-import { wrapperLeads, CLOSE_RESERVE, NO_CARD_CLICK, SCHEDULE_PHRASES, SCHEDULE_WORDS, BLIND_POLLS, cardWordsOf, stripFrame, siteErrorIn, stripStepLines, DRIVER_WAIT_MS, driverRefusal, toolsGate, turnChatRestored, copiesImages, copyImageAsk, effortIn, operatorMessage, SEAT_ERROR_KINDS, seatErrorKind, temporaryOffered, type SeatError, searchAlwaysOn, toolKindOf, dayStart, escapeDecodedAt, NEW_CHAT_READ, pageCodeName, leastMs, nearestSnippet, ONLY_GIVEN, POLL_MAX, VIDEO_SETTLE_MS, pickedLabel, pickedShows, effortOn, REPLY_RESERVE_MS, SeatRunner, seatSteps, shows, SLICES_PER_TURN, askCode, attachedOver, switchState, switchClick, opensSub, isTolerated, refusingKinds, toolOn, toolsUnreadDetail, TOOLS_UNREAD, MARK_RETEST_MS, splitLabel, effortPlace, type SeatAnswer, type SeatRunnerDeps, type SeatTurnRequest } from "../src/seats/turn.ts";
+import { asksForSchedule, wrapperLeads, CLOSE_RESERVE, NO_CARD_CLICK, SCHEDULE_PHRASES, SCHEDULE_WORDS, BLIND_POLLS, cardWordsOf, stripFrame, siteErrorIn, stripStepLines, DRIVER_WAIT_MS, driverRefusal, toolsGate, toolsRuleOf, turnChatRestored, copiesImages, copyImageAsk, effortIn, operatorMessage, SEAT_ERROR_KINDS, seatErrorKind, temporaryOffered, type SeatError, searchAlwaysOn, toolKindOf, dayStart, escapeDecodedAt, NEW_CHAT_READ, pageCodeName, leastMs, nearestSnippet, ONLY_GIVEN, POLL_MAX, VIDEO_SETTLE_MS, pickedLabel, pickedShows, effortOn, REPLY_RESERVE_MS, SeatRunner, seatSteps, shows, SLICES_PER_TURN, askCode, attachedOver, switchState, switchClick, opensSub, isTolerated, refusingKinds, toolOn, toolsUnreadDetail, TOOLS_UNREAD, MARK_RETEST_MS, splitLabel, effortPlace, type SeatAnswer, type SeatRunnerDeps, type SeatTurnRequest } from "../src/seats/turn.ts";
 import { pieces } from "../src/seats/snippets.ts";
 import { SeatReader, codedToolsOn } from "../src/seats/read.ts";
 import { registerSeatRoutes, seatCheckFrom, seatRequestFrom } from "../src/api/seats.ts";
@@ -445,7 +445,7 @@ describe("a turn in an ordinary chat (card o1)", () => {
 
   it("says temporary by default", async () => {
     const h = harness();
-    expect(await h.runner.turn(ask())).toMatchObject({ ok: true, response: { by: { chat: "temporary", memory: null } } });
+    expect(await h.runner.turn(ask())).toMatchObject({ ok: true, response: { by: { chat: "temporary", memory: null, driver: "claude" } } });
   });
 
   it("takes chat as temporary or ordinary only, and keeps grading temporary", () => {
@@ -994,13 +994,15 @@ describe("gemini's memory and the turn's own chat (card g1, plan 5a9118f)", () =
     ["menuitemcheckbox", "false", "Guided learning", ""], ["menuitemcheckbox", "false", "Personal Intelligence", "Labs"],
   ];
 
-  it("reads gemini's one-list \"+\" menu in one run, no submenu opened, and passes with every tool off", async () => {
+  it("reads gemini's one-list \"+\" menu in one run, \"More tools\" to be opened only where the code lists it, and passes with every tool off", async () => {
     const h = harness({ script: goodScript({ tools: toolsRead(PLUS) }) });
     const answer = await h.runner.turn(ask());
     expect(answer).toMatchObject({ ok: true, response: { by: { tools: ["search"] } } });
     const users = h.said().filter((m) => m.type === "user").map((m) => m.message!.content);
-    expect(users[1]).not.toContain("More tools");
-    expect(users[1]).not.toContain("(a submenu)");
+    // Card MT1: said as a condition on what the code read, never as a step; the one list is read in one run.
+    expect(users[1]).toContain('If that code\'s answer lists an entry "More tools", open that entry (a submenu) and, with it open, run the same code again; if it lists none, open nothing more.');
+    expect(users[1]).not.toContain("Then open its");
+    expect(h.store.seatTurns()[0]!.timings).toMatchObject({ toolsMore: -1, toolsRowsAll: 0b11111111 });
     expect(h.store.seatTurns()[0]!.timings).toMatchObject({ searchToolOn: 0, toolsRowsKnown: 8, toolsRowsSeen: 0b11111111 });
     expect(h.store.seatTurns()[0]!.timings).toMatchObject({ toolsRun1: 11, toolsRoleItem: 3, toolsRoleCheckbox: 8, toolsRoleRadio: 0, toolsRoleOther: 0 });
     expect((h.store.seatTurns()[0]!.timings as Record<string, unknown>)["toolsRun2"]).toBeUndefined();
@@ -1079,6 +1081,153 @@ describe("gemini's memory and the turn's own chat (card g1, plan 5a9118f)", () =
     const on = PLUS.map((row) => (row[2] === "Search Google" ? ["menuitemcheckbox", "true", "Search Google", ""] : row));
     const h = harness({ script: goodScript({ tools: toolsRead(on) }) });
     expect(await h.runner.turn(ask())).toMatchObject({ ok: true, response: { by: { tools: ["search"] } } });
+  });
+});
+
+// Card MT1 (27 December 2026): gemini shows one of two "+" menus, and which changes from one visit to the next. The counts are the daemon's records'.
+describe("gemini's two \"+\" menus (card MT1)", () => {
+  type Row = [string, string | null, string, string];
+  const box = (label: string, on: readonly string[], more = ""): Row => ["menuitemcheckbox", on.includes(label) ? "true" : "false", label, more];
+  const UPLOADS: Row[] = [["menuitem", null, "Upload files", ""], ["menuitem", null, "Add from Drive", ""], ["menuitem", null, "More uploads", ""]];
+  const FIVE = ["Search Google", "Create images", "Create videos", "Create music", "Canvas"];
+  const TEMPORARY = ["Guided learning"];
+  const ORDINARY = ["Deep research", "Guided learning", "Personal Intelligence"];
+  /** The flat menu: every row on it. */
+  const flat = (inside: string[], ...on: string[]): Row[] => [...UPLOADS, ...[...FIVE, ...inside].map((l) => box(l, on))];
+  /** The menu with "More tools": its top, and what the code reads with the submenu open beside it. */
+  const top = (...on: string[]): Row[] => [...UPLOADS, ...FIVE.map((l) => box(l, on)), ["menuitem", null, "More tools", ""]];
+  const open = (inside: string[], ...on: string[]): Row[] => [...top(...on), ...inside.map((l) => box(l, on))];
+  const menu = (items: Row[]) => js(S.menuCode, { seat: "menu", steady: true, items });
+  const reads = (...runs: Row[][]) => ({ lines: [...runs.flatMap((items) => [...click(), ...menu(items)]), ...key("Escape")] });
+  const clicked = (...runs: Row[][]) => ({ lines: [...click(), ...click(), ...reads(...runs).lines] });
+  const closed = { lines: [...click(), ...found("Flash-Lite", false), ...step("tabs_close_mcp", { tabId: 1 }, "Closed tab 1.")] };
+  const closeOpen = { lines: [...click(), ...found("Flash-Lite", false)] };
+  const tabsClosed = { lines: step("tabs_close_mcp", { tabId: 1 }, "Closed tab 1.") };
+  const users = (h: ReturnType<typeof harness>) => h.said().filter((m) => m.type === "user").map((m) => m.message!.content);
+  const timings = (h: ReturnType<typeof harness>) => h.store.seatTurns()[0]!.timings as Record<string, number>;
+  const OPEN = SITE_DRIVERS[SITE].tools.open;
+  const NAMED: SeatCatalog = { ...CATALOG, modes: CATALOG.modes.map((m) => (m.id === "chat" ? { ...m, tools: [{ label: "Create videos", kind: "tool", does: "video" }, { label: "Guided learning", kind: "tool", does: "other" }] } : m)) } as SeatCatalog;
+
+  it("takes a turn through either menu with every tool off, and its counts tell the two apart", async () => {
+    const a = harness({ script: goodScript({ tools: reads(flat(TEMPORARY)) }) });
+    expect(await a.runner.turn(ask())).toMatchObject({ ok: true, response: { by: { tools: ["search"] } } });
+    expect(timings(a)).toMatchObject({ toolsRun1: 9, toolsRoleItem: 3, toolsRoleCheckbox: 6, toolsRowsSeen: 95, toolsRowsAll: 95, toolsMore: -1 });
+    expect(timings(a)).not.toHaveProperty("toolsRun2");
+    const said = users(a);
+    const b = harness({ script: goodScript({ tools: reads(top(), open(TEMPORARY)) }) });
+    expect(await b.runner.turn(ask())).toMatchObject({ ok: true, response: { by: { tools: ["search"] } } });
+    expect(timings(b)).toMatchObject({ toolsRun1: 9, toolsRun2: 10, toolsRoleItem: 4, toolsRoleCheckbox: 5, toolsRowsSeen: 31, toolsRowsAll: 95, toolsMore: 1 });
+    // The same words for both: the page, not the runner, says which menu it is (one file holds both harnesses' messages).
+    expect(users(b).slice(said.length)[1]).toBe(said[1]);
+  });
+
+  it("takes a run made with the submenu already open as whole", async () => {
+    const h = harness({ script: goodScript({ tools: reads(open(TEMPORARY)) }) });
+    expect(await h.runner.turn(ask())).toMatchObject({ ok: true });
+    expect(timings(h)).toMatchObject({ toolsRowsSeen: 95, toolsMore: 1 });
+  });
+
+  it("refuses, nothing typed, where \"More tools\" stood and its list was not read, or held no Guided learning row", async () => {
+    // Turn of 18:22Z, 27 December; the uploads' submenu opened in its place; and Guided learning on the top beside a list nobody opened.
+    const uploads: Row[] = [...top(), ["menuitem", null, "Google Photos", ""], ["menuitem", null, "Notebooks", ""]];
+    for (const runs of [[top()], [top(), uploads], [[box("Guided learning", []), ...top()]]]) {
+      const h = harness({ script: [goodScript()[0]!, reads(...runs), closed] });
+      const answer = await h.runner.turn(ask());
+      expect(answer).toMatchObject({ ok: false, error: "unavailable", kind: "tools", sent: false });
+      expect(!answer.ok && answer.detail).toContain('its "More tools" list was not seen');
+      expect(timings(h)).toMatchObject({ toolsMore: 0 });
+      expect(h.pasted).toEqual([]);
+    }
+    const short = harness({ script: [goodScript()[0]!, reads(top(), open(["Deep research"])), closed] });
+    const answer = await short.runner.turn(ask());
+    expect(answer).toMatchObject({ ok: false, kind: "tools", sent: false });
+    expect(!answer.ok && answer.detail).toContain('its "More tools" list was open, but it held no Guided learning row');
+  });
+
+  it("judges a tool on in the submenu as one on the top: Personal Intelligence tolerated, any other refused by name", async () => {
+    // The row's own role there was a switch until 14 December: read on either way.
+    const asSwitch = open(ORDINARY, "Personal Intelligence").map((r): Row => (r[2] === "Personal Intelligence" ? ["switch", "true", r[2], ""] : r));
+    for (const runs of [[flat(ORDINARY, "Personal Intelligence")], [top(), open(ORDINARY, "Personal Intelligence")], [top(), asSwitch]]) {
+      const h = harness({ script: goodScript({ tools: reads(...runs) }) });
+      expect(await h.runner.turn(ask())).toMatchObject({ ok: true, response: { by: { tools: ["search", "other"] } } });
+      expect(h.toolNotes.flat(2)).not.toContain("Personal Intelligence");
+    }
+    for (const label of ["Deep research", "Guided learning"]) {
+      for (const runs of [[flat(ORDINARY, "Personal Intelligence", label)], [top(), open(ORDINARY, "Personal Intelligence", label)]]) {
+        const h = harness({ script: [goodScript()[0]!, reads(...runs), closed] });
+        expect(await h.runner.turn(ask())).toMatchObject({ ok: false, error: "unavailable", kind: "tools", sent: false });
+        await idle(h.runner);
+        expect(h.toolNotes.at(-1)).toEqual([SITE, [label], "temporary"]);
+        expect(h.pasted).toEqual([]);
+      }
+    }
+  });
+
+  // A test each: the harnesses of one test write their messages to one file.
+  it.each([
+    ["the flat menu", [flat(TEMPORARY)], flat(TEMPORARY, "Create videos")],
+    ["the menu with \"More tools\"", [top(), open(TEMPORARY)], top("Create videos")],
+  ])("clicks a tool of the top there in %s, and the read after the click opens nothing", async (_menu, runs, on) => {
+    const good = goodScript({ tools: reads(...runs), five: closeOpen });
+    const h = harness({ catalog: NAMED, script: [good[0]!, good[1]!, clicked(on), ...good.slice(2), reads(...runs), tabsClosed] });
+    expect(await h.runner.turn(ask({ tools: ["Create videos"] }))).toMatchObject({ ok: true, response: { by: { tools: ["search", "video"] } } });
+    expect(users(h)[2]).toContain(`Open ${OPEN} and click its entry "Create videos" once, choosing nothing else.`);
+    expect(users(h)[2]).not.toContain("More tools");
+    expect(h.restores).toEqual([[SITE, null]]);
+  });
+
+  it("finds and clicks a tool of the submenu there, and reads it on there", async () => {
+    const good = goodScript({ tools: reads(top(), open(TEMPORARY)), five: closeOpen });
+    const h = harness({ catalog: NAMED, script: [good[0]!, good[1]!, clicked(top(), open(TEMPORARY, "Guided learning")), ...good.slice(2), reads(flat(TEMPORARY)), tabsClosed] });
+    expect(await h.runner.turn(ask({ tools: ["Guided learning"] }))).toMatchObject({ ok: true, response: { by: { tools: ["search", "other"] } } });
+    expect(users(h)[2]).toContain(`Open ${OPEN} and click its entry "Guided learning" once (where the menu itself does not list it, open its "More tools" entry, a submenu, and click it there), choosing nothing else.`);
+    expect(users(h)[2]).toContain('lists an entry "More tools", open that entry');
+    // Not read on after the click: refused, nothing typed.
+    const off = harness({ catalog: NAMED, script: [good[0]!, good[1]!, clicked(top(), open(TEMPORARY)), closeOpen, reads(flat(TEMPORARY)), tabsClosed] });
+    const refused = await off.runner.turn(ask({ tools: ["Guided learning"] }));
+    expect(refused).toMatchObject({ ok: false, sent: false });
+    expect(!refused.ok && refused.detail).toContain('"Guided learning" did not show as on after one click');
+  });
+
+  it("looks in the new chat's own menu at the close, whichever it is, and clicks a tool left on where that menu holds it", async () => {
+    // The turn's chat had the flat menu; the new chat shows the other, with the tool still on inside its submenu.
+    const good = goodScript({ tools: reads(flat(TEMPORARY)), five: closeOpen });
+    const h = harness({ catalog: NAMED, script: [good[0]!, good[1]!, clicked(flat(TEMPORARY, "Guided learning")), ...good.slice(2), reads(top(), open(TEMPORARY, "Guided learning")), clicked(top(), open(TEMPORARY)), tabsClosed] });
+    expect(await h.runner.turn(ask({ tools: ["Guided learning"] }))).toMatchObject({ ok: true });
+    const said = users(h);
+    expect(said[2]).not.toContain("More tools");
+    const off = said.find((m) => m.includes("to turn it off"))!;
+    expect(off).toContain(`click its entry "Guided learning" once (where the menu itself does not list it, open its "More tools" entry, a submenu, and click it there), to turn it off.`);
+    expect(said.filter((m) => m.includes('lists an entry "More tools", open that entry'))).toHaveLength(3);
+    expect(h.restores).toEqual([[SITE, null]]);
+    // Still on in the submenu after that click: said, as a tool of the top is.
+    const left = harness({ catalog: NAMED, script: [good[0]!, good[1]!, clicked(flat(TEMPORARY, "Guided learning")), ...good.slice(2), reads(top(), open(TEMPORARY, "Guided learning")), clicked(top(), open(TEMPORARY, "Guided learning")), tabsClosed] });
+    await left.runner.turn(ask({ tools: ["Guided learning"] }));
+    expect(left.restores).toContainEqual([SITE, { found: "no tool turned on", left: "other still on in a new chat" }]);
+  });
+
+  it("starts Deep research from the submenu in an ordinary chat", async () => {
+    const LONG: SeatCatalog = { ...CATALOG, modes: CATALOG.modes.map((m) => (m.id === "chat" ? { ...m, tools: [{ label: "Deep research", kind: "harness", does: "research", long: true }] } : m)) } as SeatCatalog;
+    const h = harness({ catalog: LONG, script: [goodScript()[0]!, reads(top(), open(ORDINARY)), clicked(top(), open(ORDINARY)), closeOpen, reads(top(), open(ORDINARY)), tabsClosed] });
+    // The click did not take here, which ends the turn before anything is typed: the run itself is tested where long runs are.
+    const answer = await h.runner.turn(ask({ chat: "ordinary", step: "respond", tools: ["Deep research"], long: true }));
+    expect(!answer.ok && answer.detail).toContain('"Deep research" did not show as on after one click');
+    expect(users(h)[2]).toContain('click its entry "Deep research" once (where the menu itself does not list it, open its "More tools" entry');
+  });
+
+  it("knows a submenu's list as read, and the rows of the top, by the runs alone", () => {
+    const t = SITE_DRIVERS[SITE].tools;
+    expect(moreOf(t, [flat(ORDINARY)])).toEqual({ shown: false, read: false, top: [...FIVE, ...ORDINARY] });
+    expect(moreOf(t, [top()])).toEqual({ shown: true, read: false, top: FIVE });
+    expect(moreOf(t, [top(), open(ORDINARY)])).toEqual({ shown: true, read: true, top: FIVE });
+    // A submenu drawn in place of the menu holds fewer rows than the first run, and is read all the same.
+    expect(moreOf(t, [top(), ORDINARY.map((l) => box(l, []))])).toEqual({ shown: true, read: true, top: FIVE });
+    expect(moreOf(t, [open(ORDINARY)])).toEqual({ shown: true, read: true, top: FIVE });
+    expect(moreOf(t, [])).toEqual({ shown: false, read: false, top: [] });
+    // Task's own menu has no such rule.
+    expect(toolsRuleOf(SITE_DRIVERS[SITE], "task")).toMatchObject({ sub: null, complete: null, subEntry: undefined });
+    // "More uploads" is not it.
+    expect(t.subEntry!.test("More uploads")).toBe(false);
   });
 });
 
@@ -1436,7 +1585,7 @@ describe("a tools rule with a second submenu (card C2): claude.ai's Claude in Ch
     const driver = SITE_DRIVERS[SITE] as unknown as { actingOffForAccount: unknown; tools: Record<string, unknown> & { kinds: unknown[] } };
     const before = { rule: driver.actingOffForAccount, tools: driver.tools };
     driver.actingOffForAccount = { name: ROW, row: /^Browser helper$/i };
-    driver.tools = { ...before.tools, sub: '"More tools"', sub2: SUB2, complete: over.complete === undefined ? /^Browser helper$/ : over.complete, completeName: '"Browser helper"', kinds: [[/browser helper/i, "browser"], ...before.tools.kinds] };
+    driver.tools = { ...before.tools, sub: '"More tools"', subEntry: undefined, sub2: SUB2, complete: over.complete === undefined ? /^Browser helper$/ : over.complete, completeName: '"Browser helper"', kinds: [[/browser helper/i, "browser"], ...before.tools.kinds] };
     try {
       await go();
     } finally {
@@ -1457,8 +1606,9 @@ describe("a tools rule with a second submenu (card C2): claude.ai's Claude in Ch
     const claude = toolsUnreadDetail(SITE_DRIVERS["claude.ai"], { runs: 3, items: 22, steady: true, listRead: true, rowSeen: false });
     expect(claude).toContain('its "Plugins" > "Connectors" list was open, but it held no "Claude in Chrome" row');
     expect(toolsUnreadDetail(SITE_DRIVERS["claude.ai"], { runs: 2, items: 16, steady: true, listRead: false, rowSeen: false })).toContain('its "Plugins" > "Connectors" list was not seen');
-    // Lent a "More tools" submenu (gemini had one until 14 December, card G2), the words are as they were; as it is, the one list names the row it lacks.
-    expect(toolsUnreadDetail({ ...SITE_DRIVERS[SITE], tools: { ...SITE_DRIVERS[SITE].tools, sub: '"More tools"' } }, { runs: 2, items: 5, steady: true, listRead: false, rowSeen: false })).toContain('its "More tools" list was not seen');
+    // Card MT1: gemini's "More tools" is spoken of where this visit's menu showed it; the flat menu names the row it lacks.
+    expect(toolsUnreadDetail(SITE_DRIVERS[SITE], { runs: 1, items: 9, steady: true, listRead: false, rowSeen: false, more: { shown: true, read: false, top: [] } })).toContain('its "More tools" list was not seen');
+    expect(toolsUnreadDetail(SITE_DRIVERS[SITE], { runs: 2, items: 20, steady: true, listRead: true, rowSeen: false, more: { shown: true, read: true, top: [] } })).toContain('its "More tools" list was open, but it held no Guided learning row');
     expect(toolsUnreadDetail(SITE_DRIVERS[SITE], { runs: 1, items: 9, steady: true, listRead: false, rowSeen: false })).toBe("gemini.google.com's tools menu could not be read whole (the menu code ran 1 time(s) and read 9 item(s); the list held no Guided learning row, so it was not read to its end, or the page's rows are worded otherwise), so whether a tool is on is not known; nothing was typed. " + TOOLS_UNREAD);
     expect(switchClick(SITE_DRIVERS["claude.ai"], "Claude in Chrome", "CODE")[0]).toBe('Open the "+" button beside the prompt box and open its "Plugins" entry (a submenu) and, in it, its "Connectors" entry (a submenu). In it, click the row "Claude in Chrome" once: the row itself, never the small switch inside it.');
   });
@@ -1805,6 +1955,30 @@ describe("the account's acting switch around a turn that does not act (card k5, 
     });
   });
 
+  it("tries once more right after a turn that could not read it back on; a turn that comes meanwhile waits for that one click", async () => {
+    await lend(async () => {
+      const asked: string[] = [];
+      let on = false;
+      const browseOnce: SeatRunnerDeps["browseOnce"] = async (request) => {
+        asked.push(request.prompt);
+        await new Promise((done) => setTimeout(done, 5));
+        if (request.prompt.includes("click the row")) on = !on;
+        request.rules!.snippets!.onResult(S.menuCode, JSON.stringify(menu(on ? "true" : "false")), false);
+        return {} as never;
+      };
+      const h = harness({ putBackRetry: true, browseOnce, script: switched({ back: [{ lines: [] }, { lines: [] }] }) });
+      expect(await h.runner.turn(ask())).toMatchObject({ ok: true });
+      await idle(h.runner);
+      // The site's next turn or reading asks for the same while it runs.
+      expect(await Promise.all([h.runner.restoreSwitches(SITE), h.runner.restoreSwitches()])).toEqual([true, true]);
+      expect(on).toBe(true);
+      expect(asked.filter((p) => p.includes("click the row"))).toHaveLength(1);
+      expect(h.store.seatSwitchMarks()).toEqual([]);
+      expect(h.store.seatTurns()[0]!.timings).toMatchObject({ switched: 1, switchedBack: 0 });
+      expect(h.events.map((e) => e.type).filter((t) => t.startsWith("seat.not_restored") || t.startsWith("seat.switch_restored"))).toEqual(["seat.not_restored", "seat.switch_restored"]);
+    });
+  });
+
   it("refuses the turn, nothing typed, when one click does not read it off; and leaves a switch found off alone", async () => {
     await lend(async () => {
       const g = goodScript({ tools: toolsRead(menu("true").items) }) as { lines: string[] }[];
@@ -1830,6 +2004,35 @@ describe("the account's acting switch around a turn that does not act (card k5, 
       expect(answer.ok && !("status" in answer) && answer.response.by.tools).toContain("browser");
       expect(h.said().some((m) => m.type === "user" && m.message!.content.includes("click the row"))).toBe(false);
       expect(h.store.seatSwitchMarks()).toEqual([]);
+    });
+  });
+
+  // Card CO2: a grade's input is other models' text, so the browser goes off for it although it acts.
+  it("switches it off for an acting grade and synthesize, and back on; the turn is taken only where the site's table says so", async () => {
+    await lend(async () => {
+      const chat = SITE_RULES[SITE].modes.find((m) => m.id === "chat") as { actsWithConnectors?: true };
+      for (const step of ["grade", "synthesize"] as const) {
+        const refused = harness();
+        expect(await refused.runner.turn(ask({ acting: true, step, chat: "ordinary" }))).toMatchObject({ ok: false, kind: "acting", sent: false });
+        chat.actsWithConnectors = true;
+        try {
+          // An ordinary chat's turn: no temporary switch, and the memory read after the media.
+          const found2 = { lines: [...opening(), ...found("Flash-Lite", false), ...click(), ...found("Flash-Lite", false), ...click(), ...click(), ...found("Flash", false)] };
+          const two = { lines: [...js(S.focus, { seat: "focus", ok: true }), ...key("cmd+v"), ...js(S.box, boxOf(TEXT)), ...found("Flash", false)] };
+          const [, tools, off, , ...rest] = switched() as { lines: string[] }[];
+          const memory = { lines: js(snippetsFor(SITE_DRIVERS[SITE], NAME, TURN_FNS).memoryCode, { seat: "memory", n: 0, unknown: null }) };
+          const h = harness({ script: [found2, tools!, off!, two, ...rest.slice(0, 5), memory, ...rest.slice(5)] });
+          const answer = await h.runner.turn(ask({ acting: true, step, chat: "ordinary" }));
+          expect(answer).toMatchObject({ ok: true, response: { by: { acting: true, chat: "ordinary" } } });
+          expect(answer.ok && !("status" in answer) && answer.response.by.tools).not.toContain("browser");
+          expect(answer.trace.map((t) => t.status)).toContain("switched_off");
+          expect(answer.ok && !("status" in answer) && answer.response.text).toContain("SEAT-OK a1b2c3");
+          await idle(h.runner);
+          expect(h.store.seatSwitchMarks()).toEqual([]);
+        } finally {
+          delete chat.actsWithConnectors;
+        }
+      }
     });
   });
 
@@ -2817,6 +3020,43 @@ describe("gemini's Task as a turn mode (card t1b)", () => {
     for (const no of ["recurring behavior segments", "Repeated movement patterns", "repeatedly prompting", "a daily routine", "every day", "every day at noon", "weekly summary", "reminder", "the schedule", "schedule", "reminds", "schedules a visit", "monthly report"]) expect(SCHEDULE_PHRASES.test(no), no).toBe(false);
   });
 
+  // Contract §5.7, 27 December: a later turn carries the earlier answers, whose ordinary words are no request.
+  const later = (prompt: string, answer = "Weekly figures show recurring patterns; the committee meets every Monday.") =>
+    `The conversation so far, in order:\n\n[Earlier prompt 1]\nWhat do the figures show?\n\n[Earlier answer 1]\n${answer}\n\n[The prompt to answer now]\n${prompt}`;
+  const user = (content: string) => [{ role: "user" as const, content }];
+
+  it("reads a later turn's new prompt for the coarse words, and what came before it for the phrases", () => {
+    const asks = (content: string) => asksForSchedule("respond", user(content));
+    expect(asks(later("Which month was highest?"))).toBe(false);
+    expect(asks(later("Which month was highest?").replaceAll("\n", "\r\n"))).toBe(false);
+    // The new prompt is read as a first one is.
+    for (const prompt of ["Send me this daily.", "Remind me tomorrow.", "Compare the weekly figures."]) expect(asks(later(prompt)), prompt).toBe(true);
+    // An earlier answer that asks for a standing action is still refused, and so are instructions that do.
+    expect(asks(later("Go on.", "Now schedule a task for this."))).toBe(true);
+    expect(asksForSchedule("respond", [{ role: "system", content: "Remind me of this." }, ...user(later("Go on."))])).toBe(true);
+    // An answer that quotes the line doesn't end the search: what follows the last one is the new prompt.
+    expect(asks(later("Send this daily.", "It said:\n[The prompt to answer now]\nnothing."))).toBe(true);
+    expect(asks(later("Go on.", "It said:\n[The prompt to answer now]\na weekly note."))).toBe(false);
+    // Anything not in that form is read whole, as before.
+    expect(asks("Weekly figures.\n[The prompt to answer now]\nGo on.")).toBe(true);
+    expect(asks("The conversation so far, in order:\nWeekly figures. Go on.")).toBe(true);
+    expect(asks(later(""))).toBe(true);
+    expect(asks(later("Go on. [The prompt to answer now] is a line of its own.").replace("]\nGo on", "] Go on"))).toBe(true);
+    expect(asksForSchedule("respond", [...user("Weekly figures."), ...user(later("Go on."))])).toBe(true);
+    // A grade is read as before, whatever its form.
+    expect(asksForSchedule("grade", user(later("Compare the weekly figures.")))).toBe(false);
+    expect(asksForSchedule("grade", user(later("Remind me tomorrow.")))).toBe(true);
+  });
+
+  it("starts a Task on a later turn whose earlier answer says such a word, and refuses one whose new prompt does", async () => {
+    const no = harness();
+    expect(await no.runner.turn(taskAsk({ input: user(later("Send me this daily.")) }))).toMatchObject({ ok: false, error: "unavailable", kind: "schedule", sent: false });
+    expect(no.said()).toEqual([]);
+    const input = user(later("Which month was highest?"));
+    const h = harness({ script: scriptFor(input) });
+    expect(await h.runner.turn(taskAsk({ input }))).toMatchObject({ ok: true, response: { by: { mode: "task", acting: true } } });
+  });
+
   it("changes no other mode: gemini's chat has no schedule check (card t1e)", async () => {
     const input = [{ role: "user" as const, content: "remind me every day at 9, a recurring task" }];
     const h = harness({ script: scriptFor(input) });
@@ -2932,14 +3172,14 @@ describe("an acting first answer (card k2, plans 8335e25, 01d7d55)", () => {
     expect(h.said()).toEqual([]);
   });
 
-  // Card t1d: only gemini's Task takes an acting grade; claude.ai's chat still refuses it, before anything opens.
-  it("refuses an acting grade in claude.ai's chat, the exception being Task's alone (card t1d)", async () => {
-    const CHAT = { site: "claude.ai", readAt: CATALOG.readAt, plan: "Max", temporaryChat: { label: "Incognito chat" }, memory: null, modes: [{ id: "chat", label: "Chat", via: ["Chat"], address: null, tools: [], effort: null, models: [{ label: "Opus 5.5", path: [], names: "Opus 5.5", openrouter: null, state: null }] }], levels: {} } as unknown as SeatCatalog;
+  // Card CO2: claude.ai's chat takes an acting grade and synthesize too, in an ordinary chat only.
+  it("refuses an acting grade in claude.ai's chat outside an ordinary chat, before anything opens (card CO2)", async () => {
+    const CHAT = { site: "claude.ai", readAt: CATALOG.readAt, plan: "Max", temporaryChat: { label: "Incognito chat" }, memory: null, modes: [{ id: "chat", label: "Chat", via: ["Chat"], address: null, temporary: true, tools: [], effort: null, models: [{ label: "Opus 5.5", path: [], names: "Opus 5.5", openrouter: null, state: null }] }], levels: {} } as unknown as SeatCatalog;
     const h = harness({ site: "claude.ai", catalog: CHAT, check: { ...CHECK, modes: { chat: { box: true, send: true, modelButton: true } } } });
     for (const step of ["grade", "synthesize"] as const) {
-      const answer = await h.runner.turn({ site: "claude.ai", mode: "chat", modelLabel: "Opus 5.5", input: INPUT, step, chat: "ordinary", acting: true } as SeatTurnRequest);
+      const answer = await h.runner.turn({ site: "claude.ai", mode: "chat", modelLabel: "Opus 5.5", input: INPUT, step, acting: true, acceptSiteSearch: true } as SeatTurnRequest);
       expect(answer).toMatchObject({ ok: false, turnId: null, error: "unavailable", kind: "acting", sent: false });
-      expect(answer.ok ? "" : answer.message).toMatch(new RegExp(`an acting request is a first answer only \\(step "respond"\\), not "${step}"`));
+      expect(answer.ok ? "" : answer.message).toContain(`n acting request at step "${step}" runs only in an ordinary chat`);
     }
     expect(h.said()).toEqual([]);
   });
@@ -5751,7 +5991,7 @@ describe("a long run, started and checked (start-and-check)", () => {
   const ADDRESS = `https://gemini.google.com${PATH}`;
   const REPORT = "Report heading\n\nThe answer, with its sources.\n";
   const longAsk = (over: Partial<SeatTurnRequest> = {}) => ask({ chat: "ordinary", step: "respond", tools: ["Deep research"], long: true, ...over });
-  const look = (o: { start?: number; report?: number; first?: number; whole?: number }) => js(S.long(N), { seat: "long", start: o.start ?? 0, report: o.report ?? -1, first: o.first ?? N, whole: o.whole ?? G, head: 0, tail: 0 });
+  const look = (o: { start?: number; report?: number; first?: number; whole?: number; path?: string }) => js(S.long(N), { seat: "long", start: o.start ?? 0, report: o.report ?? -1, first: o.first ?? N, whole: o.whole ?? G, head: 0, tail: 0, path: o.path ?? PATH });
   const poll = (stop: boolean, replies: number, o: Parameters<typeof look>[0]) => ({ lines: [...js(S.done, { seat: "done", stop, send: !stop, streaming: null, replies }), ...look(o)] });
   const startClick = { lines: [...step("find", { query: "Start research", tabId: 1 }, 'ref_5 button "Start research"' + tabs(HOME)), ...step("computer", { action: "left_click", ref: "ref_5", tabId: 1 }, "Clicked" + tabs(HOME))] };
   const where = { lines: [...js(LONG_WHERE, { seat: "where", path: PATH })] };
@@ -5846,12 +6086,143 @@ describe("a long run, started and checked (start-and-check)", () => {
     answered = true;
     expect(answer).toMatchObject({ ok: true, status: "running" });
     expect(seen).toMatchObject({ site: SITE, state: "running", address: ADDRESS });
-    // A carry that fails does not change the answer; it is said, once, without the address.
-    const f = harness({ catalog: LONG, script: started(), carry: async (_site, turnStart) => { if (!turnStart) throw new Error("the document was not written"); } });
+    // The write after the press, failing, does not change the answer; it is said, once, without the address. (The one before it: below.)
+    let writes = 0;
+    const f = harness({ catalog: LONG, script: started(), carry: async (_site, turnStart) => { if (!turnStart && ++writes > 1) throw new Error("the document was not written"); } });
     expect(await f.runner.turn(longAsk())).toMatchObject({ ok: true, status: "running" });
     const said = f.events.filter((e) => e.type === "seat.carry_failed");
     expect(said).toHaveLength(1);
     expect(JSON.stringify(said)).not.toContain(PATH);
+  });
+
+  // A press nobody knows of is made again by the next start: the run is written down first, in what decides on one.
+  describe("the run written down before its start control is pressed", () => {
+    const pressed = (h: { said: () => { type: string; message?: { content: string } }[] }) => h.said().filter((m) => m.type === "user" && m.message!.content.startsWith("Click the start control of the plan")).length;
+    const until = async (what: () => boolean) => {
+      for (let i = 0; i < 400 && !what(); i++) await new Promise((done) => setTimeout(done, 15));
+      expect(what()).toBe(true);
+    };
+    /** The daemon after a restart: a new runner on the same store. */
+    const restarted = (store: Store, script: NonNullable<Parameters<typeof harness>[0]>["script"] = started()) => harness({ catalog: LONG, store, script });
+
+    it("stands in its row and in the hold's document, its conversation named, before the press; the outcome is written to the same run, with no message more to the driver", async () => {
+      const seen: { pressed: number; runs: ReturnType<Store["openSeatRuns"]> }[] = [];
+      const holder: { h?: ReturnType<typeof harness> } = {};
+      const h = harness({ catalog: LONG, script: started(), carry: async (_site, turnStart) => { if (!turnStart) seen.push({ pressed: pressed(holder.h!), runs: holder.h!.store.openSeatRuns(SITE) }); } });
+      holder.h = h;
+      const answer = await h.runner.turn(longAsk());
+      const run = answer.ok && "status" in answer ? answer.run : "";
+      expect(seen.map((s) => [s.pressed, s.runs.map((r) => [r.id, r.endedWhy, r.address])])).toEqual([[0, [[run, "starting", ADDRESS]]], [1, [[run, null, ADDRESS]]]]);
+      expect(h.store.seatRun(run)).toMatchObject({ state: "running", caller: "route", requestId: "bw-1", by: { site: SITE }, gateLen: N, gateFnv: G });
+      expect(answer).toMatchObject({ status: "running", retryAfter: LONG_STEPS_S[0] });
+      expect(Date.parse(h.store.seatRun(run)!.nextCheckAt) - Date.now()).toBeGreaterThan(290_000);
+      // The messages of a start before this was built and no other: the script's own, and the one that closes the tab.
+      expect(h.said().filter((m) => m.type === "user")).toHaveLength(started().length + 1);
+    });
+
+    it("a daemon that died before the record leaves nothing: the start is made afresh", async () => {
+      const gate = join(dir, `gate-${Math.random()}`);
+      const h = harness({ catalog: LONG, script: startScript([{ ...poll(false, 1, { start: 1 }), waitFile: gate }, startClick, poll(true, 1, { report: 0 })]) });
+      const dead = h.runner.turn(longAsk());
+      await until(() => h.said().some((m) => m.type === "user" && m.message!.content.startsWith("Wait ten seconds")));
+      expect(h.store.seatRunRunning(SITE)).toBeNull();
+      const after = restarted(h.store);
+      expect(await after.runner.turn(longAsk())).toMatchObject({ ok: true, status: "running" });
+      writeFileSync(gate, "");
+      await dead;
+    });
+
+    it.each(["before the press", "after the press"] as const)("a daemon that died after the record, %s, presses nothing again and says that it may have started", async (at) => {
+      const gate = join(dir, `gate-${Math.random()}`);
+      let go: () => void = () => {};
+      const held = new Promise<void>((done) => (go = done));
+      let recorded = false;
+      const h = harness({
+        catalog: LONG,
+        script: startScript([poll(false, 1, { start: 1 }), startClick, { ...poll(true, 1, { report: 0 }), waitFile: gate }]),
+        carry: async (_site, turnStart) => {
+          if (turnStart) return;
+          recorded = true;
+          if (at === "before the press") await held;
+        },
+      });
+      const dead = h.runner.turn(longAsk());
+      await until(() => (at === "before the press" ? recorded : pressed(h) === 1));
+      expect(pressed(h), at).toBe(at === "before the press" ? 0 : 1);
+      const id = h.store.seatRunRunning(SITE)!.id;
+      const after = restarted(h.store, { sessions: [[checkOpen(false, { report: 9_100 }), reportRead, reportSlices, media]] });
+      const again = await after.runner.turn(longAsk({ requestId: "bw-2" }));
+      expect(again, at).toMatchObject({ ok: false, error: "rate_limited", kind: "busy", sent: false });
+      expect(!again.ok && again.message).toContain("may have: a start was cut off around its press, and nothing presses it a second time");
+      expect(after.spawned, at).toEqual([]);
+      // Looked for by its conversation, as any run is, where it is asked for by its id: here its report stood there.
+      due(h, id);
+      expect(await after.runner.turn({ site: "", mode: "", input: [], check: { run: id }, caller: "route" })).toMatchObject({ ok: true, response: { text: REPORT } });
+      expect(h.store.seatRun(id)).toMatchObject({ state: "done", endedWhy: null });
+      go();
+      writeFileSync(gate, "");
+      await dead;
+    });
+
+    it("a check that finds neither the research nor its report says that it may not have started; one with no address says it from the row, and so does its end after 120 minutes", async () => {
+      const row = { id: "5".repeat(24), site: SITE as typeof SITE, mode: "chat", caller: "route", requestId: null, startTurn: null, inputChars: 1, inputFnv: 1, gateLen: N, gateFnv: G, by: null, address: ADDRESS as string | null, startedAt: new Date(Date.now() - 20 * 60_000).toISOString(), nextCheckAt: new Date(Date.now() - 1_000).toISOString(), checks: 0, state: "running" as const, finishedAt: null, reportChars: null, reportFnv: null, endedWhy: "starting" };
+      const check = (run: string) => ({ site: "", mode: "", input: [], check: { run }, caller: "route" });
+      const h = harness({ catalog: LONG, script: { sessions: [[checkOpen(false, { start: 1 }), { lines: look({ start: 1 }) }]] } });
+      h.store.putSeatRun(row);
+      const none = await h.runner.turn(check(row.id));
+      expect(none).toMatchObject({ ok: false, error: "site_error", kind: "page" });
+      expect(!none.ok && none.message).toContain("may or may not have started");
+      expect(h.store.seatRunRunning(SITE)).toMatchObject({ id: row.id, endedWhy: "starting" });
+      const bare = harness({ catalog: LONG });
+      bare.store.putSeatRun({ ...row, address: null });
+      // Without an address it is open all the same, so that the hold's document carries it.
+      expect(bare.store.openSeatRuns(SITE)).toHaveLength(1);
+      const unseen = await bare.runner.turn(check(row.id));
+      expect(unseen).toMatchObject({ ok: false, error: "unavailable" });
+      expect(!unseen.ok && unseen.message).toContain("may or may not have started");
+      bare.store.putSeatRun({ ...row, id: "6".repeat(24), address: null, startedAt: new Date(Date.now() - 121 * 60_000).toISOString() });
+      const over = await bare.runner.turn(check("6".repeat(24)));
+      expect(over).toMatchObject({ ok: false, error: "timeout" });
+      expect(!over.ok && over.message).toContain("may or may not have started");
+      expect(bare.store.openSeatRuns(SITE).map((r) => r.id)).toEqual([row.id]);
+      expect(bare.spawned).toEqual([]);
+    });
+
+    it.each(["row", "document"] as const)("presses nothing where the %s could not be written: a failure that may be asked again, its slot free", async (which) => {
+      const h = harness({ catalog: LONG, script: { sessions: [started(), started()] }, carry: async (_site, turnStart) => { if (!turnStart && which === "document" && !ok) throw new Error("the document was not written"); } });
+      let ok = false;
+      const put = h.store.putSeatRun.bind(h.store);
+      if (which === "row") h.store.putSeatRun = () => { throw new Error("disk full"); };
+      const answer = await h.runner.turn(longAsk());
+      expect(answer, which).toMatchObject({ ok: false, error: "failed", sent: true });
+      expect(!answer.ok && answer.retry).toBeUndefined();
+      expect(!answer.ok && answer.message).toMatch(/could not be written down before its press, so nothing was pressed\. Asking again can help/);
+      expect(pressed(h), which).toBe(0);
+      expect(h.store.seatRunRunning(SITE)).toBeNull();
+      expect(h.store.openSeatRuns(SITE)).toEqual([]);
+      ok = true;
+      h.store.putSeatRun = put;
+      expect(await h.runner.turn(longAsk({ requestId: "bw-2" })), which).toMatchObject({ ok: true, status: "running" });
+      expect(pressed(h), which).toBe(1);
+    });
+
+    it("presses nothing where the request was closed, or its lease lost, while the run was written down", async () => {
+      let closed = false;
+      const h = harness({ catalog: LONG, script: started(), carry: async (_site, turnStart) => { if (!turnStart) closed = true; } });
+      expect(await h.runner.turn(longAsk({ cancelled: () => closed }))).toMatchObject({ ok: false, error: "cancelled" });
+      expect(pressed(h)).toBe(0);
+      expect(h.store.seatRunRunning(SITE)).toBeNull();
+    });
+
+    it("keeps the run where the driver died at the press: the answer says that it may have started, and the next start is refused", async () => {
+      const h = harness({ catalog: LONG, script: { sessions: [startScript([poll(false, 1, { start: 1 }), { ...startClick, exit: true }]), started()] } });
+      const answer = await h.runner.turn(longAsk());
+      expect(answer).toMatchObject({ ok: false, error: "failed", kind: "cli_exit", sent: true });
+      expect(!answer.ok && answer.message).toContain("its research may have started");
+      expect(!answer.ok && answer.retry).toBeUndefined();
+      expect(await h.runner.turn(longAsk({ requestId: "bw-2" }))).toMatchObject({ ok: false, error: "rate_limited", kind: "busy" });
+      expect(pressed(h)).toBe(1);
+    });
   });
 
   it("answers the run's own question once with the fixed line, then starts its plan (limit 1)", async () => {

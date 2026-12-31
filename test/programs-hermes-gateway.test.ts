@@ -2,7 +2,7 @@
  * Card H1 (15 December 2026): hermes's gateway and its model ids. Fixtures and fakes only: no hermes, no gateway, no portal. The gateway
  * facts are read from hermes's own source (src/programs/hermes-gateway.ts); a process is a row in a table here, a signal a log line.
  */
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { ChildProcess, spawn as nodeSpawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -231,4 +231,112 @@ describe("hermes's model ids are the portal's (card H1)", () => {
     expect(fake.seen().argv.join(" ")).toContain("-m google/gemini-3.8-flash");
     expect(await svc.turn({ ...base, requestId: "m2", model: "gemini-9-flash" })).toMatchObject({ ok: false, error: "invalid", detail: expect.stringContaining('"gemini-9-flash" is not one, and the portal answers a bare name 404') });
   });
+});
+
+describe("the turns a stopped daemon left that were to leave nothing (contract program-seats §37)", () => {
+  const ID = `local-${"0123456789abcdef".repeat(4)}`;
+  const AGY = "11111111-2222-3333-4444-555555555555";
+  const OTHER = "99999999-2222-3333-4444-555555555555";
+  function rig(code: (args: string[]) => number = () => 0) {
+    const home = mkdtempSync(join(tmpdir(), "k37-home-"));
+    const store = new Store(":memory:");
+    const t = table();
+    const root = join(home, "program-work");
+    const events: { level: string; type: string; msg: string }[] = [];
+    const ran: { command: string; args: string[]; home: string | undefined; signals: number }[] = [];
+    const config = parseConfig(`${configYaml()}\nprograms:\n  enabled: true\n  surfaces:\n    hermes: { enabled: true, binary: /made/up/hermes }\n    opencode: { enabled: true, binary: /made/up/opencode }\n`).programs;
+    const svc = new ProgramService({
+      config: () => config, store, root, env: () => ({ PATH: "/usr/bin", HOME: home }), home, record: (e) => events.push(e), gateway: t.ops, pressure: () => 1,
+      spawn: (() => { throw new Error("no program is started here"); }) as never,
+      look: async (command, args, options) => (ran.push({ command, args, home: options.env["HERMES_HOME"], signals: t.signals.length }), { code: code(args), stdout: "", stderr: "" }),
+    });
+    const left = (surface: string, session: string | null, way: "program" | "audio" = "program", mark = true) => {
+      const id = store.startProgramTurn({ requestId: `r-${surface}`, surface, model: null, effort: null, tools: [], permission: null, inputChars: 1, filesIn: 0 });
+      if (mark) store.markUnkept(id, way, session);
+      return id;
+    };
+    const unkept = () => events.filter((e) => e.type === "program.unkept");
+    return { svc, store, t, home, root, events, ran, left, unkept };
+  }
+
+  it("removes each one's own conversation by the id it was marked with, Hermes's once its gateway has stopped, and drops the marks", async () => {
+    const r = rig();
+    const lockDir = gatewayLockDir({}, r.home);
+    mkdirSync(lockDir, { recursive: true });
+    const hermesHome = join(r.home, "hermes-home");
+    writeFileSync(join(lockDir, "host-gateway.json"), JSON.stringify({ role: "gateway", pid: 7001, home: hermesHome }));
+    r.t.procs.set(7001, { command: GATEWAY_CMD });
+    const agy = join(r.home, ".gemini", "onebrowser-agy", "conversations");
+    mkdirSync(agy, { recursive: true });
+    for (const id of [AGY, OTHER]) writeFileSync(join(agy, `${id}.db`), "x");
+    r.left("hermes", ID);
+    r.left("opencode", "ses_made");
+    r.left("antigravity", AGY);
+    // One that carried no `keep: false` isn't touched.
+    r.left("opencode", null, "program", false);
+    mkdirSync(join(r.root, "turn_dead_x"), { recursive: true });
+    r.svc.start();
+    await vi.waitFor(() => expect(r.store.unkeptTurns()).toEqual([]));
+    expect(r.ran).toEqual([
+      { command: "/made/up/hermes", args: ["sessions", "delete", ID, "--yes"], home: hermesHome, signals: 1 },
+      { command: "/made/up/opencode", args: ["session", "delete", "ses_made", "--standalone"], home: undefined, signals: 1 },
+    ]);
+    expect([AGY, OTHER].map((id) => existsSync(join(agy, `${id}.db`)))).toEqual([false, true]);
+    expect(existsSync(join(r.root, "turn_dead_x"))).toBe(false);
+    expect(r.unkept().map((e) => e.level)).toEqual(["info", "info", "info"]);
+    expect(JSON.stringify(r.unkept())).not.toMatch(/local-|ses_|1111/);
+    expect(r.store.programTurns().every((row) => row.outcome === "failed")).toBe(true);
+  });
+
+  it("says what stays where a removal fails or the conversation was never named, and tries each once", async () => {
+    const r = rig(() => 1);
+    r.left("hermes", ID);
+    r.left("hermes", null);
+    r.left("hermes", null, "audio");
+    r.svc.start();
+    await vi.waitFor(() => expect(r.store.unkeptTurns()).toEqual([]));
+    await vi.waitFor(() => expect(r.unkept()).toHaveLength(3));
+    expect(r.unkept().map((e) => e.level)).toEqual(["warn", "warn", "warn"]);
+    expect(r.unkept()[0]!.msg).toContain("Hermes's own copy of the conversation;");
+    expect(r.unkept()[1]!.msg).toContain("if it made one");
+    expect(r.ran).toHaveLength(1);
+    r.svc.start();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(r.ran).toHaveLength(1);
+  });
+
+  it("ends the gateway a cancelled turn still works in before the removal, and not while another turn runs there", async () => {
+    const r = rig();
+    const fake = makeFake("fake-hermes-k37");
+    const config = parseConfig(`${configYaml()}\nprograms:\n  enabled: true\n  surfaces:\n    hermes:\n      enabled: true\n      binary: ${fake.bin}\n      models:\n        - { id: ${MODEL} }\n`).programs;
+    const lockDir = gatewayLockDir({}, r.home);
+    mkdirSync(lockDir, { recursive: true });
+    /** How many gateways had been stopped when each removal ran. */
+    const stops: number[] = [];
+    const svc = new ProgramService({
+      config: () => config, store: r.store, root: r.root, env: () => ({ PATH: process.env["PATH"], HOME: r.home }), home: r.home, record: () => undefined, gateway: r.t.ops, pressure: () => 1,
+      spawn: ((bin: string, args: string[], o: object) => {
+        r.t.procs.set(8001, { command: GATEWAY_CMD });
+        writeFileSync(join(lockDir, "host-gateway.json"), JSON.stringify({ role: "gateway", pid: 8001, home: join(r.home, "hermes-home") }));
+        return nodeSpawn(bin, args, o as never);
+      }) as never,
+      look: async (_command, args) => (args[0] === "sessions" && stops.push(r.t.signals.length), { code: 0, stdout: "", stderr: "" }),
+    });
+    fake.scenario({ stderr: `Session: ${ID}\n`, lines: [{ type: "system", subtype: "init", model: MODEL }], code: "hang" });
+    const ask = (id: string, more: Partial<ProgramRequest>): ProgramRequest => ({ requestId: id, surface: "hermes", model: MODEL, tools: [], input: [{ role: "user", content: "x" }], files: [], ...more });
+    /** The caller leaves once Hermes has said its id; before the start, nothing would be run. */
+    const named = () => r.store.unkeptTurns().some((u) => u.session !== null);
+    await svc.turn(ask("alone", { keep: false, cancelled: named }));
+    expect(stops).toEqual([1]);
+    let stop = false;
+    const other = svc.turn(ask("other", { cancelled: () => stop }));
+    await vi.waitFor(() => expect(fake.runs()).toBe(2), 5_000);
+    const before = r.t.signals.length;
+    await svc.turn(ask("beside", { keep: false, cancelled: named }));
+    expect(stops).toEqual([1, before]);
+    expect(r.t.signals).toHaveLength(before);
+    stop = true;
+    await other;
+    await svc.close();
+  }, 30_000);
 });

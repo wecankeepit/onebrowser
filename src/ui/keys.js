@@ -1,10 +1,10 @@
 /* Card NK1: names, codes and times only; the daemon gives this page no value to show. */
-import { accountWords, LOST_ABOUT, LOST_ALONE, LOST_ELSE, lostCount, lostKeyWords, lostWords, nameOf, peerWords, pressWords, rowWords, splitRows, removalWords, waitWords, WINDOW_WAITS } from "./keys-view.js";
+import { accountWords, LOST_ABOUT, LOST_ALONE, LOST_ELSE, lostCount, lostKeyWords, lostWords, nameOf, offerWords, peerWords, pressWords, rowWords, splitRows, removalWords, waitWords, WINDOW_WAITS } from "./keys-view.js";
 
 const TOKEN_KEY = "onebrowser.token";
 const REFRESH_MS = 10_000;
 const $ = (id) => document.getElementById(id);
-const ui = { node: $("this-node"), note: $("note"), pressNote: $("press-note"), peers: $("peers"), receivedCard: $("received-card"), received: $("received"), tokenDialog: $("token-dialog"), tokenForm: $("token-form"), tokenInput: $("token-input"), tokenCancel: $("token-cancel"), ask: $("ask"), askTitle: $("ask-h"), askText: $("ask-text"), askYes: $("ask-yes"), askNo: $("ask-no") };
+const ui = { node: $("this-node"), note: $("note"), pressNote: $("press-note"), peers: $("peers"), receivedCard: $("received-card"), received: $("received"), offersCard: $("offers-card"), offers: $("offers"), tokenDialog: $("token-dialog"), tokenForm: $("token-form"), tokenInput: $("token-input"), tokenCancel: $("token-cancel"), ask: $("ask"), askTitle: $("ask-h"), askText: $("ask-text"), askYes: $("ask-yes"), askNo: $("ask-no") };
 
 /** What the owner ticked or unticked himself, by node and name; anything else follows the daemon's suggestion. */
 const ticks = new Map();
@@ -91,7 +91,7 @@ const at = (peer, suffix = "") => `/api/node-keys/peers/${encodeURIComponent(pee
 const ticked = (peer, row) => row.known && row.here && (ticks.get(`${peer.node} ${row.name}`) ?? row.ticked);
 
 function keyLine(peer, row, may) {
-  const words = rowWords(peer.node, row, results.get(`${peer.node} ${row.name}`));
+  const words = rowWords(peer.name ?? peer.node, row, results.get(`${peer.node} ${row.name}`));
   const about = el("span", { className: "about", textContent: words.text, kind: words.kind });
   if (!row.known || !row.here) return el("li", {}, el("div", { className: "plain" }, el("span", { textContent: "–", ariaHidden: "true" }), el(row.account ? "span" : "code", { textContent: nameOf(row) }), about));
   const box = el("input", { type: "checkbox", checked: ticked(peer, row), disabled: busy || !may });
@@ -99,28 +99,32 @@ function keyLine(peer, row, may) {
   return el("li", {}, el("label", {}, box, el(row.account ? "span" : "code", { textContent: nameOf(row) }), about));
 }
 
+/** `peer.node` is where a press goes; `called` what the owner calls it, which for a joined computer is another. */
 function peerCard(view, peer) {
+  const called = peer.name ?? peer.node;
+  const joined = peer.state === "joined" || peer.state === "another";
+  const shown = { ...peer, node: called };
   const may = view.you.mayPress && view.ready;
-  const words = peerWords(view.node, peer);
-  const card = el("section", { className: "card" }, el("h2", { textContent: peer.node }), el("p", { className: "state", textContent: words.state, kind: words.kind }));
+  const words = peerWords(view.node, shown);
+  const card = el("section", { className: "card" }, el("h2", { textContent: called }), el("p", { className: "state", textContent: words.state, kind: words.kind }));
   if (peer.code && words.showCode) {
     card.append(
       el("ol", { className: "steps" },
-        el("li", { textContent: `Open this same page on ${peer.node}, on that machine's own address.` }),
-        el("li", { textContent: "Check that it shows this code:" }, el("span", { className: "code", textContent: peer.code })),
-        el("li", { textContent: "Only if all 16 characters are the same, press Confirm on both pages." })),
+        el("li", { textContent: `Open this same page on ${called}, on that machine's own address.` }),
+        el("li", { textContent: joined ? `Under ${view.node}, "Compare the 16 characters" must show this:` : "Check that it shows this code:" }, el("span", { className: "code", textContent: peer.code })),
+        el("li", { textContent: joined ? "Only if all 16 characters are the same, press Confirm here." : "Only if all 16 characters are the same, press Confirm on both pages." })),
     );
     if (peer.state !== "confirmed") {
       const go = el("button", { type: "button", className: "go", textContent: "The codes are the same: confirm", disabled: busy || !may });
-      go.addEventListener("click", () => press(() => call("POST", at(peer, "/confirm"), { code: peer.code }), `${peer.node} is confirmed on this machine.`));
+      go.addEventListener("click", () => press(() => call("POST", at(peer, "/confirm"), { code: peer.code }), `${called} is confirmed on this machine.`));
       card.append(el("div", { className: "row" }, go));
     }
   }
-  if (peer.state === "confirmed") {
+  if (peer.state === "confirmed" || peer.state === "joined") {
     const { first, rest } = splitRows(peer.names);
-    card.append(el("h3", { textContent: first.length ? `What ${peer.node} asks for` : `${peer.node} has everything it asks for` }));
+    card.append(el("h3", { textContent: first.length ? `What ${called} asks for` : `${called} has everything it asks for` }));
     if (first.length) card.append(el("ul", { className: "keylist" }, ...first.map((row) => keyLine(peer, row, may))));
-    const agree = accountWords(view.node, peer);
+    const agree = accountWords(view.node, shown);
     if (agree) card.append(el("p", { className: "hint", textContent: agree }));
     if (rest.length) {
       const more = el("details", { open: open.has(peer.node) }, el("summary", { textContent: `The other ${rest.length} names` }), el("ul", { className: "keylist" }, ...rest.map((row) => keyLine(peer, row, may))));
@@ -130,20 +134,28 @@ function peerCard(view, peer) {
     const names = peer.names.filter((row) => ticked(peer, row)).map((row) => row.name);
     const over = el("input", { type: "checkbox", checked: replace.has(peer.node), disabled: busy || !may });
     over.addEventListener("change", () => (over.checked ? replace.add(peer.node) : replace.delete(peer.node)));
-    const go = el("button", { type: "button", className: "go", disabled: busy || !may || !peer.confirmedThere || names.length === 0, textContent: names.length === 1 ? `Send 1 key to ${peer.node}` : `Send ${names.length} keys to ${peer.node}` });
+    const go = el("button", { type: "button", className: "go", disabled: busy || !may || !peer.confirmedThere || names.length === 0, textContent: names.length === 1 ? `Send 1 key to ${called}` : `Send ${names.length} keys to ${called}` });
     go.addEventListener("click", () =>
       press(async () => {
         const answer = await call("POST", at(peer, "/send"), { code: peer.code, names, replace: replace.has(peer.node) });
         for (const row of answer.results) { results.set(`${peer.node} ${row.name}`, row.result); ticks.delete(`${peer.node} ${row.name}`); }
         replace.delete(peer.node);
         const sent = answer.results.filter((row) => row.result === "sent").length;
-        return sent === answer.results.length ? `${sent} sent. ${peer.node} takes them within a minute.` : `${sent} of ${answer.results.length} sent; the lines below say why the others were not.`;
+        return sent === answer.results.length ? `${sent} sent. ${called} takes them within a minute.` : `${sent} of ${answer.results.length} sent; the lines below say why the others were not.`;
       }));
-    const off = el("button", { type: "button", className: "danger", textContent: `Stop sharing with ${peer.node}`, disabled: busy || !may });
+    const off = el("button", { type: "button", className: "danger", textContent: `Stop sharing with ${called}`, disabled: busy || !may });
     off.addEventListener("click", async () => {
-      if (await ask(`Stop sharing with ${peer.node}?`, removalWords(peer), "Stop sharing")) void press(() => call("DELETE", at(peer)), `Nothing more is sent to ${peer.node} or taken from it.`, false);
+      if (await ask(`Stop sharing with ${called}?`, removalWords(shown), "Stop sharing")) void press(() => call("DELETE", at(peer)), `Nothing more is sent to ${called} or taken from it.`, false);
     });
-    card.append(el("label", { className: "check" }, over, "Replace what is already there"), el("p", { className: "hint", textContent: waitWords(peer) }), el("div", { className: "row" }, go, off));
+    card.append(el("label", { className: "check" }, over, "Replace what is already there"), el("p", { className: "hint", textContent: waitWords(shown) }), el("div", { className: "row" }, ...(joined ? [go] : [go, off])));
+    if (joined) {
+      card.append(el("p", { className: "hint", textContent: "To stop sending to it, take it away under \"My computers\" on the first page." }));
+      if (peer.code) {
+        const compare = el("details", { open: open.has(`code ${peer.node}`) }, el("summary", { textContent: "Compare the 16 characters" }), el("p", { className: "hint", textContent: `Only needed where ${called}'s page asks for it. Its page and this one must show the same:` }), el("span", { className: "code", textContent: peer.code }));
+        compare.addEventListener("toggle", () => (compare.open ? open.add(`code ${peer.node}`) : open.delete(`code ${peer.node}`)));
+        card.append(compare);
+      }
+    }
   }
   return card;
 }
@@ -163,8 +175,20 @@ function draw() {
     ui.pressNote.append(" ", make);
   }
   const focus = document.activeElement?.closest?.("#peers") ? [...ui.peers.querySelectorAll("input,button,summary")].indexOf(document.activeElement) : -1;
-  ui.peers.replaceChildren(...(view.peers.length ? view.peers.map((peer) => peerCard(view, peer)) : [el("p", { className: "empty", textContent: "This machine's config names no other machine yet." })]));
+  ui.peers.replaceChildren(...(view.peers.length ? view.peers.map((peer) => peerCard(view, peer)) : [el("p", { className: "empty", textContent: "No other computer belongs with this one yet. Add one under \"My computers\" on the first page." })]));
   if (focus >= 0) ui.peers.querySelectorAll("input,button,summary")[focus]?.focus();
+  const offers = view.offers ?? [];
+  ui.offersCard.hidden = offers.length === 0;
+  ui.offers.replaceChildren(...offers.map((offer) => {
+    const answer = (label, take, said) => {
+      const button = el("button", { type: "button", className: take ? "go" : "", textContent: label, disabled: busy || !view.you.mayPress });
+      button.addEventListener("click", async () => {
+        if (!take || await sure(`Take ${offer.label} from ${offer.from}?`, `It takes the place of the key ${view.node} has now, which can't be brought back.`, "Take it")) void press(() => call("POST", `/api/node-keys/offers/${encodeURIComponent(offer.id)}`, { take }), said, take);
+      });
+      return button;
+    };
+    return el("li", {}, el("p", { textContent: offerWords(offer) }), el("div", { className: "row" }, answer("Take it", true, `${offer.label} from ${offer.from} is on this computer now.`), answer("Keep mine", false, `The key ${view.node} has stays.`)));
+  }));
   const got = view.names.filter((row) => row.received);
   const accounts = view.accounts.filter((row) => row.from !== null);
   ui.receivedCard.hidden = got.length + accounts.length + view.removedElsewhere.length === 0;
@@ -218,7 +242,7 @@ function drawLost() {
         computer.keys.length ? el("p", { className: "hint", textContent: "Tick each one when it is replaced. Then enter the new key on the computers you still have." }) : null,
         lost.unreadable ? el("p", { className: "state", kind: "bad", textContent: "The file with your notes could not be read, so nothing can be ticked." }) : null,
         el("ul", { className: "keylist" }, ...computer.keys.map((key) => lostKey(computer, key))),
-        el("h3", { textContent: `What else ${computer.node} may have` }),
+        el("h3", { textContent: `What else ${computer.name ?? computer.node} may have` }),
         el("ul", {}, ...LOST_ELSE.map((text) => el("li", { textContent: text }))));
       more.addEventListener("toggle", () => (more.open ? openLost.add(computer.node) : openLost.delete(computer.node)));
       return more;

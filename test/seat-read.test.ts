@@ -513,6 +513,19 @@ describe("a reading that would make the catalog worse (card c1)", () => {
     expect(codedToolsOn("gemini.google.com", reads, true)).toEqual(["research"]);
   });
 
+  // Card MT1: gemini's "+" menu on the visits where it keeps Deep research, Guided learning and Personal Intelligence in "More tools".
+  it("reads gemini's tools on from its top menu and its \"More tools\" together, and tells nothing where that list was not read", () => {
+    const t = (items: [string, string | null, string, string][]) => ({ seat: "tools" as const, mode: "chat", items, steady: true });
+    const top = (canvas: string): [string, string | null, string, string][] => [["menuitem", null, "Upload files", ""], ["menuitemcheckbox", canvas, "Canvas", ""], ["menuitem", null, "More tools", ""]];
+    const open = (canvas: string, deep: string): [string, string | null, string, string][] => [...top(canvas), ["menuitemcheckbox", deep, "Deep research", ""], ["menuitemcheckbox", "false", "Guided learning", ""], ["menuitemcheckbox", "true", "Personal Intelligence", "Labs"]];
+    const on = (canvas: string, deep: string) => codedToolsOn("gemini.google.com", [t(top(canvas)), t(open(canvas, deep)), t(top(canvas)), t(open(canvas, deep))], true);
+    expect(on("false", "false")).toEqual([]);
+    expect(on("false", "true")).toEqual(["research"]);
+    expect(on("true", "true")!.sort()).toEqual(["canvas", "research"]);
+    expect(codedToolsOn("gemini.google.com", [t(top("false")), t(top("false"))], true)).toBeNull();
+    expect(codedToolsOn("gemini.google.com", [t([["menuitemcheckbox", "false", "Guided learning", ""], ...top("false")])], true)).toBeNull();
+  });
+
   it("compares a mode's tools states, first against last, by role and label, and names the mode only", () => {
     const t = (mode: string, items: [string, string | null, string, string][]) => ({ seat: "tools" as const, mode, items, steady: true });
     const off = t("chat", [["menuitemcheckbox", "false", "Web search", ""], ["menuitem", null, "Upload files", ""], ["switch", "true", "Memory", ""]]);

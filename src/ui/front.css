@@ -145,6 +145,10 @@ section.source.collapsed .disclosure { transform: rotate(-90deg); }
 .sorter h2 { margin: 0 0 6px; }
 .sorter p { margin: 6px 0; }
 .sorter button { min-height: 44px; margin-top: 6px; }
+.sorter summary { display: flex; align-items: center; justify-content: center; min-height: 44px; cursor: pointer; }
+/* Drawn as what it is, something to press: a flex summary has no triangle of its own. */
+.sorter summary::after { content: "▸"; margin-left: 0.5em; }
+.sorter details[open] summary::after { content: "▾"; }
 .sorter.quiet { border-color: transparent; padding-block: 0; text-align: center; }
 .unread { margin: 6px 0; padding: 6px 8px; background: var(--chip); font-family: var(--mono); font-size: 13px; }
 .unread strong { color: var(--breaking); font-weight: normal; }
@@ -238,6 +242,10 @@ body.dg-page {
  * break rather than widen the page.
  */
 .articles a, .articles a:visited, .articles a:hover, .articles a:focus-visible, .articles a:active { all: revert; overflow-wrap: anywhere; }
+
+/* A source nobody sorted, in every format: the sites' own headlines, legible also where the Drudge page's type is small, with a thumb's room between them. */
+.plain { font-family: var(--serif); font-size: 16px; line-height: 1.4; }
+.plain-more { margin: 10px 0 8px; }
 
 dialog { border: 1px solid var(--rule); background: var(--bg); color: var(--text); font-family: var(--serif); }
 dialog input { width: 100%; font: inherit; padding: 6px; }

@@ -47,6 +47,10 @@
       #computers-section li { margin-bottom: 6px; overflow-wrap: anywhere; }
       #computers-section button { display: block; min-height: 44px; margin-top: 6px; }
       #computers-section button[hidden] { display: none; }
+      #join p { margin: 0 0 10px; overflow-wrap: anywhere; }
+      #join .big { font-size: 1.25em; font-weight: 600; letter-spacing: 0.04em; }
+      #join input { display: block; width: 100%; max-width: 20em; min-height: 44px; box-sizing: border-box; font-size: 16px; }
+      #join .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
       #computers-say { margin: 8px 0 0; }
       #phone-section .card, #connect-section .card { padding: 14px; }
       #connect p, #connect ul { margin: 8px 0 0; }
@@ -70,6 +74,7 @@
       <div class="header-line">
         <span class="dot" id="service-dot" data-state="unknown"></span>
         <h1>onebrowser</h1>
+        <button type="button" class="mark" id="explain" aria-pressed="false" aria-label="Show what the parts of this page do" hidden>?</button>
         <span class="version" id="service-version">—</span>
       </div>
       <!-- Pages of their own, used daily by whoever has them: each shows only where what it opens is set up. -->
@@ -111,6 +116,7 @@
 
       <section class="card attention" id="attention-section" hidden>
         <h2>Attention</h2>
+        <p class="explains" id="explains-attention" hidden>What waits for you, such as a site that wants to see a person or a sign-in that ended. Each line says what to do, and goes once it's settled.</p>
         <ul class="rows" id="attention-rows"></ul>
       </section>
 
@@ -123,6 +129,7 @@
       <!-- Card QF1: no button; a line goes when the thing is good again or is switched off. -->
       <section class="card attention" id="not-working-section" hidden>
         <h2>Not working</h2>
+        <p class="explains" id="explains-not-working" hidden>What has had no good result for days, and why. There is nothing to press here: a line goes when the thing works again or is switched off.</p>
         <ul class="rows" id="not-working-rows"></ul>
       </section>
 
@@ -149,6 +156,7 @@
       <!-- Sign-ins added from this page (docs/first-place.md). places.js shows it on the computer's own page, once the daemon answers it. -->
       <section id="places-section" hidden>
         <h2>Places</h2>
+        <p class="explains" id="explains-places" hidden>A place is a site you sign in to yourself, in a Chrome window onebrowser keeps apart from your own. Your programs can then read there what you can. What you type in that window doesn't pass through onebrowser.</p>
         <div class="card">
           <ul id="places-rows"></ul>
           <form id="places-form">
@@ -164,7 +172,10 @@
       <!-- Piece 1 of docs/joining.md: how the programs' turns are divided. computers.js shows it once the settings have the list. -->
       <section id="computers-section" hidden>
         <h2>My computers</h2>
+        <p class="explains" id="explains-computers" hidden>Your computers that run onebrowser, and how they share the turns of your AI programs. No key goes to another computer by itself: you send keys on the Keys page.</p>
         <div class="card">
+          <!-- docs/joining-words.md: joining, taking away and leaving; computers-join.js fills it. -->
+          <div id="join"></div>
           <ul id="computers-names"></ul>
           <ul id="computers-state"></ul>
           <ul id="computers-programs"></ul>
@@ -219,6 +230,7 @@
       -->
       <section id="connect-section" hidden>
         <h2>Continue with onebrowser</h2>
+        <p class="explains" id="explains-connect" hidden>Once connected, questions asked on bloomwinnow, and on websites you let use it, are answered by this computer, on the plans you already pay for. Disconnect ends that.</p>
         <div class="card">
           <p class="seats-line"><span class="dot" id="seats-dot" data-state="unknown"></span><span id="seats-state">reading…</span></p>
           <p class="seats-sub" id="seats-heartbeat" hidden></p>
@@ -274,12 +286,14 @@
 
       <section id="profiles-section">
         <h2>Profiles</h2>
+        <p class="explains" id="explains-profiles" hidden>Each profile is a Chrome of its own, with its own sign-ins. The dot is green while it runs, yellow while it starts, red after a crash and gray while it is paused or stopped.</p>
         <div class="profiles" id="profiles"></div>
       </section>
 
       <!-- Card u1: what each of the owner's ChatGPT, Gemini and Claude sites offers (read when, drivable, a refused reading to accept), beside the profiles the seats drive. app.js fills it from /api/seats/catalog. -->
       <section id="seats-section">
         <h2>Sites for the paired service</h2>
+        <p class="explains" id="explains-seats" hidden>The AI sites you're signed in to here that bloomwinnow may ask through this computer, and what each offered when it was last looked at.</p>
         <div class="card"><ul class="rows seats-sites" id="seats-sites"></ul></div>
       </section>
 
@@ -339,6 +353,7 @@
       <button type="button" id="forget-token" class="link">sign this browser out</button>
       <span id="polled-at"></span>
       <span id="nodes-line" hidden></span>
+      <!-- footer_link in the settings puts a link here; without it there is none. -->
     </footer>
 
     <script src="./sign-in.js" type="module"></script>
@@ -349,5 +364,6 @@
     <script src="./phone.js" type="module"></script>
     <script src="./home.js" type="module"></script>
     <script src="./nodes-line.js" type="module"></script>
+    <script src="./explain.js" type="module"></script>
   </body>
 </html>

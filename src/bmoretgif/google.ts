@@ -456,16 +456,19 @@ export async function fitIssue(issue: IssueFile, images: Record<string, PayloadI
  * The weekend's issue and its images, ready to send. Images are read from the
  * weekend's own folder only (a path anywhere else is refused, whatever the
  * issue file says), must be JPEG, and are re-encoded to 1000 px and then to
- * fit the budget; the largest are dropped if they still do not.
+ * fit the budget; the largest are dropped if they still do not. `read` is how
+ * its files are read: at once, unless the caller can wait for the drive (the
+ * mirror, which then sees to it that they still fit together).
  */
 export async function issuePayload(
   dir: string,
   friday: string,
   reencode: Reencode | null,
+  read: (path: string) => Buffer | Promise<Buffer> = (path) => readFileSync(path),
 ): Promise<{ issue: IssueFile; images: Record<string, PayloadImage>; dropped: number }> {
   if (!FRIDAY.test(friday)) throw new Error(`not a Friday: ${friday}`);
   const folder = realpathSync(join(dir, friday));
-  const issue = JSON.parse(readFileSync(join(folder, "issue.json"), "utf8")) as IssueFile;
+  const issue = JSON.parse((await read(join(folder, "issue.json"))).toString("utf8")) as IssueFile;
   let images: BitsinImage[] = [];
   for (const happening of issue.happenings ?? []) {
     const image = happening.image;
@@ -477,7 +480,7 @@ export async function issuePayload(
       continue;
     }
     if (!path.startsWith(folder + sep)) throw new Error(`an image of ${happening.id} is outside the weekend's folder`);
-    const bytes = readFileSync(path);
+    const bytes = await read(path);
     if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[2] !== 0xff) throw new Error(`the image of ${happening.id} is not a JPEG`);
     images.push({
       cid: happening.id,

@@ -15,7 +15,7 @@ import type { ModeCheck, SeatCheck, Store, StoredSeatCatalog } from "../store/in
 import { zonedToUtc } from "../bmoretgif/ics.ts";
 import { dayIn } from "../front-page/files.ts";
 import { boundLines, buttonStop, catalogFrom, effortTail, levelHolds, notPutBack, stopName, viaMatches, withRefusing, READING_SCHEMA, SEAT_PROVIDERS, SEAT_SITES, SITE_RULES, type ToolKind, type Level, type LevelTable, type OpenRouterRow, type OpenRouterFile, type NoRow, type Reading, type SeatCatalog, type SeatSite, type DroppedRow } from "./catalog.ts";
-import { SITE_DRIVERS } from "./sites.ts";
+import { moreOf, SITE_DRIVERS } from "./sites.ts";
 import { judgeRows, parseRows, rowsEvent, rowsSince, rowsStanding, rowsWarning, type PastRoster } from "./rows.ts";
 import { productHomeOf } from "./product.ts";
 import { geminiSight, type Sight } from "./signed-out.ts";
@@ -348,6 +348,9 @@ export function codedToolsRead(site: SeatSite, menus: readonly { items: readonly
   if (!menus.every((m) => m.steady === true)) return null;
   // Card n2: a run that saw no visible item read nothing of the menu it was run in.
   if (menus.some((m) => m.items.length === 0)) return null;
+  // Card MT1: nor one whose menu showed the submenu this site has on some visits, and whose list no run read.
+  const more = moreOf(d.tools, menus.map((m) => m.items));
+  if (more.shown && !more.read) return null;
   const kinds = new Set<ToolKind>();
   const connectors: string[] = [];
   for (const m of menus) {

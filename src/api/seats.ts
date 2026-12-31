@@ -8,7 +8,7 @@ import { shownReadAt } from "../seats/carried.ts";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Candidate } from "../programs/types.ts";
 import type { Store, StoredSeatCatalog } from "../store/index.ts";
-import { SEAT_SITES, SITE_RULES, temporaryPickerDiffers, temporaryTakes, withLimits, type LimitsTable, type PublishRules, type SeatSite } from "../seats/catalog.ts";
+import { actsWithConnectors, SEAT_SITES, SITE_RULES, temporaryPickerDiffers, temporaryTakes, withLimits, type LimitsTable, type PublishRules, type SeatSite } from "../seats/catalog.ts";
 import { kindOf, localFileOf, localInRoot } from "../seats/files.ts";
 import { isLocal } from "../seats/handoff.ts";
 import { drivable, notDrivable, type SeatReader } from "../seats/read.ts";
@@ -128,6 +128,10 @@ export function actingOnlyMode(site: string, mode: string): boolean {
   return SITE_RULES[site as SeatSite].modes.find((m) => m.id === mode)?.actingOnly === true;
 }
 
+/** The one value `driver` may have (contract proposals/gemini-by-code.md §3). */
+const DRIVER_SHAPE = '"driver" must be "code"';
+const DRIVER_ONE_SITE = '"driver": "code" goes with one "site", not with "candidates"';
+
 /** The contract's §3 body as a turn request, or what is wrong with it; `local` for the route's own (inline file bytes). */
 export function seatRequestFrom(body: unknown, now = Date.now(), opts: { local?: boolean; localIn?: string } = {}): SeatTurnRequest | string {
   if (!body || typeof body !== "object" || Array.isArray(body)) return "the body must be a JSON object";
@@ -143,6 +147,8 @@ export function seatRequestFrom(body: unknown, now = Date.now(), opts: { local?:
   if (b["links"] !== undefined && typeof b["links"] !== "boolean") return '"links" must be true or false';
   if (b["long"] !== undefined && typeof b["long"] !== "boolean") return '"long" must be true or false';
   if (b["chat"] !== undefined && b["chat"] !== "temporary" && b["chat"] !== "ordinary") return '"chat" must be "temporary" or "ordinary"';
+  if (b["driver"] !== undefined && b["driver"] !== "code") return DRIVER_SHAPE;
+  if (b["driver"] === "code" && b["candidates"] !== undefined) return DRIVER_ONE_SITE;
   if (b["tools"] !== undefined && (!Array.isArray(b["tools"]) || !b["tools"].every((t) => typeof t === "string"))) return '"tools" must be a list of labels';
   if (!Array.isArray(b["input"]) || b["input"].length === 0) return '"input" must be a list of {role, content}';
   for (const m of b["input"] as unknown[]) {
@@ -151,7 +157,7 @@ export function seatRequestFrom(body: unknown, now = Date.now(), opts: { local?:
   }
   const files = filesFrom(b["files"], opts.local === true, opts.localIn);
   if (typeof files === "string") return files;
-  if (b["chat"] === "ordinary" && b["step"] === "grade" && !noTemporaryChat(b["site"], b["mode"]) && !actingOnlyMode(b["site"], b["mode"]) && !(temporaryPickerUnread(b["site"], b["mode"]) && namesAModelOrEffort(b))) {
+  if (b["chat"] === "ordinary" && b["step"] === "grade" && !noTemporaryChat(b["site"], b["mode"]) && !actingOnlyMode(b["site"], b["mode"]) && !(b["acting"] === true && actsWithConnectors(b["site"], b["mode"])) && !(temporaryPickerUnread(b["site"], b["mode"]) && namesAModelOrEffort(b))) {
     if (!files) return "a grade step runs in a temporary chat; an ordinary one only for a file its temporary chat does not take, and this grade carries none";
     const kinds = files.map((f) => ({ kind: kindOf(f.mime), mime: f.mime }));
     if (temporaryTakes(b["site"], b["mode"], kinds)) return `a grade step runs in a temporary chat, and ${b["site"]}'s ${b["mode"]} temporary chat takes this grade's files (${[...new Set(kinds.map((k) => (k.kind === "image" ? k.mime : k.kind)))].join(", ")}); an ordinary one only for a file it does not take`;
@@ -169,6 +175,7 @@ export function seatRequestFrom(body: unknown, now = Date.now(), opts: { local?:
     // Start-and-check: a first answer that starts the site's research and is answered `running`.
     ...(b["long"] === true ? { long: true } : {}),
     ...(b["chat"] === "ordinary" ? { chat: "ordinary" as const } : {}),
+    ...(b["driver"] === "code" ? { driver: "code" as const } : {}),
     ...(typeof b["model"] === "string" ? { model: b["model"] } : {}),
     ...(typeof b["level"] === "number" ? { level: b["level"] } : {}),
     ...(typeof b["modelLabel"] === "string" ? { modelLabel: b["modelLabel"] } : {}),
@@ -198,6 +205,7 @@ export function seatCandidatesFrom(body: unknown, now = Date.now(), opts: { loca
   const list = b["candidates"];
   if (!Array.isArray(list) || list.length === 0) return '"candidates" must be a non-empty list of {site, sub, model, effort}';
   if (list.length > SEAT_CANDIDATES_MAX) return `"candidates" names at most ${SEAT_CANDIDATES_MAX}`;
+  if (b["driver"] !== undefined) return b["driver"] === "code" ? DRIVER_ONE_SITE : DRIVER_SHAPE;
   if (b["long"] !== undefined || b["check"] !== undefined) return "a long start or a check is not placed: name one site, not candidates";
   if (b["group"] !== undefined && (typeof b["group"] !== "string" || !b["group"].trim() || b["group"].length > 200)) return '"group" must be a non-empty string of at most 200 characters';
   const candidates: Candidate[] = [];
@@ -232,6 +240,7 @@ export function seatCheckFrom(body: unknown, caller: string, now = Date.now()): 
   const check = b["check"] as { run?: unknown } | null;
   if (!check || typeof check !== "object" || typeof check.run !== "string" || !check.run) return '"check" must be {run: the id a long start answered}';
   if (b["links"] !== undefined && typeof b["links"] !== "boolean") return '"links" must be true or false';
+  if (b["driver"] !== undefined && b["driver"] !== "code") return DRIVER_SHAPE;
   if (b["request_id"] !== undefined && (typeof b["request_id"] !== "string" || !(b["request_id"] as string).trim())) return '"request_id" must be a non-empty string';
   const deadline = b["deadline_ms"];
   if (deadline !== undefined && (!Number.isInteger(deadline) || (deadline as number) <= now)) return '"deadline_ms" must be a time in the future, epoch ms';
@@ -242,6 +251,7 @@ export function seatCheckFrom(body: unknown, caller: string, now = Date.now()): 
     check: { run: check.run },
     caller,
     ...(b["links"] === true ? { links: true } : {}),
+    ...(b["driver"] === "code" ? { driver: "code" as const } : {}),
     ...(deadline !== undefined ? { deadlineMs: deadline as number } : {}),
     requestId: typeof b["request_id"] === "string" ? b["request_id"] : null,
   };

@@ -4,7 +4,7 @@
  * ladder's ids, all made again at publish; a request's `model` resolved within its mode.
  */
 import { describe, expect, it } from "vitest";
-import { catalogFrom, withLimits, withRows, type OpenRouterFile, type Reading, type SeatCatalog } from "../src/seats/catalog.ts";
+import { catalogFrom, refusingOf, withLimits, withRows, type OpenRouterFile, type Reading, type SeatCatalog } from "../src/seats/catalog.ts";
 import { resolve } from "../src/seats/resolve.ts";
 import { seatErrorKind } from "../src/seats/turn.ts";
 import { answer } from "./fixtures/seats/legacy.ts";
@@ -187,5 +187,13 @@ describe("a mode's steps, from the site's table (card or3, contract 1.3.26-draft
       expect(m).not.toHaveProperty("steps");
       expect(m).not.toHaveProperty("actingSteps");
     }
+  });
+  // Card CO2: only while a connector of the account is on, and `refusing` stays beside it for callers that never act.
+  it("publishes claude.ai's chat with all three actingSteps while a connector refuses it, and without them otherwise", () => {
+    const claude = (refusing?: object): SeatCatalog => ({ ...GEMINI, site: "claude.ai", modes: [{ ...GEMINI.modes[0]!, ...(refusing ? { refusing } : {}) } as SeatCatalog["modes"][number]] });
+    const on = refusingOf("claude.ai", "chat", "tools", ["connector"]);
+    expect(mode(withLimits(claude(on), null, {}), "chat")).toMatchObject({ actingSteps: ["respond", "grade", "synthesize"], refusing: { kind: "tools", unless: "acting" } });
+    for (const r of [undefined, refusingOf("claude.ai", "chat", "tools", ["research"]), refusingOf("claude.ai", "chat", "not_drivable")]) expect(mode(withLimits(claude(r), null, {}), "chat")).not.toHaveProperty("actingSteps");
+    expect(mode(withLimits({ ...GEMINI, modes: [{ ...GEMINI.modes[0]!, refusing: on }] }, null, {}), "chat")).not.toHaveProperty("actingSteps");
   });
 });

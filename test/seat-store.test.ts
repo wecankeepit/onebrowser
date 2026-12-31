@@ -53,7 +53,9 @@ describe("migration 045", () => {
       // 068 (card P1): payg_reading_voids.
       // 076 (card R1): hold_standby_use.
       // 077 (card W1c): front_page_index_source_day; 078 (card H1): home_archive_pause; 079 (card H2): home_primary_pause and home_primary_robots; 080 (card SP1c): ia_save_memory; 081 (card AB1d): iarchive_loans.
-      expect((db.prepare("SELECT MAX(version) AS v FROM schema_version").get() as { v: number }).v).toBe(100);
+      expect((db.prepare("SELECT MAX(version) AS v FROM schema_version").get() as { v: number }).v).toBe(102);
+      // 101 (contract program-seats §37): the turns whose leavings are still to be removed, with no column for a word of them.
+      expect((db.prepare("PRAGMA table_info(program_turns_unkept)").all() as { name: string }[]).map((c) => c.name)).toEqual(["turn_id", "way", "session"]);
       expect((db.prepare("PRAGMA table_info(seat_tool_marks)").all() as { name: string }[]).map((c) => c.name)).toEqual(["site", "mode", "kinds", "set_at", "tested_at"]);
       expect((db.prepare("PRAGMA table_info(seat_runs)").all() as { name: string }[]).map((c) => c.name).at(-1)).toBe("ended_why");
       expect((db.prepare("PRAGMA table_info(seat_restores)").all() as { name: string }[]).map((c) => c.name)).toEqual(["site", "found", "owed_since", "turn_id", "tries", "mode"]);

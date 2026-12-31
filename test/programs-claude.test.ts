@@ -2,12 +2,13 @@
  * Program seats, commit 2 (plan 09565ab): the runner and the `claude-code` adapter, against a fake `claude` (a node script
  * replaying stream-json lines). No real program, no account, no network.
  */
-import { existsSync, mkdtempSync, readdirSync, realpathSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CLAUDE_EFFORTS, CLAUDE_PERMISSIONS, CLAUDE_TOOLS, claudeAdapter, claudeArgs, claudeParser, isoOf } from "../src/programs/claude-code.ts";
 import { makeTurnFolder } from "../src/programs/folder.ts";
+import { FOLDER_STAYS, Kept } from "../src/programs/keep.ts";
 import { ProgramPool } from "../src/programs/pool.ts";
 import { runProgramTurn, sweepProgramWork, type TurnDeps } from "../src/programs/turn.ts";
 import type { ProgramRequest, TurnResult } from "../src/programs/types.ts";
@@ -409,5 +410,40 @@ describe("a claude turn", () => {
     sweepProgramWork(r.root, (e) => r.events.push(e));
     expect(readdirSync(r.root)).toEqual([]);
     expect(r.events[0]).toMatchObject({ type: "program.swept" });
+  });
+});
+
+describe("a turn that is to leave nothing (contract program-seats §37)", () => {
+  it("keeps no words in its own row, as ever, removes its folder, and has nothing to say of Claude Code, which stores no session", async () => {
+    const r = rig();
+    const kept = new Kept();
+    r.fake.scenario({ lines: [init, { type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command: "echo UNIQUE-STEP-WORDS" } }] } }, { type: "user", message: { content: [{ type: "tool_result", content: "UNIQUE-STEP-WORDS" }] } }, resultOk(ANSWER)], writes: { "note.txt": "n" } });
+    const done = ok(await runProgramTurn(r.deps, request({ keep: false, kept })));
+    // Whoever asked still gets the steps in full.
+    expect(JSON.stringify(done.trace)).toContain("UNIQUE-STEP-WORDS");
+    const row = r.store.programTurns()[0]!;
+    expect(row).toMatchObject({ outcome: "ok", replyChars: ANSWER.length, model: "claude-opus-5-5" });
+    expect((row.trace as { kind: string; name?: string }[]).find((s) => s.kind === "tool_use")).toEqual({ n: 2, kind: "tool_use", name: "Bash" });
+    for (const words of [JSON.stringify(row), JSON.stringify(r.events)]) expect(words).not.toMatch(/UNIQUE-/);
+    expect(readdirSync(r.root).length).toBeGreaterThan(0);
+    done.cleanup();
+    expect(readdirSync(r.root)).toEqual([]);
+    expect(kept.list()).toEqual([]);
+    expect(r.store.unkeptTurns()).toEqual([]);
+  });
+
+  it("names a folder it couldn't delete, with no path in the words", async () => {
+    const r = rig();
+    const kept = new Kept();
+    r.fake.scenario({ lines: [init, resultOk(ANSWER)] });
+    const done = ok(await runProgramTurn(r.deps, request({ keep: false, kept })));
+    chmodSync(r.root, 0o500);
+    try {
+      done.cleanup();
+    } finally {
+      chmodSync(r.root, 0o700);
+    }
+    expect(kept.list()).toEqual([FOLDER_STAYS]);
+    expect(JSON.stringify(kept.list())).not.toMatch(/[/~]/);
   });
 });

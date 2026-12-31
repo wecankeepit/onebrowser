@@ -6,9 +6,10 @@
 import { existsSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildCatalog } from "../src/programs/catalog.ts";
 import { HERMES_MEASURING_TOOLS, HERMES_TOOLS, hermesAdapter, hermesArgs, hermesParser, hermesSignIn, hermesToolsets, hermesUntil } from "../src/programs/hermes.ts";
+import { Kept } from "../src/programs/keep.ts";
 import { ProgramPool } from "../src/programs/pool.ts";
 import { runProgramTurn, type TurnDeps } from "../src/programs/turn.ts";
 import type { ProgramRequest, TurnResult } from "../src/programs/types.ts";
@@ -241,4 +242,94 @@ describe("hermes's catalog", () => {
     for (const label of ["memory", "skills"]) expect(doc.tools.find((t) => t.label === label)!.does).toContain("this machine");
     expect(doc.tools.find((t) => t.label === "past sessions")!.does).toContain("this machine's hermes home");
   });
+});
+
+describe("a hermes turn that is to leave nothing (contract program-seats §37)", () => {
+  const ID = `local-${"0123456789abcdef".repeat(4)}`;
+  const COPY = "Hermes's own copy of the conversation";
+  const STAYS = ["the text of the answer, if there was one, in Hermes's own records", "Hermes's log and working files"];
+  const said = `Session: ${ID}\n`;
+  const turn = async (scenario: Parameters<ReturnType<typeof makeFake>["scenario"]>[0], over: Partial<ProgramRequest> = {}, code = 0) => {
+    const r = rig();
+    const ran: { args: string[]; home: string | undefined }[] = [];
+    const ended: string[] = [];
+    r.deps.runCleanup = async (_command, args, options) => (ran.push({ args, home: options.env["HERMES_HOME"] }), { code, stdout: "", stderr: "" });
+    r.deps.endWork = async (surface) => void ended.push(surface);
+    r.fake.scenario(scenario);
+    const kept = new Kept();
+    const result = await runProgramTurn(r.deps, request({ keep: false, kept, ...over }));
+    if (result.ok) result.cleanup();
+    return { ...r, ran, ended, result, kept: kept.list(), whats: kept.list().map((k) => k.what) };
+  };
+
+  it("removes the turn's own conversation by its whole id, in the daemon's home, and names what Hermes keeps beyond it", async () => {
+    const t = await turn({ stderr: said, lines: [init, result()] });
+    expect(t.result).toMatchObject({ ok: true, text: ANSWER });
+    expect(t.ran).toEqual([{ args: ["sessions", "delete", ID, "--yes"], home: t.homeDir }]);
+    expect(t.whats).toEqual(STAYS);
+    expect(JSON.stringify(t.kept)).not.toMatch(/local-|[~]|\/(?!s)/);
+    expect(t.ended).toEqual([]);
+    expect(t.store.unkeptTurns()).toEqual([]);
+  });
+
+  it("leaves everything as it is where the field is absent", async () => {
+    const t = await turn({ stderr: said, lines: [init, result()] }, { keep: undefined as never, kept: undefined as never });
+    expect(t.result).toMatchObject({ ok: true });
+    expect(t.ran).toEqual([]);
+    expect(t.whats).toEqual([]);
+    expect(t.store.unkeptTurns()).toEqual([]);
+  });
+
+  it("never passes an id that isn't whole, since Hermes takes the start of one for the conversation it begins", async () => {
+    for (const bad of ["local-0123", ID.slice(0, -1), `${ID}0`, ID.toUpperCase(), "20261227_101112_abcdef", "--all", ""]) {
+      const t = await turn({ stderr: `Session: ${bad}\n`, lines: [init, result()] });
+      expect(t.ran, bad).toEqual([]);
+      expect(t.whats, bad).toEqual([`${COPY}, if it made one`, ...STAYS]);
+      expect(hermesAdapter.leaves!.remove!(bad), bad).toBeNull();
+    }
+    // The first one is Hermes's own, said before the model's first word.
+    const other = `local-${"f".repeat(64)}`;
+    expect((await turn({ stderr: `${said}Session: ${other}\n`, lines: [init, result()] })).ran.map((r) => r.args[2])).toEqual([ID]);
+  });
+
+  it("does it for a failed turn, one that is cancelled and one whose time ran out, after ending what the gateway still has at work", async () => {
+    const broke = await turn({ stderr: said, lines: [init, result({ exit_code: 1, text: "", error: "it broke" })], code: 1 });
+    expect(broke.result).toMatchObject({ ok: false, kind: "crash" });
+    const cancelled = await turn({ stderr: said, lines: [init], code: "hang" }, { cancelled: () => true });
+    expect(cancelled.result).toMatchObject({ ok: false, detail: "the request was cancelled" });
+    const late = await turn({ stderr: said, lines: [init, { type: "text", text: "so far" }], code: "hang" }, { deadlineMs: Date.now() + 1_500 });
+    expect(late.result).toMatchObject({ ok: true, finish: "deadline" });
+    for (const t of [broke, cancelled, late]) {
+      expect(t.ended).toEqual(["hermes"]);
+      expect(t.ran.map((r) => r.args[2])).toEqual([ID]);
+      expect(t.whats).toEqual(STAYS);
+    }
+  }, 20_000);
+
+  it("names the conversation where Hermes refuses to remove it, and leaves the turn marked with its id and no word of it", async () => {
+    const t = await turn({ stderr: said, lines: [init, result()] }, {}, 1);
+    expect(t.result).toMatchObject({ ok: true, text: ANSWER });
+    expect(t.whats).toEqual([COPY, ...STAYS]);
+    expect(t.store.unkeptTurns()).toEqual([{ turnId: expect.any(Number), surface: "hermes", requestId: "hm-1", way: "program", session: ID }]);
+  });
+
+  it("gives the answer all the same where a mark can't be written", async () => {
+    const r = rig();
+    r.fake.scenario({ stderr: said, lines: [init, result()] });
+    r.store.markUnkept = r.store.dropUnkept = () => {
+      throw new Error("the store is closed");
+    };
+    ok(await runProgramTurn(r.deps, request({ keep: false }))).cleanup();
+  });
+
+  it("is marked while it runs, with its id as soon as Hermes has said it", async () => {
+    const r = rig();
+    r.fake.scenario({ stderr: said, lines: [init], code: "hang" });
+    let stop = false;
+    const running = runProgramTurn(r.deps, request({ keep: false, cancelled: () => stop }));
+    await vi.waitFor(() => expect(r.store.unkeptTurns()).toMatchObject([{ session: ID }]), 5_000);
+    expect(r.store.programTurns()[0]).toMatchObject({ outcome: "running" });
+    stop = true;
+    await running;
+  }, 20_000);
 });

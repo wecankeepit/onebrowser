@@ -67,7 +67,7 @@ describe("each tile links to a page of the catalog", () => {
     expect(all.find((c) => c.provider === "other:thing")!.pageUrl).toBeNull();
   });
 
-  it("offers 'Read now' only where a page states the tile's verdict, and posts to the read route the daemon already has", () => {
+  it("names the page a tile's verdict is read from only where one states it", () => {
     const ov = buildOverview(input({ subscriptions: [sub("np", "nous", "Nous Plus", ["hermes"]), sub("gp", "google", "Google AI Pro", ["gemini"])] }));
     expect(ov.plans.find((p) => p.id === "np")).toMatchObject({ pageUrl: "https://portal.nousresearch.com/billing", readPageId: "nous:billing" });
     const rows = planRows(ov, name);
@@ -75,12 +75,6 @@ describe("each tile links to a page of the catalog", () => {
     expect(rows.find((r) => r.id === "gp")!.readPageId).toBeNull();
     // The id is one the table holds, so the route knows it.
     expect(allPages().map((p) => p.id)).toContain("nous:billing");
-    const source = readFileSync(new URL("../src/ui/payments.js", import.meta.url), "utf8");
-    expect(source).toContain('call("POST", `/api/payments/pages/${encodeURIComponent(pageId)}/read`)');
-    // The plan tile draws the button only for a row that has a page id.
-    expect(source).toContain("if (r.readPageId) alw.append(readNowBlock(r));");
-    // A refusal of the route reaches the owner in the route's own words, on the tile and at the top.
-    expect(source).toContain('Object.assign(state, { busy: false, text: error.message, tone: "bad" });');
   });
 
   it("draws the link with the new-tab attributes, and the view holds no address of its own", () => {
@@ -165,26 +159,27 @@ describe("Read now shows what is happening (card P1c)", () => {
     expect(elapsedWords(0)).toBe("0:00");
     expect(elapsedWords(12_900)).toBe("0:12");
     expect(elapsedWords(125_000)).toBe("2:05");
-    expect(readingWords("Nous billing", "12:20:31", 12_000)).toBe("Reading the Nous billing page\u2026 (started 12:20:31, 0:12)");
-    expect(readOutcome({ code: "ok", at: "12:21:12", credit: { subscriptionUsd: 19.60 } })).toEqual({ tone: "ok", text: "Read at 12:21:12: plan credit $19.60 left" });
-    expect(readOutcome({ code: "ok", at: "12:21:12" })).toEqual({ tone: "ok", text: "Read at 12:21:12." });
+    expect(readingWords(12_000)).toBe("Reading\u2026 0:12");
+    expect(readOutcome({ code: "ok", at: "12:21:12", newer: true })).toBeNull();
+    expect(readOutcome({ code: "ok", at: "12:21:12", newer: false })).toEqual({ text: "read just now, but the page gave no usage figures" });
     const words = { not_opened: "the page did not open" };
-    expect(readOutcome({ code: "not_opened", at: "12:21:12", codeWords: words, fix: { text: "Nous Research: onebrowser could not open its Nous billing page. In your Chrome, allow portal.nousresearch.com in the Claude extension's site permissions.", href: "https://portal.nousresearch.com/billing" } })).toEqual({
-      tone: "bad",
-      text: "Could not read at 12:21:12: the page did not open. Nous Research: onebrowser could not open its Nous billing page. In your Chrome, allow portal.nousresearch.com in the Claude extension's site permissions.",
+    expect(readOutcome({ code: "not_opened", at: "12:21:12", newer: false, codeWords: words, fix: { text: "Allow portal.nousresearch.com in the Claude extension.", href: "https://portal.nousresearch.com/billing" } })).toEqual({
+      text: "could not read at 12:21:12: the page did not open. Allow portal.nousresearch.com in the Claude extension.",
+      short: "the page did not open",
       href: "https://portal.nousresearch.com/billing",
     });
-    expect(readOutcome({ code: "failed", at: "12:21:12", codeWords: words, fix: null })).toEqual({ tone: "bad", text: "Could not read at 12:21:12: failed." });
-    expect(READ_NO_RESULT).toBe("No result yet; the tile will update when it lands");
+    expect(readOutcome({ code: "failed", at: "12:21:12", newer: false, codeWords: words, fix: null })).toEqual({ text: "could not read at 12:21:12: failed.", short: "failed" });
+    expect(READ_NO_RESULT).toBe("No result yet; the row will update when it lands");
   });
 
   it("polls a GET every 5 seconds for at most 3 minutes, starts nothing but the press, and keeps the route's refusal words", () => {
     const source = readFileSync(new URL("../src/ui/payments.js", import.meta.url), "utf8");
     expect(source).toContain("const READ_POLL_MS = 5000;");
     expect(source).toContain("const READ_GIVE_UP_MS = 3 * 60_000;");
-    // Card PD1: the press, and opening the page (the refresher's readPage), which asks the same route and so keeps its once-an-hour limit, holds and refusals.
-    expect(source.match(/encodeURIComponent\(pageId\)\}\/read/g)).toHaveLength(2);
-    expect(source).toContain("page.lastAt !== state.before");
+    // Opening the page (the refresher's readPage) asks the page's own route; a press asks its plan's. Nothing else starts a read.
+    expect(source.match(/encodeURIComponent\(pageId\)\}\/read/g)).toHaveLength(1);
+    expect(source.match(/\/refresh`/g)).toHaveLength(1);
+    expect(source).toContain("page.lastAt === answer.lastAt");
     expect(source).toContain('querySelectorAll("[data-read-started]")');
   });
 });

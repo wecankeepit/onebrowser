@@ -77,7 +77,13 @@ export interface Identity {
  * scheme has over the token — into a promise the daemon does not keep.
  */
 const WHOIS_TTL_MS = 60_000;
-const remembered = new Map<string, { at: number; answer: Promise<{ machine: string; user: string } | null> }>();
+/**
+ * A lookup that named nobody is remembered for a few seconds only. Right after a start the first one can fail, and a minute of that shut the owner's own
+ * devices out. Not zero: a stranger's repeated requests would start one program each.
+ */
+const WHOIS_NOBODY_TTL_MS = 5_000;
+/** `until` is Infinity while the lookup runs, and counts from its answer: a held event loop would otherwise use the time up before the answer is there. */
+const remembered = new Map<string, { until: number; answer: Promise<{ machine: string; user: string } | null> }>();
 
 /** Forget everything; for tests, and for anything that wants a fresh reading. */
 export function forgetIdentities(): void {
@@ -89,7 +95,7 @@ async function cachedWhois(
   whois: typeof whoisAddress,
 ): Promise<{ machine: string; user: string } | null> {
   const hit = remembered.get(ip);
-  if (hit && Date.now() - hit.at < WHOIS_TTL_MS) return hit.answer;
+  if (hit && Date.now() < hit.until) return hit.answer;
   /**
    * A resolver that throws is "we do not know", not a 500 on the auth hook.
    *
@@ -107,8 +113,12 @@ async function cachedWhois(
       return null;
     }
   })();
-  remembered.set(ip, { at: Date.now(), answer });
-  return answer;
+  const entry = { until: Number.POSITIVE_INFINITY, answer };
+  remembered.set(ip, entry);
+  const said = await answer;
+  // Only this lookup's own entry: `forgetIdentities` may have emptied the map meanwhile.
+  entry.until = Date.now() + (said?.user ? WHOIS_TTL_MS : WHOIS_NOBODY_TTL_MS);
+  return said;
 }
 
 /** What the checks below read. Without a method the request is judged as a write. */

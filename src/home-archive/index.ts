@@ -284,6 +284,23 @@ export class HomeArchive {
     return until;
   }
 
+  /** The end a stop of the Archive's own had before the owner ended it here ({@link resume}): another node's copy of that stop doesn't bring it back. Not kept over a restart, after which it may. */
+  #endedEarly = 0;
+
+  resume(): { ended: true; was: number } | { ended: false; why: string } {
+    const now = this.#now();
+    if (Math.max(this.#notBefore(now), this.#handStop(now)?.until ?? 0) > 0) return { ended: false, why: "a stop set by hand stands (archive_not_before): it is lifted first" };
+    const was = this.#ownUntil(now);
+    if (was === 0) return { ended: false, why: "the Archive isn't stopped" };
+    const reason = this.#loaded()!.reason;
+    if (/retry.?after/i.test(reason)) return { ended: false, why: "the Archive itself said how long to wait" };
+    this.#endedEarly = was;
+    this.#pause = { until: now, reason: `${reason}; ended early on the owner's word` };
+    this.#host.writePause(now, this.#pause.reason, now);
+    this.#host.urgent();
+    return { ended: true, was };
+  }
+
   /** The other node's stop (a takeover's seed, or a standby's published one): only ever the later end. */
   adoptPause(until: number, reason: string): void {
     const now = this.#now();
@@ -293,7 +310,7 @@ export class HomeArchive {
       if (this.#liftedAt(now) > 0 || until <= (this.#handStop(now)?.until ?? 0)) return;
       this.#keepHand({ until, reason }, now);
     } else {
-      if (until <= this.#ownUntil(now)) return;
+      if (until <= Math.max(this.#ownUntil(now), this.#endedEarly)) return;
       this.#pause = { until, reason };
       this.#host.writePause(until, reason, now);
     }

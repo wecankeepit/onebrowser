@@ -272,5 +272,10 @@ export const opencodeAdapter: Adapter = {
   }),
   // After a turn the session it made is deleted from the owner's database (its own `session delete`, same private server).
   sessionCleanup: (id) => ["session", "delete", id, "--standalone"],
+  leaves: {
+    name: "OpenCode",
+    unsaid: { what: "OpenCode's own copy of the conversation, if it made one", why: "it ended without saying which of its conversations this was" },
+    stays: [{ what: "OpenCode's log file", why: "what it holds isn't known yet, and it is one file for all its turns" }],
+  },
   parser: () => opencodeParser(),
 };

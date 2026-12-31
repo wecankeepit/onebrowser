@@ -629,9 +629,11 @@ interface SiteRules {
    * The site's modes (card s2, plan 8a4eb99), each a fixed id reached by its switch positions, each position any of a
    * few labels the site has shown for it (card s4: claude.ai's Chat read as "Claude" at 16:42Z), which are long
    * harnesses, which search whatever their controls show (card c4, measured), and which offer a temporary chat (card
-   * c6, measured; never a long mode); a mode reached any other way is dropped and counted.
+   * c6, measured; never a long mode); a mode reached any other way is dropped and counted. `actsWithConnectors` (card CO2,
+   * contract §5.4): while a connector of the owner's account is on there, which no request can turn off, the mode takes every
+   * council step as an acting request in an ordinary chat.
    */
-  modes: readonly { id: string; via: readonly (readonly string[])[]; formerly?: readonly (readonly (readonly string[])[])[]; long?: true; actingOnly?: true; searchAlwaysOn?: true; temporary: boolean; temporaryPickerDiffers?: true; makes?: readonly ToolKind[]; effortModels?: readonly string[]; images?: readonly ("temporary" | "ordinary")[]; copies?: readonly ("temporary" | "ordinary")[]; imagesNote?: string }[];
+  modes: readonly { id: string; via: readonly (readonly string[])[]; formerly?: readonly (readonly (readonly string[])[])[]; long?: true; actingOnly?: true; actsWithConnectors?: true; searchAlwaysOn?: true; temporary: boolean; temporaryPickerDiffers?: true; makes?: readonly ToolKind[]; effortModels?: readonly string[]; images?: readonly ("temporary" | "ordinary")[]; copies?: readonly ("temporary" | "ordinary")[]; imagesNote?: string }[];
   /** Files into its chat mode (card u2): how, and where a turn may try it. */
   files: FileRules;
   /**
@@ -791,7 +793,7 @@ export const SITE_RULES: Readonly<Record<SeatSite, SiteRules>> = {
       // is the account's own, so the mode searches on its own, as gemini's and chatgpt.com's do.
       // Card w3b (21:42Z, 23 November): the mode switch is a radiogroup at the top of the sidebar, its choices labelled
       // "Claude" (this mode, checked) and "Code"; "Chat", read before, is kept as a former path.
-      { id: "chat", via: [["Claude"]], formerly: [[["Chat"]]], searchAlwaysOn: true, temporary: true },
+      { id: "chat", via: [["Claude"]], formerly: [[["Chat"]]], searchAlwaysOn: true, actsWithConnectors: true, temporary: true },
       { id: "code", via: [["Code"]], long: true, temporary: false },
     ],
     tools: {
@@ -953,9 +955,11 @@ export function catalogFrom(
     }
     const tools: CatalogTool[] = [];
     for (const t of m.tools) {
-      // An acting tool may sit in a submenu (claude.ai's Plugins, its Connectors until card n1; card k4); the rest only at the top.
+      // An acting tool may sit in a submenu (claude.ai's Plugins, its Connectors until card n1; card k4); the rest only at the top, or in
+      // the submenu the site's page shows on some visits (card MT1: gemini's "More tools" holds Deep research and Guided learning on those).
       const listed = rules.tools[t.label];
-      const known = t.path.length === 0 || (listed && (listed.does === "browser" || listed.does === "connector")) ? listed : undefined;
+      const inMore = t.path.length > 0 && SITE_DRIVERS[site].tools.subEntry?.test(t.path.at(-1)!) === true;
+      const known = t.path.length === 0 || inMore || (listed && (listed.does === "browser" || listed.does === "connector")) ? listed : undefined;
       if (!known || tools.some((o) => o.label === t.label)) {
         dropped.tools++;
         droppedRows.push({ kind: "tool", mode: allowed.id, label: rowWord(t.label), check: !listed ? "not in the table" : !known ? "submenu" : "duplicate" });
@@ -1169,6 +1173,11 @@ export interface PublishRules {
   openrouter?: OpenRouterFile;
 }
 
+/** Card CO2: whether a site's mode takes a grade and a synthesize as an acting request too (claude.ai's chat). */
+export function actsWithConnectors(site: string, mode: string): boolean {
+  return Object.hasOwn(SITE_RULES, site) && SITE_RULES[site as SeatSite].modes.some((r) => r.id === mode && r.actsWithConnectors === true);
+}
+
 export function withLimits(stored: SeatCatalog, table: LimitsTable | null | undefined, rules?: PublishRules): SeatCatalog {
   // Card or1: the rows file's matches made again, as levels are: a stored catalog's may be stale against the file.
   const catalog = rules?.openrouter ? withRows(stored, rules.openrouter) : stored;
@@ -1190,7 +1199,8 @@ export function withLimits(stored: SeatCatalog, table: LimitsTable | null | unde
       // Card w1: a mode the site's table marks as searching on its own is published so before its next reading.
       const searches = SITE_RULES[catalog.site]?.modes.some((r) => r.id === m.id && r.searchAlwaysOn === true) ?? false;
       // Card t1d: a mode the site's table runs only as an acting turn requires acting on all three council steps.
-      const actsOn = SITE_RULES[catalog.site]?.modes.some((r) => r.id === m.id && r.actingOnly === true) ?? false;
+      // Card CO2: so does a mode that acts with the owner's connectors, while one is on; `refusing` stays beside it, for a caller whose requests never act.
+      const actsOn = (SITE_RULES[catalog.site]?.modes.some((r) => r.id === m.id && r.actingOnly === true) ?? false) || (m.refusing?.unless === "acting" && actsWithConnectors(catalog.site, m.id));
       // Card a1: `agentic: true` on the one mode the live table names; absent on every other.
       return { ...mode, tools: longs, ...(searches ? { searchAlwaysOn: true } : {}), ...(actsOn ? { actingSteps: ["respond" as const, "grade" as const, "synthesize" as const] } : {}), ...(agentic === m.id ? { agentic: true as const } : {}), ...(temporaryPickerDiffers(catalog.site, m.id) ? { temporaryPicker: null } : {}), ...(own ? { limits: own } : {}), ...(takes ? { takes } : {}) };
     }),

@@ -6,13 +6,14 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseConfig } from "../src/config/load.ts";
 import { programsSchema } from "../src/config/schema.ts";
 import { buildCatalog, CODEX_CLOUD_TAKES_NOTE, PROGRAM_TAKES_NOTE } from "../src/programs/catalog.ts";
 import { ARTIFACT_MAX_BYTES, PROGRAM_MEDIA_MAX_BYTES, programFileCap } from "../src/programs/folder.ts";
 import { cloudFailure, cloudThreadId, codexCloudRoute, codexCloudTurn, type CloudDeps } from "../src/programs/codex-cloud.ts";
 import type { AudioToolDeps } from "../src/programs/hermes-api.ts";
+import { Kept } from "../src/programs/keep.ts";
 import { ProgramService } from "../src/programs/service.ts";
 import { NO_STT_LINE, type AudioRunContext, type ProgramRequest } from "../src/programs/types.ts";
 import { Store } from "../src/store/index.ts";
@@ -418,5 +419,67 @@ describe("codex publishes audio only while cloud_audio is set (card C2)", () => 
     config = on;
     expect(await svc.turn(req())).toMatchObject({ ok: false, error: "invalid", detail: "file 1 does not match its claim" });
     expect(f.calls).toHaveLength(0);
+  });
+});
+
+describe("a cloud turn that is to leave nothing (contract program-seats §37)", () => {
+  const HISTORY = "the recording, in the history of the GitHub repository it goes to Codex Cloud through";
+  const FILE = "the recording's own file, in the GitHub repository it goes to Codex Cloud through";
+  const turn = async (f: Fake, ms = 10_000) => {
+    const kept = new Kept(ms);
+    let again = false;
+    const d = deps(f);
+    const out = await codexCloudTurn(d, ctx({ keep: { kept, again: () => (again = true) } }));
+    return { out, again, d, whats: () => kept.list().map((k) => k.what), words: () => JSON.stringify(kept.list()) };
+  };
+
+  it("takes the recording out as ever and names the repository's history, not the repository; nothing where nothing was pushed", async () => {
+    const t = await turn(fake());
+    expect(t.out).toMatchObject({ ok: true });
+    expect(t.whats()).toEqual([HISTORY]);
+    expect(t.words()).not.toContain("somebody");
+    expect(t.again).toBe(false);
+    expect(readdirSync(t.d.root())).toEqual([]);
+    const g = fake();
+    g.failGit = { sub: "clone", stderr: "no" };
+    expect((await turn(g)).whats()).toEqual([]);
+  });
+
+  it("names the file too where it couldn't be taken out, or not in time, and gives the answer", async () => {
+    const f = fake();
+    f.failGit = { sub: "rm", stderr: "no" };
+    const refused = await turn(f);
+    expect(refused.out).toMatchObject({ ok: true });
+    expect(refused.whats()).toEqual([HISTORY, FILE]);
+    expect(refused.again).toBe(true);
+    const slow = fake();
+    const inner = slow.run;
+    slow.run = async (bin, args, options) => (args.includes("rm") && (await sleep(400)), inner(bin, args, options));
+    const late = await turn(slow, 50);
+    expect(late.whats()).toEqual([HISTORY, FILE]);
+    // It goes on after the answer, and its clone goes when it is done.
+    await vi.waitFor(() => expect(readdirSync(late.d.root())).toEqual([]), 5_000);
+  });
+
+  it("after a stop, takes it out of main by a new clone, never pushing what the old one held", async () => {
+    const f = fake();
+    const d = deps(f);
+    mkdirSync(join(d.root(), "req-1", "repo", "turns", "req-1"), { recursive: true });
+    const none = new Kept();
+    await codexCloudRoute(d).forget!("req-1", none);
+    // The new clone has no such folder: it never got there.
+    expect(f.pushes).toEqual([]);
+    expect(none.list()).toEqual([]);
+    const inner = f.run;
+    f.run = async (bin, args, options) => {
+      const got = await inner(bin, args, options);
+      if (args.includes("clone")) mkdirSync(join(String(args.at(-1)), "turns", "req-1"), { recursive: true });
+      return got;
+    };
+    const kept = new Kept();
+    await codexCloudRoute({ ...d, run: f.run }).forget!("req-1", kept);
+    expect(f.pushes).toHaveLength(1);
+    expect(kept.list().map((k) => k.what)).toEqual([HISTORY]);
+    expect(readdirSync(d.root())).toEqual([]);
   });
 });

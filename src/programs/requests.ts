@@ -16,6 +16,7 @@ import { ERROR_QUIET_MS, POLL_HOT_FOR_MS, POLL_HOT_MS, POLL_IDLE_MS } from "../s
 import { readFileSync } from "node:fs";
 import { NONE_TOOL } from "./claude-code.ts";
 import { bodySites, isProgramDocument, PROGRAM_SURFACES } from "./ids.ts";
+import { Kept } from "./keep.ts";
 import { type Answers, REQUESTS_BEAT_FIELD } from "./others.ts";
 import type { Candidate, ProgramMessage, ProgramFileClaim, ProgramRequest, Surface, TurnResult } from "./types.ts";
 
@@ -44,19 +45,27 @@ export const SKIP_LEVELS: Readonly<Record<Surface, readonly string[]>> = {
   antigravity: ["auto"],
 };
 
-/** Why a request from the cloud may not run as it is here (card OS1), or null. One candidate on a surface for which the level skips is enough. */
-export function skipRefusal(request: Pick<ProgramRequest, "surface" | "candidates" | "permission">): string | null {
-  const level = request.permission;
-  if (level === undefined) return null;
-  const surfaces = request.candidates ? request.candidates.map((c) => c.site as Surface) : [request.surface];
-  const surface = surfaces.find((s) => SKIP_LEVELS[s]?.includes(level));
-  return surface === undefined ? null : `${surface}'s permission level "${level}" skips its permission checks or sandbox; a request from the cloud may name it only where this computer's config has programs.cloud_may_skip_permissions: true`;
+/** The first of the surfaces a request may run on whose level skips its checks, or undefined. A candidate's own level stands in for the request's on that candidate. */
+function skipping(level: unknown, places: readonly { site: string; level?: unknown }[]): { site: string; level: string } | undefined {
+  for (const place of places) {
+    const at = place.level ?? level;
+    if (typeof at === "string" && SKIP_LEVELS[place.site as Surface]?.includes(at)) return { site: place.site, level: at };
+  }
+  return undefined;
 }
 
-/** Whether a body names a level that skips a program's checks (`skipRefusal`, read before the request is taken). */
-function skips(body: unknown): boolean {
-  const level = (body as { permissions?: unknown } | null | undefined)?.permissions;
-  return typeof level === "string" && bodySites(body).some((site) => SKIP_LEVELS[site as Surface]?.includes(level));
+/** Why a request from the cloud may not run as it is here (card OS1), or null. One candidate on a surface for which its level skips is enough. */
+export function skipRefusal(request: Pick<ProgramRequest, "surface" | "candidates" | "permission">): string | null {
+  const at = skipping(request.permission, request.candidates ? request.candidates.map((c) => ({ site: c.site, level: c.permission })) : [{ site: request.surface }]);
+  return at === undefined ? null : `${at.site}'s permission level "${at.level}" skips its permission checks or sandbox; a request from the cloud may name it only where this computer's config has programs.cloud_may_skip_permissions: true`;
+}
+
+/** The level a body names that skips a program's checks, if any (`skipRefusal`, read before the request is taken). */
+function skipLevelOf(body: unknown): string | undefined {
+  const b = (body ?? {}) as { permissions?: unknown; candidates?: unknown };
+  const own = Array.isArray(b.candidates) && b.candidates.length > 0 ? (b.candidates as unknown[]) : null;
+  const places = own ? own.map((c) => (c && typeof c === "object" ? (c as Record<string, unknown>) : {})).map((c) => ({ site: String(c["site"]), level: c["permissions"] })) : bodySites(body).map((site) => ({ site }));
+  return skipping(b.permissions, places)?.level;
 }
 
 /** What a request names beyond a question with the web, in words, or null: a tool that isn't lent, a file, a level that skips a program's checks. A list of what may come in, not of what may not. */
@@ -65,7 +74,8 @@ function beyondAnswers(body: unknown, lent: readonly string[]): string | null {
   const tools = (Array.isArray(b.tools) ? b.tools : []).filter((t) => typeof t !== "string" || (t !== NONE_TOOL && !lent.includes(t)));
   if (tools.length > 0) return `names ${tools.slice(0, 5).map((t) => `"${String(t).slice(0, 60)}"`).join(", ")}`;
   if (Array.isArray(b.files) && b.files.length > 0) return "carries files";
-  return skips(body) ? `names the permission level "${String((body as { permissions: unknown }).permissions)}"` : null;
+  const level = skipLevelOf(body);
+  return level !== undefined ? `names the permission level "${level.slice(0, 60)}"` : null;
 }
 
 /** The answer to such a request where only answers are lent: said by name, never quietly cut. */
@@ -86,7 +96,8 @@ function candidatesFrom(value: unknown): Candidate[] | string {
     if (typeof r["sub"] !== "string" || !r["sub"] || r["sub"].length > 60) return "each candidate needs a sub, the plan it draws on, as a short text";
     if (typeof r["model"] !== "string" || !r["model"]) return 'each candidate\'s model must be a model id, or "default"';
     if (r["effort"] !== undefined && (typeof r["effort"] !== "string" || !r["effort"])) return "a candidate's effort must be a non-empty string";
-    out.push({ site: r["site"] as Surface, sub: r["sub"], ...(r["model"] !== "default" ? { model: r["model"] } : {}), ...(r["effort"] !== undefined ? { effort: r["effort"] as string } : {}) });
+    if (r["permissions"] !== undefined && (typeof r["permissions"] !== "string" || !r["permissions"])) return "a candidate's permissions must be a non-empty string";
+    out.push({ site: r["site"] as Surface, sub: r["sub"], ...(r["model"] !== "default" ? { model: r["model"] } : {}), ...(r["effort"] !== undefined ? { effort: r["effort"] as string } : {}), ...(r["permissions"] !== undefined ? { permission: r["permissions"] as string } : {}) });
   }
   return out;
 }
@@ -105,6 +116,9 @@ export function programRequestFrom(body: unknown, requestId: string, now: number
     candidates = read;
   } else if (typeof b["site"] !== "string" || !PROGRAM_SURFACES.includes(b["site"])) return `"${String(b["site"])}" is no program surface`;
   if (b["group"] !== undefined && (typeof b["group"] !== "string" || !b["group"] || b["group"].length > 200)) return "group must be a short non-empty string";
+  // Contract §37: a word that isn't the one we know must not pass for a yes to keeping nothing, nor for a no.
+  if (b["keep"] !== undefined && b["keep"] !== false) return "keep must be false, or left out";
+  if (b["connectors"] !== undefined && b["connectors"] !== true) return "connectors must be true, or left out";
   const messages: ProgramMessage[] = [];
   if (!Array.isArray(b["input"]) || !b["input"].length) return "input must be a list of messages";
   for (const m of b["input"] as unknown[]) {
@@ -141,6 +155,8 @@ export function programRequestFrom(body: unknown, requestId: string, now: number
     ...(!candidates && b["effort"] ? { effort: b["effort"] as string } : {}),
     tools,
     ...(b["permissions"] ? { permission: b["permissions"] as string } : {}),
+    ...(b["keep"] === false ? { keep: false as const } : {}),
+    ...(b["connectors"] === true ? { connectors: true as const } : {}),
     input: messages,
     files,
     ...(deadlineMs !== undefined ? { deadlineMs } : {}),
@@ -301,7 +317,7 @@ export class ProgramRequests {
     const { answers, atOnce, takesLast, others } = this.#deps;
     if (!others) return false;
     const sites = bodySites(doc.data["body"]);
-    const skip = skips(doc.data["body"]);
+    const skip = skipLevelOf(doc.data["body"]) !== undefined;
     const here = answers?.() ?? this.#deps.surfaces();
     const beyond = beyondAnswers(doc.data["body"], this.#deps.lentTools ?? []) !== null;
     const unable = !sites.some((site) => here.includes(site)) ? "its program isn't installed or signed in here" : beyond && this.#deps.answersOnly?.() === true ? "this computer lends no tools" : skip && this.#deps.maySkipPermissions?.() !== true ? "its permission level isn't allowed here" : null;
@@ -371,9 +387,12 @@ export class ProgramRequests {
     const answersOnly = this.#deps.answersOnly?.() === true;
     const held = answersOnly || this.#deps.maySkipPermissions?.() !== true;
     const request = typeof read !== "string" && held ? ((answersOnly ? answersOnlyRefusal(doc.data["body"], this.#deps.lentTools ?? []) : skipRefusal(read)) ?? { ...read, held: true as const, ...(answersOnly ? { answersOnly: true as const } : {}) }) : read;
+    // Contract §37: with `keep: false` every answer says what stayed; one without `kept` would be read as an older version's, which removes nothing.
+    const kept = (doc.data["body"] as { keep?: unknown } | null | undefined)?.keep === false ? new Kept() : null;
+    const keptNow = () => (kept ? { kept: kept.list() } : {});
     if (typeof request === "string") {
       this.#deps.record({ level: "warn", type: "bridge.request_invalid", msg: `a program request was answered invalid: ${request}` });
-      await this.#finish(store, doc.path, "error", { error: { code: "invalid", message: request } }, lease);
+      await this.#finish(store, doc.path, "error", { error: { code: "invalid", message: request, ...keptNow() } }, lease);
       return;
     }
     this.#deps.record({ level: "info", type: "bridge.request_taken", msg: request.candidates ? `a program request for ${request.candidates.length} candidates (${request.candidates.map((c) => c.site).join(", ")}) was taken` : `a program request for ${request.surface} was taken` });
@@ -402,7 +421,7 @@ export class ProgramRequests {
     this.#schedule(() => void watch(), CANCEL_CHECK_MS);
     let result: TurnResult;
     try {
-      result = await this.#deps.turn({ ...request, cancelled: () => over() || (lease?.lost() ?? null) !== null });
+      result = await this.#deps.turn({ ...request, ...(kept ? { kept } : {}), cancelled: () => over() || (lease?.lost() ?? null) !== null });
     } catch (error) {
       watching = false;
       throw error;
@@ -454,14 +473,14 @@ export class ProgramRequests {
       }
       if (closed) return closedHere();
       if (lease?.lost()) return;
-      let response: Record<string, unknown> = { text: result.text, by: result.by, artifacts, usage: result.usage, trace: result.trace, finish: result.finish, ...placementOf(result) };
+      let response: Record<string, unknown> = { text: result.text, by: result.by, artifacts, usage: result.usage, trace: result.trace, finish: result.finish, ...keptNow(), ...placementOf(result) };
       let bytes = Buffer.byteLength(JSON.stringify(response));
       if (bytes > ANSWER_CEILING_BYTES) {
         response = { ...response, trace: [], traceCount: result.trace.length };
         bytes = Buffer.byteLength(JSON.stringify(response));
       }
       if (bytes > ANSWER_CEILING_BYTES) {
-        const wrote = await this.#finish(store, doc.path, "error", { error: tooLarge(bytes), ...placementOf(result) }, lease);
+        const wrote = await this.#finish(store, doc.path, "error", { error: { ...tooLarge(bytes), ...keptNow() }, ...placementOf(result) }, lease);
         if (wrote.lost) return;
         this.#deps.record(wrote.written ? { level: "warn", type: "bridge.request_too_large", msg: `a program request for ${request.surface} ended unavailable (too_large): the answer is ${bytes} bytes` } : { level: "warn", type: "bridge.request_unwritten", msg: `a program request's too_large answer could not be written after ${wrote.tries} tries; its caller has not got it` });
         return;
@@ -472,7 +491,7 @@ export class ProgramRequests {
         // The write is refused for the document itself and no wait will change that: the request must not stay `working`.
         const size = Buffer.byteLength(JSON.stringify(doc.data)) + bytes >= SIZE_SUSPECT_BYTES;
         const fallback = size ? tooLarge(bytes) : { code: "unavailable", message: "the answer could not be written to the request document", detail: { kind: "crash", line: "the answer write was refused" } };
-        wrote = await this.#finish(store, doc.path, "error", { error: fallback }, lease);
+        wrote = await this.#finish(store, doc.path, "error", { error: { ...fallback, ...keptNow() } }, lease);
         if (wrote.lost) return;
         this.#deps.record(wrote.written ? { level: "warn", type: "bridge.request_failed", msg: `a program request for ${request.surface} ended unavailable (${size ? "too_large" : "crash"}): its answer write was refused` } : { level: "warn", type: "bridge.request_unwritten", msg: `a program request's error answer could not be written after ${wrote.tries} tries; its caller has not got it` });
         return;
@@ -481,7 +500,7 @@ export class ProgramRequests {
       return;
     }
     const detail: Record<string, unknown> = { ...("kind" in result && result.kind ? { kind: result.kind } : {}), ...("until" in result && result.until ? { until: result.until } : {}), line: result.detail, ...placementOf(result) };
-    const wrote = await this.#finish(store, doc.path, "error", { error: { code: result.error, message: result.detail, detail, ...("retryAfterSec" in result && result.retryAfterSec !== undefined ? { retryAfter: result.retryAfterSec } : {}) }, ...placementOf(result) }, lease);
+    const wrote = await this.#finish(store, doc.path, "error", { error: { code: result.error, message: result.detail, detail, ...("retryAfterSec" in result && result.retryAfterSec !== undefined ? { retryAfter: result.retryAfterSec } : {}), ...keptNow() }, ...placementOf(result) }, lease);
     if (wrote.lost) return;
     this.#deps.record(wrote.written ? { level: "warn", type: "bridge.request_failed", msg: `a program request for ${request.surface} ended ${result.error}${"kind" in result && result.kind ? ` (${result.kind})` : ""}` } : { level: "warn", type: "bridge.request_unwritten", msg: `a program request's error answer could not be written after ${wrote.tries} tries; its caller has not got it` });
   }

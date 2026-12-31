@@ -54,6 +54,7 @@ feeds-page
 feeds-schedule
 first-start-nu1
 fixture-guard
+footer-link
 front-page-one-page
 front-page-pages
 front-page-routes
@@ -85,6 +86,8 @@ iarchive-wiring-ab1f3
 job-busy-pc1
 job-wiring-jg1
 jobs-j1a
+joining-list
+joining-routes
 last-words
 launchd
 launchd-label-os1
@@ -135,6 +138,7 @@ payments-p2e
 payments-p3
 payments-pd1
 payments-read-now
+payments-refresh
 payments-scheme
 payments-tiles
 places-page
@@ -153,6 +157,7 @@ programs-hermes
 programs-hermes-api
 programs-hermes-files
 programs-pu3
+prompt-reads
 public-copy
 ramp-config-ym1
 ramp-pressure-rp1

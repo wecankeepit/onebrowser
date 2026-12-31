@@ -19,6 +19,12 @@ export function peerWords(self, peer) {
       return peer.confirmedThere
         ? { state: "Confirmed on both machines.", kind: "ok", showCode: false }
         : { state: `Confirmed here. Now press Confirm on ${peer.node}'s page too; it shows here within a minute.`, kind: "warn", showCode: true };
+    case "joined":
+      return peer.reached === false
+        ? { state: "The computer that keeps your list didn't answer. What you send waits until it does.", kind: "warn", showCode: false }
+        : { state: peer.speaks === false ? "One of your computers. It hasn't said yet which keys it has." : "One of your computers.", kind: "ok", showCode: false };
+    case "another":
+      return { state: `This isn't the ${peer.node} you sent keys to before, so nothing is sent to it. Compare the 16 characters on both screens first.`, kind: "bad", showCode: true };
     case "unreachable":
       return { state: "The paired service did not answer; this page tries again.", kind: "bad", showCode: false };
     default:
@@ -44,10 +50,12 @@ export function rowWords(node, row, result) {
   const last = row.last;
   if (last && last.state === "received") return { text: `received by ${node}`, kind: "ok" };
   if (last && last.state === "waiting") return { text: `sent; ${node} has not taken it yet`, kind: "" };
+  if (last && last.state === "asks") return { text: `${node} has another one; answer on its Keys page whether this takes its place`, kind: "warn" };
   if (last && last.state === "refused") return { text: `not taken: ${last.why}`, kind: "bad" };
   if (last && last.state === "expired" && row.there === "lacks") return { text: `sent earlier, but ${node} did not take it within the hour`, kind: "bad" };
   if (!row.here) return { text: row.there === "lacks" ? "missing here as well" : "not on this machine", kind: "" };
   if (row.there === "has") return { text: `${node} has one`, kind: "" };
+  if (row.there === "not_named" && row.account) return { text: `${node} doesn't have this payment account, so it wouldn't take its key`, kind: "" };
   if (row.there === "not_named") return { text: `${node}'s config does not ask for it`, kind: "" };
   return { text: row.name.startsWith("ARCHIVE_") ? "each machine is meant to have its own; tick it only if this one is shared" : row.kind === "file" ? "a file" : "", kind: "" };
 }
@@ -87,6 +95,11 @@ export function waitWords(peer, now = Date.now()) {
 
 /* Card LC: "A computer is lost". */
 
+/** Another key for a name this computer has, sent by one that joined it. */
+export function offerWords(offer) {
+  return `${offer.from} sends another key for ${offer.label}. Take it in place of yours?`;
+}
+
 export const LOST_ABOUT =
   "If a computer is lost, stolen or given away, every key it had has to be replaced where it was made. Until then, whoever has the computer may be able to use it. Open the computer below and go through its list. A tick is only your own note: it changes no key.";
 export const LOST_ALONE =
@@ -114,7 +127,8 @@ const sinceDay = (iso, now) => {
 
 /** What the list is worth: how old it is and what may be missing from it. */
 export function lostWords(computer, now = Date.now()) {
-  const { node, keys } = computer;
+  const { keys } = computer;
+  const node = computer.name ?? computer.node;
   const gone = computer.named ? "" : `${node} is no longer one of the computers in this one's settings. `;
   if (!computer.speaks) {
     return computer.lastSeen === null
@@ -131,8 +145,9 @@ export function lostWords(computer, now = Date.now()) {
 
 export function lostCount(computer) {
   const done = computer.keys.filter((key) => key.replacedAt !== null).length;
-  if (!computer.keys.length) return computer.node;
-  return `${computer.node}: ${computer.keys.length} ${computer.keys.length === 1 ? "key" : "keys"}${done ? `, ${done} replaced` : ""}`;
+  const called = computer.name ?? computer.node;
+  if (!computer.keys.length) return called;
+  return `${called}: ${computer.keys.length} ${computer.keys.length === 1 ? "key" : "keys"}${done ? `, ${done} replaced` : ""}`;
 }
 
 /** One key: what it's called, what is known of it, and the words of the link to where it's replaced (null where the catalog has no page). */
