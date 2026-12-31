@@ -2,8 +2,8 @@
  * Card N1 (operator's ruling, 15 December 2026): hermes runs on Nous plan credit only. The billing page's three rows are read as a
  * division of the credit; the gate closes hermes while the plan's own credit is $3.00 or less, or no division was read in two hours; the
  * page is read after a hermes turn and hourly while it is in use; the Payments row says what is left and that the top-up is untouched.
- * Fixtures and a scripted call only: no provider, no Chrome, no program. The screenshot's figures: $24.98 in all, $3.33 top-up,
- * $21.64 subscription, $0.36 spent this period.
+ * Fixtures and a scripted call only: no provider, no Chrome, no program. Made-up figures: $32.65 in all, $4.25 top-up,
+ * $28.40 subscription, $1.60 spent this period.
  */
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,9 +35,9 @@ const NOW = Date.parse("2026-12-15T20:00:00.000Z");
 const HOUR = 3_600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 
-/** The billing page's text as the screenshot shows it (no secrets, no address). */
-const BILLING = "BALANCE BREAKDOWN | Billing | $24.98 | Top-up credits | $3.33 | Subscription credits | $21.64 | Renews Dec 20, 2026 | Spent this period | $0.36 | View detailed usage";
-const SPLIT = { subscriptionUsd: 21.64, topupUsd: 3.33, spentPeriodUsd: 0.36 };
+/** The billing page's text, laid out as the page is, with made-up amounts (no secrets, no address). */
+const BILLING = "BALANCE BREAKDOWN | Billing | $32.65 | Top-up credits | $4.25 | Subscription credits | $28.40 | Renews Dec 20, 2026 | Spent this period | $1.60 | View detailed usage";
+const SPLIT = { subscriptionUsd: 28.40, topupUsd: 4.25, spentPeriodUsd: 1.60 };
 const when = { at: new Date(NOW), zone: "America/New_York" };
 
 describe("reading the split from the billing page", () => {
@@ -50,18 +50,18 @@ describe("reading the split from the billing page", () => {
     expect(prompt).toContain("spent this period");
   });
 
-  it("keeps the screenshot's figures: $21.64 plan credit, $3.33 top-up, $0.36 spent, beside the $24.98 balance", () => {
-    const got = readingFrom({ code: "ok", balanceUsd: 24.98, split: SPLIT }, NOUS, when);
-    expect(got).toEqual({ reading: expect.objectContaining({ code: "ok", balanceUsd: 24.98, split: SPLIT }) });
+  it("keeps the page's figures: $28.40 plan credit, $4.25 top-up, $1.60 spent, beside the $32.65 balance", () => {
+    const got = readingFrom({ code: "ok", balanceUsd: 32.65, split: SPLIT }, NOUS, when);
+    expect(got).toEqual({ reading: expect.objectContaining({ code: "ok", balanceUsd: 32.65, split: SPLIT }) });
   });
 
   it("keeps a split only with both halves, drops a figure that is not a plain amount, and keeps none for a page that does not read it", () => {
-    expect(readingFrom({ code: "ok", balanceUsd: 24.98, split: { subscriptionUsd: 21.64 } }, NOUS, when)).toMatchObject({ reading: { split: null, balanceUsd: 24.98 } });
-    expect(readingFrom({ code: "ok", split: { topupUsd: 3.33 } }, NOUS, when)).toMatchObject({ reading: { code: "not_on_page", split: null } });
-    expect(readingFrom({ code: "ok", split: { subscriptionUsd: -2, topupUsd: 3.33 } }, NOUS, when)).toMatchObject({ reading: { split: null } });
-    expect(readingFrom({ code: "ok", split: { subscriptionUsd: "21.64", topupUsd: 3.33 } }, NOUS, when)).toMatchObject({ reading: { split: null } });
+    expect(readingFrom({ code: "ok", balanceUsd: 32.65, split: { subscriptionUsd: 28.40 } }, NOUS, when)).toMatchObject({ reading: { split: null, balanceUsd: 32.65 } });
+    expect(readingFrom({ code: "ok", split: { topupUsd: 4.25 } }, NOUS, when)).toMatchObject({ reading: { code: "not_on_page", split: null } });
+    expect(readingFrom({ code: "ok", split: { subscriptionUsd: -2, topupUsd: 4.25 } }, NOUS, when)).toMatchObject({ reading: { split: null } });
+    expect(readingFrom({ code: "ok", split: { subscriptionUsd: "28.40", topupUsd: 4.25 } }, NOUS, when)).toMatchObject({ reading: { split: null } });
     // Without the spend row the split still stands; the spend is optional.
-    expect(readingFrom({ code: "ok", split: { subscriptionUsd: 21.64, topupUsd: 3.33 } }, NOUS, when)).toMatchObject({ reading: { split: { subscriptionUsd: 21.64, topupUsd: 3.33, spentPeriodUsd: null } } });
+    expect(readingFrom({ code: "ok", split: { subscriptionUsd: 28.40, topupUsd: 4.25 } }, NOUS, when)).toMatchObject({ reading: { split: { subscriptionUsd: 28.40, topupUsd: 4.25, spentPeriodUsd: null } } });
     const other = allPages().find((p) => p.id === "anthropic:console-billing")!;
     expect(readingFrom({ code: "ok", balanceUsd: 5, split: SPLIT }, other, when)).toMatchObject({ reading: { split: null } });
   });
@@ -71,7 +71,7 @@ describe("the gate", () => {
   const read = (ms: number, subscriptionUsd: number) => ({ at: iso(ms), subscriptionUsd });
 
   it("lets hermes run on a fresh reading with more than $3.00 of plan credit, however small the top-up is", () => {
-    expect(planCreditVerdict(read(NOW - 60_000, 21.64), NOW)).toEqual({ out: false });
+    expect(planCreditVerdict(read(NOW - 60_000, 28.40), NOW)).toEqual({ out: false });
     expect(planCreditVerdict(read(NOW - 60_000, 3.01), NOW)).toEqual({ out: false });
     expect(PLAN_CREDIT_FLOOR_USD).toBe(3);
   });
@@ -84,14 +84,14 @@ describe("the gate", () => {
     expect(planCreditVerdict(read(NOW - 60_000, 3.01), NOW)).toEqual({ out: false });
     // The old floor no longer lets it run.
     expect(planCreditVerdict(read(NOW - 60_000, 1.01), NOW).out).toBe(true);
-    expect(planCreditVerdict(read(NOW - 60_000, 0.36), NOW).note).toContain("$0.36 of it is left");
-    expect(planCreditVerdict(read(NOW - 60_000, -0.02), NOW).note).toContain("$0.00 of it is left");
+    expect(planCreditVerdict(read(NOW - 60_000, 1.60), NOW).note).toContain("$1.60 of it is left");
+    expect(planCreditVerdict(read(NOW - 60_000, -0.05), NOW).note).toContain("$0.00 of it is left");
   });
 
   it("closes it when no reading is younger than two hours, or none was ever read", () => {
     expect(PLAN_CREDIT_FRESH_MS).toBe(2 * HOUR);
-    expect(planCreditVerdict(read(NOW - 2 * HOUR, 21.64), NOW)).toEqual({ out: false });
-    const stale = planCreditVerdict(read(NOW - 2 * HOUR - 1, 21.64), NOW);
+    expect(planCreditVerdict(read(NOW - 2 * HOUR, 28.40), NOW)).toEqual({ out: false });
+    const stale = planCreditVerdict(read(NOW - 2 * HOUR - 1, 28.40), NOW);
     expect(stale.out).toBe(true);
     expect(stale.note).toContain("has not been read in the last 2 hours");
     expect(planCreditVerdict(null, NOW).out).toBe(true);
@@ -100,9 +100,9 @@ describe("the gate", () => {
 
 describe("the words on the Payments row", () => {
   it("says what is left and that the top-up is untouched", () => {
-    expect(planCreditWords({ subscriptionUsd: 21.64, topupUsd: 3.33 })).toBe("plan credit $21.64 left, top-up $3.33 untouched");
-    expect(viewWords({ subscriptionUsd: 21.64, topupUsd: 3.33 })).toBe("plan credit $21.64 left, top-up $3.33 untouched");
-    expect(viewWords({ subscriptionUsd: 21.64, topupUsd: 3.33, stale: true })).toBe("plan credit $21.64 left, top-up $3.33 untouched (not read for over 2 hours)");
+    expect(planCreditWords({ subscriptionUsd: 28.40, topupUsd: 4.25 })).toBe("plan credit $28.40 left, top-up $4.25 untouched");
+    expect(viewWords({ subscriptionUsd: 28.40, topupUsd: 4.25 })).toBe("plan credit $28.40 left, top-up $4.25 untouched");
+    expect(viewWords({ subscriptionUsd: 28.40, topupUsd: 4.25, stale: true })).toBe("plan credit $28.40 left, top-up $4.25 untouched (not read for over 2 hours)");
     expect(viewWords(undefined)).toBe("");
   });
 
@@ -115,7 +115,7 @@ describe("the words on the Payments row", () => {
     expect(ov.payg.find((p) => p.id === "other-1")!.planCredit).toBeUndefined();
     const cards = keyCards(ov, (p: string) => p);
     const line = [...cards.need, ...cards.read, ...cards.rest].flatMap((c: { lines: { id: string; planCredit: string }[] }) => c.lines).find((l: { id: string }) => l.id === "nous-1");
-    expect(line?.planCredit).toBe("plan credit $21.64 left, top-up $3.33 untouched");
+    expect(line?.planCredit).toBe("plan credit $28.40 left, top-up $4.25 untouched");
     const old = buildOverview({ ...base, planCredit: { nous: { ...SPLIT, at: iso(NOW - 3 * HOUR) } } });
     expect(old.payg.find((p) => p.id === "nous-1")!.planCredit!.stale).toBe(true);
     expect(buildOverview(base).payg.find((p) => p.id === "nous-1")!.planCredit).toBeUndefined();
@@ -154,7 +154,7 @@ function rig(verdict: () => { out: boolean; note?: string; readsFirst?: true } |
 }
 
 describe("the service: hermes is out, passed over, and refused", () => {
-  const OUT = { out: true, note: "hermes runs on Nous plan credit only, and $0.36 of it is left ($3.00 or less); the top-up credit is never spent" };
+  const OUT = { out: true, note: "hermes runs on Nous plan credit only, and $1.60 of it is left ($3.00 or less); the top-up credit is never spent" };
 
   it("says in the heartbeat that hermes's allowance is out, with the words and no reset time; other surfaces say nothing new", () => {
     const r = rig(() => OUT);
@@ -257,7 +257,7 @@ function pages(opts: { used: () => number | null; answer?: unknown; node?: strin
     seats: () => null,
     browse: (request) => {
       visits.push(iso(now));
-      return Promise.resolve(run(request, visit(NOUS.url, BILLING), opts.answer ?? { code: "ok", balanceUsd: 24.98, split: SPLIT }));
+      return Promise.resolve(run(request, visit(NOUS.url, BILLING), opts.answer ?? { code: "ok", balanceUsd: 32.65, split: SPLIT }));
     },
     makeRunning: () => flags.making,
     driver: () => (flags.driverOk ? { ok: true } : { ok: false, why: "allowance" }),
@@ -284,9 +284,9 @@ describe("a visit to the billing page keeps the split", () => {
     expect(h.store.latestPlanCredit("nous")).toEqual({ provider: "nous", at: iso(NOW), ...SPLIT });
     expect(h.store.latestPlanCredit("openrouter")).toBeNull();
     expect(h.ledger.planCredit("nous")).toEqual({ ...SPLIT, at: iso(NOW) });
-    expect(h.store.latestPaygReading(a.id, "page")).toMatchObject({ balanceUsd: 24.98 });
-    expect(h.store.latestPaygReading(b.id, "page")).toMatchObject({ balanceUsd: 24.98 });
-    expect(JSON.stringify(h.events)).not.toContain("21.64");
+    expect(h.store.latestPaygReading(a.id, "page")).toMatchObject({ balanceUsd: 32.65 });
+    expect(h.store.latestPaygReading(b.id, "page")).toMatchObject({ balanceUsd: 32.65 });
+    expect(JSON.stringify(h.events)).not.toContain("28.40");
   });
 
   // Card P3: the same page states when the subscription credits renew; the plan keeps that day, and a page that states none leaves it unset (never guessed).
@@ -298,16 +298,16 @@ describe("a visit to the billing page keeps the split", () => {
       await ((await h.reader.readNow(PLAN_CREDIT_PAGE_ID)) as { started: Promise<unknown> }).started;
       return { latest: h.reader.planReadings(h.at()).latest[plan.id], h };
     };
-    const stated = await asked({ code: "ok", balanceUsd: 24.98, renewsOn: "2026-12-22", split: SPLIT });
-    expect(stated.latest).toMatchObject({ renewsOn: "2026-12-22", usage: null });
+    const stated = await asked({ code: "ok", balanceUsd: 32.65, renewsOn: "2026-12-20", split: SPLIT });
+    expect(stated.latest).toMatchObject({ renewsOn: "2026-12-20", usage: null });
     // The split and the key's balance are kept as before.
     expect(stated.h.store.latestPlanCredit("nous")).toEqual({ provider: "nous", at: iso(NOW), ...SPLIT });
-    const silent = await asked({ code: "ok", balanceUsd: 24.98, split: SPLIT });
+    const silent = await asked({ code: "ok", balanceUsd: 32.65, split: SPLIT });
     expect(silent.latest).toBeUndefined();
   });
 
   it("keeps no division from an answer that has none", async () => {
-    const h = pages({ used: () => null, answer: { code: "ok", balanceUsd: 24.98 } });
+    const h = pages({ used: () => null, answer: { code: "ok", balanceUsd: 32.65 } });
     await h.accounts.create({ provider: "nous", label: "Nous", key: "MADEUP-n1_key_4444444444.xyz" });
     await ((await h.reader.readNow(PLAN_CREDIT_PAGE_ID)) as { started: Promise<unknown> }).started;
     expect(h.store.latestPlanCredit("nous")).toBeNull();
@@ -421,7 +421,7 @@ describe("card HC1: the verdict on an old figure", () => {
     expect(planCreditVerdict(read(NOW - 3 * HOUR, 16.75), NOW, { canRead: false })).toEqual(stale);
     expect(planCreditVerdict(null, NOW, { canRead: true }).out).toBe(true);
     expect(planCreditVerdict(read(NOW - 3 * HOUR, 3), NOW, { canRead: true }).out).toBe(true);
-    expect(planCreditVerdict(read(NOW - 3 * HOUR, 0.36), NOW, { canRead: true }).out).toBe(true);
+    expect(planCreditVerdict(read(NOW - 3 * HOUR, 1.60), NOW, { canRead: true }).out).toBe(true);
     expect(planCreditVerdict({ at: "not a time", subscriptionUsd: 16.75 }, NOW, { canRead: true }).out).toBe(true);
   });
   it("leaves a fresh figure as it was: open above the floor, closed at or under it, whatever the page can do", () => {
@@ -654,7 +654,7 @@ describe("card NC1: a signed-out Nous page is not visited again and again", () =
     await h.reader.tickCredit(h.at());
     expect(h.visits).toHaveLength(1);
     // The owner signed in; the owner's button an hour on reads the page and finds it good.
-    h.opts.answer = { code: "ok", balanceUsd: 24.98, split: SPLIT };
+    h.opts.answer = { code: "ok", balanceUsd: 32.65, split: SPLIT };
     h.advance(61 * 60_000);
     const pressed = await h.reader.readNow(PLAN_CREDIT_PAGE_ID);
     expect("started" in pressed).toBe(true);
@@ -681,7 +681,7 @@ describe("card NC1: a signed-out Nous page is not visited again and again", () =
     expect(h.visits).toHaveLength(2);
     // And once they have signed in, the next turn finds it good.
     h.advance(11 * 60_000);
-    h.opts.answer = { code: "ok", balanceUsd: 24.98, split: SPLIT };
+    h.opts.answer = { code: "ok", balanceUsd: 32.65, split: SPLIT };
     expect(await h.reader.refreshCredit()).toBe(true);
     expect(h.visits).toHaveLength(3);
   });

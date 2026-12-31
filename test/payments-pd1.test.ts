@@ -447,9 +447,9 @@ describe("the sealed line only for a problem (card PD1, point 3)", () => {
 
 describe("the runway does not hide a jump (card PD1, point 4)", () => {
   it("is a jump when the last day is at least twice the week's daily average and at least a dollar", () => {
-    expect(isJump({ dailySpendUsd: 2.85, lastDayUsd: 19.39 })).toBe(true);
-    expect(isJump({ dailySpendUsd: 2.85, lastDayUsd: 5.7 })).toBe(true);
-    expect(isJump({ dailySpendUsd: 2.85, lastDayUsd: 5.69 })).toBe(false);
+    expect(isJump({ dailySpendUsd: 2.6, lastDayUsd: 18.3 })).toBe(true);
+    expect(isJump({ dailySpendUsd: 2.6, lastDayUsd: 5.2 })).toBe(true);
+    expect(isJump({ dailySpendUsd: 2.6, lastDayUsd: 5.19 })).toBe(false);
     expect(isJump({ dailySpendUsd: 0.2, lastDayUsd: 0.9 })).toBe(false);
     expect(isJump({ dailySpendUsd: 0, lastDayUsd: 1 })).toBe(true);
     expect(isJump({ dailySpendUsd: 0, lastDayUsd: 0.99 })).toBe(false);
@@ -462,9 +462,9 @@ describe("the runway does not hide a jump (card PD1, point 4)", () => {
     return ledger.runway("deep", new Date("2026-12-23T19:30:00Z"));
   };
 
-  it("the ledger's runway names the last day's drop beside the week's average (DeepSeek: $19.89 at 04:17Z, $0.50 at 19:18Z)", () => {
-    const week = rows([["2026-12-17T00:00:00Z", 22.5], ["2026-12-22T19:30:00Z", 19.89], ["2026-12-23T19:18:00Z", 0.5]]);
-    expect(week).toMatchObject({ lastDayUsd: 19.39 });
+  it("the ledger's runway names the last day's drop beside the week's average ($18.90, then $0.60)", () => {
+    const week = rows([["2026-12-17T00:00:00Z", 21.4], ["2026-12-22T19:30:00Z", 18.9], ["2026-12-23T19:18:00Z", 0.6]]);
+    expect(week).toMatchObject({ lastDayUsd: 18.3 });
     expect(isJump(week!)).toBe(true);
     // A drop across the day's start counts for the share of its interval that lies in the day.
     expect(rows([["2026-12-22T10:00:00Z", 10], ["2026-12-23T19:18:00Z", 4]])!.lastDayUsd).toBeCloseTo(4.29, 2);
@@ -477,23 +477,23 @@ describe("the runway does not hide a jump (card PD1, point 4)", () => {
 
   it("the card and the needs say the use beside the average, as use and not as a fault", () => {
     const ov = buildOverview(input({
-      accounts: [account({ id: "deep", provider: "deepseek", label: "DeepSeek", balanceUsd: 0.5, runwayDays: 0.2, dailySpendUsd: 2.85, lastDayUsd: 19.39, reading: reading({ balanceUsd: 0.5 }) })],
+      accounts: [account({ id: "deep", provider: "deepseek", label: "DeepSeek", balanceUsd: 0.6, runwayDays: 0.2, dailySpendUsd: 2.6, lastDayUsd: 18.3, reading: reading({ balanceUsd: 0.6 }) })],
     }));
-    expect(item(ov, "deep").usedLastDayUsd).toBe(19.39);
-    expect(line(ov, "deep").jump).toBe("$19.39 used in the last 24 hours");
+    expect(item(ov, "deep").usedLastDayUsd).toBe(18.3);
+    expect(line(ov, "deep").jump).toBe("$18.30 used in the last 24 hours");
     expect(line(ov, "deep").sub).toBe("about 0.2 days left");
-    expect(ov.needsYou.find((n) => n.kind === "low_runway")!.text).toBe("DeepSeek: about 0.2 days of balance left at $2.85 a day over the week. $19.39 was used in the last 24 hours.");
-    expect(jumpWords({ usedLastDayUsd: 19.39 })).toBe("$19.39 used in the last 24 hours");
+    expect(ov.needsYou.find((n) => n.kind === "low_runway")!.text).toBe("DeepSeek: about 0.2 days of balance left at $2.60 a day over the week. $18.30 was used in the last 24 hours.");
+    expect(jumpWords({ usedLastDayUsd: 18.3 })).toBe("$18.30 used in the last 24 hours");
     expect(jumpWords({})).toBe("");
   });
 
   it("an ordinary runway reads as it did", () => {
     const ov = buildOverview(input({
-      accounts: [account({ id: "deep", provider: "deepseek", label: "DeepSeek", balanceUsd: 2, runwayDays: 1, dailySpendUsd: 2.85, lastDayUsd: 3, reading: reading({ balanceUsd: 2 }) })],
+      accounts: [account({ id: "deep", provider: "deepseek", label: "DeepSeek", balanceUsd: 2, runwayDays: 1, dailySpendUsd: 2.6, lastDayUsd: 3, reading: reading({ balanceUsd: 2 }) })],
     }));
     expect(item(ov, "deep")).not.toHaveProperty("usedLastDayUsd");
     expect(line(ov, "deep").jump).toBe("");
-    expect(ov.needsYou.find((n) => n.kind === "low_runway")!.text).toBe("DeepSeek: about 1 day of balance left at $2.85 a day.");
+    expect(ov.needsYou.find((n) => n.kind === "low_runway")!.text).toBe("DeepSeek: about 1 day of balance left at $2.60 a day.");
   });
 });
 

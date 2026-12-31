@@ -471,7 +471,7 @@ describe("the scheduler", () => {
     const busy = make({ busy: () => true });
     await busy.sched.tick();
     expect(busy.asked).toHaveLength(0);
-    const out = make({ verdict: () => ({ out: true, note: "plan credit $18.49 at 10:35, not read since" }) });
+    const out = make({ verdict: () => ({ out: true, note: "plan credit $19.60 at 10:20, not read since" }) });
     await out.sched.tick();
     await out.sched.tick();
     expect(out.asked).toHaveLength(0);

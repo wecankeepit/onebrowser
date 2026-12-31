@@ -1,11 +1,11 @@
-// Card negative-money (the manager's follow-up to nous-usage): a negative amount reads "−$0.02", never "$-0.02", in both Payments UI files.
+// Card negative-money (the manager's follow-up to nous-usage): a negative amount reads "−$0.05", never "$-0.05", in both Payments UI files.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { money, promoWords } from "../src/ui/payments-view.js";
 
 describe("dollars in the Payments page", () => {
   it("puts a negative amount's minus sign before the dollar sign, and none on an amount that rounds to zero", () => {
-    expect(money(-0.02)).toBe("−$0.02");
+    expect(money(-0.05)).toBe("−$0.05");
     expect(money(-12.5)).toBe("−$12.50");
     expect(money(42.1)).toBe("$42.10");
     expect(money(0)).toBe("$0.00");

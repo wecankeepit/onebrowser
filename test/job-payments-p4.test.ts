@@ -834,7 +834,7 @@ describe("hermes's plan credit on a node without `job-payments`", () => {
     return { store, service, follower, turn, spawned, events, clock };
   }
   const left = (cloud: FakeCloud, planCredit: unknown) => cloud.docs.set(`${V1}/jobs/payments`, { node: "mini", state: { planCredit }, updatedAt: iso(NOW) });
-  const reading = (ageMs: number, planCredit = 21.64) => ({ plan: "nous", at: iso(NOW - ageMs), planCredit, topUp: 3.33 });
+  const reading = (ageMs: number, planCredit = 28.40) => ({ plan: "nous", at: iso(NOW - ageMs), planCredit, topUp: 4.25 });
 
   for (const [name, row] of [
     ["no reading", null],
@@ -859,7 +859,7 @@ describe("hermes's plan credit on a node without `job-payments`", () => {
     left(cloud, reading(HOUR));
     const n = linux(cloud);
     await n.follower.tick();
-    expect(n.store.latestPlanCredit("nous")).toMatchObject({ at: iso(NOW - HOUR), subscriptionUsd: 21.64, topupUsd: 3.33 });
+    expect(n.store.latestPlanCredit("nous")).toMatchObject({ at: iso(NOW - HOUR), subscriptionUsd: 28.40, topupUsd: 4.25 });
     expect(planCreditVerdict(n.store.latestPlanCredit("nous"), NOW)).toEqual({ out: false });
     expect(planCreditVerdict(n.store.latestPlanCredit("nous"), NOW + HOUR + 1).out).toBe(true);
   });

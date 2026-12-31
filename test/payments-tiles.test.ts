@@ -95,16 +95,16 @@ describe("each tile links to a page of the catalog", () => {
 
 describe("the Nous Plus tile says what its out is", () => {
   const plus = sub("np", "nous", "Nous Plus", ["hermes"]);
-  const credit = (at: string, subscriptionUsd: number) => ({ nous: { subscriptionUsd, topupUsd: 3.33, spentPeriodUsd: null, at } });
+  const credit = (at: string, subscriptionUsd: number) => ({ nous: { subscriptionUsd, topupUsd: 4.25, spentPeriodUsd: null, at } });
   const noteOf = (over: Partial<OverviewInput>) => {
     const ov = buildOverview(input({ subscriptions: [plus], allowance: { hermes: { out: true } }, ...over }));
     return { meter: ov.plans[0]!.meters[0]!, note: planRows(ov, name, NOW.getTime())[0]!.note };
   };
 
   it("names the last plan credit and its age when the reading is old, not 'out of allowance'", () => {
-    const { meter, note } = noteOf({ planCredit: credit("2026-12-17T10:35:15.000Z", 18.49) });
-    expect(meter).toMatchObject({ surface: "hermes", state: "out", waitingForRead: { creditUsd: 18.49, at: "2026-12-17T10:35:15.000Z" } });
-    expect(note).toEqual({ tone: "grey", text: "plan credit $18.49 when last read (7 h ago); not read since, so hermes waits for a read" });
+    const { meter, note } = noteOf({ planCredit: credit("2026-12-17T10:20:00.000Z", 19.60) });
+    expect(meter).toMatchObject({ surface: "hermes", state: "out", waitingForRead: { creditUsd: 19.60, at: "2026-12-17T10:20:00.000Z" } });
+    expect(note).toEqual({ tone: "grey", text: "plan credit $19.60 when last read (7 h ago); not read since, so hermes waits for a read" });
   });
 
   it("says the page has not been read where no plan credit was ever read", () => {
@@ -128,27 +128,27 @@ describe("the Nous Plus tile says what its out is", () => {
   });
 
   it("says nothing of a read while hermes is not out", () => {
-    const ov = buildOverview(input({ subscriptions: [plus], allowance: { hermes: { out: false } }, planCredit: credit("2026-12-17T10:35:15.000Z", 18.49) }));
+    const ov = buildOverview(input({ subscriptions: [plus], allowance: { hermes: { out: false } }, planCredit: credit("2026-12-17T10:20:00.000Z", 19.60) }));
     expect(ov.plans[0]!.meters[0]).not.toHaveProperty("waitingForRead");
   });
 });
 
 describe("Read now shows what is happening (card P1c)", () => {
   const plus = sub("np", "nous", "Nous Plus", ["hermes"]);
-  const credit = (at: string, subscriptionUsd: number) => ({ nous: { subscriptionUsd, topupUsd: 3.33, spentPeriodUsd: null, at } });
+  const credit = (at: string, subscriptionUsd: number) => ({ nous: { subscriptionUsd, topupUsd: 4.25, spentPeriodUsd: null, at } });
   const rowOf = (over: Partial<OverviewInput>) => {
     const ov = buildOverview(input({ subscriptions: [plus], ...over }));
     return { ov, row: planRows(ov, name, NOW.getTime())[0]! };
   };
 
   it("shows the plan credit with its age whenever there is a reading, fresh or stale", () => {
-    const fresh = rowOf({ planCredit: credit("2026-12-17T17:33:00.000Z", 18.49) });
-    expect(fresh.ov.plans[0]).toMatchObject({ readPageLabel: "Nous billing", planCredit: { subscriptionUsd: 18.49, topupUsd: 3.33, at: "2026-12-17T17:33:00.000Z" } });
-    expect(fresh.row.credit).toBe("plan credit $18.49, read 2 min ago");
+    const fresh = rowOf({ planCredit: credit("2026-12-17T17:33:00.000Z", 19.60) });
+    expect(fresh.ov.plans[0]).toMatchObject({ readPageLabel: "Nous billing", planCredit: { subscriptionUsd: 19.60, topupUsd: 4.25, at: "2026-12-17T17:33:00.000Z" } });
+    expect(fresh.row.credit).toBe("plan credit $19.60, read 2 min ago");
     expect(fresh.row.readPageLabel).toBe("Nous billing");
     // Not drawn twice: where hermes is out for want of a read, the note names the credit and the age already.
-    const stale = rowOf({ allowance: { hermes: { out: true } }, planCredit: credit("2026-12-17T10:35:15.000Z", 18.49) });
-    expect(stale.ov.plans[0]!.planCredit!.subscriptionUsd).toBe(18.49);
+    const stale = rowOf({ allowance: { hermes: { out: true } }, planCredit: credit("2026-12-17T10:20:00.000Z", 19.60) });
+    expect(stale.ov.plans[0]!.planCredit!.subscriptionUsd).toBe(19.60);
     expect(stale.row.credit).toBe("");
     expect(stale.row.note!.text).toContain("hermes waits for a read");
     // A low fresh credit keeps its figure beside "out of allowance".
@@ -157,7 +157,7 @@ describe("Read now shows what is happening (card P1c)", () => {
     expect(low.row.note).toEqual({ tone: "warn", text: "out of allowance" });
     // Nothing read, nothing shown; and a plan with no verdict page has no credit line at all.
     expect(rowOf({}).row.credit).toBe("");
-    const google = buildOverview(input({ subscriptions: [sub("gp", "google", "Google AI Pro", ["gemini"])], planCredit: credit("2026-12-17T17:33:00.000Z", 18.49) }));
+    const google = buildOverview(input({ subscriptions: [sub("gp", "google", "Google AI Pro", ["gemini"])], planCredit: credit("2026-12-17T17:33:00.000Z", 19.60) }));
     expect(google.plans[0]).not.toHaveProperty("planCredit");
   });
 
@@ -166,7 +166,7 @@ describe("Read now shows what is happening (card P1c)", () => {
     expect(elapsedWords(12_900)).toBe("0:12");
     expect(elapsedWords(125_000)).toBe("2:05");
     expect(readingWords("Nous billing", "12:20:31", 12_000)).toBe("Reading the Nous billing page\u2026 (started 12:20:31, 0:12)");
-    expect(readOutcome({ code: "ok", at: "12:21:12", credit: { subscriptionUsd: 18.49 } })).toEqual({ tone: "ok", text: "Read at 12:21:12: plan credit $18.49 left" });
+    expect(readOutcome({ code: "ok", at: "12:21:12", credit: { subscriptionUsd: 19.60 } })).toEqual({ tone: "ok", text: "Read at 12:21:12: plan credit $19.60 left" });
     expect(readOutcome({ code: "ok", at: "12:21:12" })).toEqual({ tone: "ok", text: "Read at 12:21:12." });
     const words = { not_opened: "the page did not open" };
     expect(readOutcome({ code: "not_opened", at: "12:21:12", codeWords: words, fix: { text: "Nous Research: onebrowser could not open its Nous billing page. In your Chrome, allow portal.nousresearch.com in the Claude extension's site permissions.", href: "https://portal.nousresearch.com/billing" } })).toEqual({

@@ -537,7 +537,7 @@ export function buildOverview(input: OverviewInput): Overview {
       const names = group.map((g) => g.label);
       const who = group.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} read one billing page: about` : `${a.label}: about`;
       const jump = jumpOf(a);
-      // Card PD1: the week's average says $2.85 a day while one day used $19.39: both are said, as use and never as a fault.
+      // Card PD1: the week's average says $2.60 a day while one day used $18.30: both are said, as use and never as a fault.
       const tail = jump === null ? "." : ` over the week. ${usd(jump)} was used in the last 24 hours.`;
       needs.push({ id: `low_runway:${a.id}`, kind: "low_runway", severity: "act", text: `${who} ${a.runwayDays} ${a.runwayDays === 1 ? "day" : "days"} of balance left at ${usd(a.dailySpendUsd)} a day${tail}`, accountId: a.id });
     }

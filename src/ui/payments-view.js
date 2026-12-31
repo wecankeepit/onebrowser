@@ -23,7 +23,7 @@ export const REASON_WORDS = {
 /** Act items the cards already show on their own lines; the rest are listed by themselves. */
 const ON_A_LINE = new Set(["refused", "no_credit", "low_runway", "near_limit", "signed_out", "permission"]);
 
-/** Dollars to the cent. A negative amount has a minus sign (U+2212) before the dollar sign, as in "\u2212$0.02", never "$-0.02"; an amount that rounds to zero has none. */
+/** Dollars to the cent. A negative amount has a minus sign (U+2212) before the dollar sign, as in "\u2212$0.05", never "$-0.05"; an amount that rounds to zero has none. */
 export const money = (n) => `${Math.round(Number(n) * 100) < 0 ? "\u2212" : ""}$${Math.abs(Number(n)).toFixed(2)}`;
 
 /** "just now", "12 min ago", "5 h ago", "3 days ago". */
@@ -115,7 +115,7 @@ function dayWords(day) {
 }
 
 /**
- * Card N1: "plan credit $21.64 left, top-up $3.33 untouched", from a billing page's division of the credit; empty where none is read.
+ * Card N1: "plan credit $28.40 left, top-up $4.25 untouched", from a billing page's division of the credit; empty where none is read.
  * Once the reading is over two hours old it says so, since hermes waits for a fresh one.
  */
 export function planCreditWords(credit) {
@@ -191,7 +191,7 @@ export function noRefreshWords(code, name) {
   }
 }
 
-/** "$19.39 used in the last 24 hours", where the last day stands well above the week's average; empty otherwise. */
+/** "$18.30 used in the last 24 hours", where the last day stands well above the week's average; empty otherwise. */
 export function jumpWords(item) {
   return item.usedLastDayUsd !== undefined ? `${money(item.usedLastDayUsd)} used in the last 24 hours` : "";
 }

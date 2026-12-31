@@ -73,7 +73,7 @@ export function planCreditVerdict(last: Pick<PlanCreditRow, "at" | "subscription
   return { out: false };
 }
 
-/** The Payments row's words: "plan credit $21.64 left, top-up $3.33 untouched". */
+/** The Payments row's words: "plan credit $28.40 left, top-up $4.25 untouched". */
 export function planCreditWords(credit: Pick<PlanCreditRow, "subscriptionUsd" | "topupUsd">): string {
   return `plan credit ${usd(credit.subscriptionUsd)} left, top-up ${usd(credit.topupUsd)} untouched`;
 }

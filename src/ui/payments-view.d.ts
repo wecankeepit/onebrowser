@@ -39,12 +39,12 @@ export interface KeyLine {
   alerts: string[];
   /** Card D2 promo: "$200 promotional credit, expires Dec 19", or empty where there is none. */
   promo: string;
-  /** Card N1: "plan credit $21.64 left, top-up $3.33 untouched", or empty where the billing page's division is not read. */
+  /** Card N1: "plan credit $28.40 left, top-up $4.25 untouched", or empty where the billing page's division is not read. */
   planCredit: string;
   note: string;
   /** Card P3 and PD1: what is wrong with the sealed copy, in words; empty while all is well (the details say the rest). */
   sealed: string;
-  /** Card PD1: "$19.39 used in the last 24 hours" where the last day stands well above the week's average; empty otherwise. */
+  /** Card PD1: "$18.30 used in the last 24 hours" where the last day stands well above the week's average; empty otherwise. */
   jump: string;
   /** Card PD1: "read at 5:31 am" or "read 15 Dec" once the figure is over an hour old; empty while fresh. */
   age: string;
@@ -76,15 +76,15 @@ export interface PlanRow {
   readPageId: string | null;
   /** Card P1c: that page's name ("Nous billing"), for the button's words. */
   readPageLabel: string | null;
-  /** Card P1c: "plan credit $18.49, read 2 min ago" whenever a reading exists and hermes is not waiting for a read; empty otherwise. */
+  /** Card P1c: "plan credit $19.60, read 2 min ago" whenever a reading exists and hermes is not waiting for a read; empty otherwise. */
   credit: string;
-  /** Card P3: "hermes stops at $3.00 left; top-up $3.33 never spent" under the monthly bar; empty where there is no bar. */
+  /** Card P3: "hermes stops at $3.00 left; top-up $4.25 never spent" under the monthly bar; empty where there is no bar. */
   monthlyNote: string;
   connected: boolean;
   move: "you" | "onebrowser" | null;
   read: string;
   stale: boolean;
-  windows: { name: string; used: number; resetsAt: string | null; tone: "ok" | "warn"; /** Card P3: "$16.85 of $22.00 left · resets Dec 22", under the monthly bar. */ sub?: string }[];
+  windows: { name: string; used: number; resetsAt: string | null; tone: "ok" | "warn"; /** Card P3: "$23.10 of $30.00 left · resets Dec 20", under the monthly bar. */ sub?: string }[];
   extras: string[];
   note: { tone: "warn" | "grey"; text: string; href?: string } | null;
   /** Card O1: "program: signed in" or "program: signed out" (with `since`, ISO, while out); null for a plan with no program surface. */
@@ -97,7 +97,7 @@ export function figures(ov: Overview, nameOf: (id: string) => string): { figures
 export function notes(ov: Overview): string[];
 export function linkParts(text: string): { text: string; href?: string }[];
 export function keyOutcomeWords(check: unknown, fallback: string): { text: string; tone: "ok" | "bad"; href?: string };
-/** Dollars to the cent; a negative amount reads "−$0.02" (U+2212 before the dollar sign). */
+/** Dollars to the cent; a negative amount reads "−$0.05" (U+2212 before the dollar sign). */
 export function money(n: number | string): string;
 export function planCreditWords(credit: { subscriptionUsd: number; topupUsd: number; stale?: boolean } | undefined): string;
 export function promoWords(promo: { name: string; remainingUsd: number; ofUsd: number; expiresAt: string | null }[] | undefined): string;

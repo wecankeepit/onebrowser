@@ -19,7 +19,7 @@ const NOW = new Date("2026-12-17T17:35:00Z");
 const plus = { id: "np", provider: "nous", providerName: "Nous", plan: "Nous Plus", priceUsd: 20, interval: "month", perMonthUsd: 20, renewDay: null, surfaces: ["hermes"], note: "", allowance: { out: false, note: "" } } as unknown as SubscriptionView;
 const TOTALS = { monthlyUsd: 20, priced: 1, unpriced: 0, balanceUsd: 0, balanceAccounts: 0, meteredUsd: 0, meteredAccounts: 0, runwayDays: null, shortestRunwayDays: null };
 const overview = (credit?: { subscriptionUsd: number; at: string; spentPeriodUsd?: number | null }, pages: unknown = undefined) =>
-  JSON.parse(JSON.stringify(buildOverview({ now: new Date(), accounts: [], subscriptions: [plus], totals: TOTALS, unproven: [], allowance: {}, ...(credit ? { planCredit: { nous: { topupUsd: 3.33, spentPeriodUsd: null, ...credit } } } : {}), ...(pages ? { pages: pages as never } : {}) })));
+  JSON.parse(JSON.stringify(buildOverview({ now: new Date(), accounts: [], subscriptions: [plus], totals: TOTALS, unproven: [], allowance: {}, ...(credit ? { planCredit: { nous: { topupUsd: 4.25, spentPeriodUsd: null, ...credit } } } : {}), ...(pages ? { pages: pages as never } : {}) })));
 
 let dom: JSDOM;
 afterEach(() => dom?.window.close());
@@ -62,9 +62,9 @@ const state = (lastAt: string | null, code: string | null) => [{ id: "nous:billi
 
 describe("Read now, as the owner sees it", () => {
   it("is off and says what it is reading while it reads, polls without starting a read, then says the outcome and shows the credit", async () => {
-    let lastAt: string | null = "2026-12-17T10:35:15.000Z";
+    let lastAt: string | null = "2026-12-17T10:20:00.000Z";
     let code: string | null = "ok";
-    let credit: { subscriptionUsd: number; at: string } | undefined = { subscriptionUsd: 18.49, at: "2026-12-17T10:35:15.000Z" };
+    let credit: { subscriptionUsd: number; at: string } | undefined = { subscriptionUsd: 19.60, at: "2026-12-17T10:20:00.000Z" };
     const { window, asked } = await open({ overview: () => overview(credit), pages: () => state(lastAt, code), post: () => ({ status: 202, body: { page: "nous:billing", started: true } }) });
     const button = () => tile(window).querySelector("button")!;
     expect(button().textContent).toBe("Read now");
@@ -81,31 +81,31 @@ describe("Read now, as the owner sees it", () => {
 
     // The visit lands: its last time changes and the credit is read.
     lastAt = "2026-12-17T17:36:12.000Z";
-    credit = { subscriptionUsd: 17.9, at: lastAt };
+    credit = { subscriptionUsd: 16.4, at: lastAt };
     await sleep(window, 120);
     expect(button().disabled).toBe(false);
     expect(button().textContent).toBe("Read now");
     const outcome = tile(window).querySelector(".read-outcome")!;
-    expect(outcome.textContent).toMatch(/^ Read at \d\d:\d\d:\d\d: plan credit \$17\.90 left$/);
-    expect(window.document.querySelector("#ov-plans .plan .credit")!.textContent).toMatch(/^plan credit \$17\.90, read /);
+    expect(outcome.textContent).toMatch(/^ Read at \d\d:\d\d:\d\d: plan credit \$16\.40 left$/);
+    expect(window.document.querySelector("#ov-plans .plan .credit")!.textContent).toMatch(/^plan credit \$16\.40, read /);
     // The only POST was the press; everything else was a GET.
     expect(asked.filter((a) => a.startsWith("POST"))).toHaveLength(1);
     expect(asked.some((a) => a.startsWith("GET /api/payments/pages"))).toBe(true);
   });
 
   it("draws the monthly bar, its sub-line and the grey line, with the button beside them", async () => {
-    const { window } = await open({ overview: () => overview({ subscriptionUsd: 16.85, spentPeriodUsd: 5.15, at: new Date().toISOString() }), pages: () => state("2026-12-17T10:35:15.000Z", "ok"), post: () => ({ status: 202, body: {} }) });
+    const { window } = await open({ overview: () => overview({ subscriptionUsd: 23.10, spentPeriodUsd: 6.90, at: new Date().toISOString() }), pages: () => state("2026-12-17T10:20:00.000Z", "ok"), post: () => ({ status: 202, body: {} }) });
     const row = window.document.querySelector("#ov-plans .plan .win")!;
     expect(row.textContent).toContain("monthly");
     expect(row.textContent).toContain("23% used");
-    expect(row.textContent).toContain("$16.85 of $22.00 left");
-    expect(window.document.querySelector("#ov-plans .plan .why.monthly")!.textContent).toBe("hermes stops at $3.00 left; top-up $3.33 never spent");
+    expect(row.textContent).toContain("$23.10 of $30.00 left");
+    expect(window.document.querySelector("#ov-plans .plan .why.monthly")!.textContent).toBe("hermes stops at $3.00 left; top-up $4.25 never spent");
     expect(window.document.querySelector("#ov-plans .plan .credit")).toBeNull();
     expect(tile(window).querySelector("button")!.textContent).toBe("Read now");
   });
 
   it("says a failure with the overview's own fix", async () => {
-    let lastAt: string | null = "2026-12-17T10:35:15.000Z";
+    let lastAt: string | null = "2026-12-17T10:20:00.000Z";
     let code: string | null = "ok";
     const stateNow = () => state(lastAt, code).map((s) => ({ ...s, url: undefined }));
     const { window } = await open({
@@ -124,7 +124,7 @@ describe("Read now, as the owner sees it", () => {
   });
 
   it("says so when three minutes pass with no result", async () => {
-    const { window } = await open({ overview: () => overview(), pages: () => state("2026-12-17T10:35:15.000Z", "ok"), post: () => ({ status: 202, body: { started: true } }) }, 20, 150);
+    const { window } = await open({ overview: () => overview(), pages: () => state("2026-12-17T10:20:00.000Z", "ok"), post: () => ({ status: 202, body: { started: true } }) }, 20, 150);
     tile(window).querySelector("button")!.click();
     await sleep(window, 60);
     expect(tile(window).querySelector("button")!.disabled).toBe(true);
@@ -134,7 +134,7 @@ describe("Read now, as the owner sees it", () => {
   });
 
   it("keeps the route's own words for a refusal, and no poll starts", async () => {
-    const { window, asked } = await open({ overview: () => overview(), pages: () => state("2026-12-17T10:35:15.000Z", "ok"), post: () => ({ status: 429, body: { error: "paced", message: "this page was read less than an hour ago; try again later" } }) });
+    const { window, asked } = await open({ overview: () => overview(), pages: () => state("2026-12-17T10:20:00.000Z", "ok"), post: () => ({ status: 429, body: { error: "paced", message: "this page was read less than an hour ago; try again later" } }) });
     const looks = () => asked.filter((a) => a === "GET /api/payments/pages").length;
     const loaded = looks();
     tile(window).querySelector("button")!.click();
