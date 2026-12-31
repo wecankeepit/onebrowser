@@ -24,7 +24,7 @@ import { FOLDER_STAYS, Kept, removeCopy } from "./keep.ts";
 import { PoolBusy, type ProgramPool } from "./pool.ts";
 import { stderrTail } from "./redact.ts";
 import { splitReportedModel } from "./catalog.ts";
-import { IMAGE_MIMES, isAudioFile, isMediaFile, mediaFilesNote, renderFiles, renderInput, type Adapter, type AudioRoute, type By, type Connector, type ProgramLimitWindow, type ProgramRequest, type SurfaceCatalog, type TraceItem, type TurnResult } from "./types.ts";
+import { IMAGE_MIMES, isAudioFile, isMediaFile, mediaFilesNote, renderFiles, renderShown, renderInput, type Adapter, type AudioRoute, type By, type Connector, type ProgramLimitWindow, type ProgramRequest, type SurfaceCatalog, type TraceItem, type TurnResult } from "./types.ts";
 import { host } from "../host/index.ts";
 
 /** A turn with no deadline of its own is given this long, the wait for a slot inside it. */
@@ -413,7 +413,7 @@ export async function runProgramTurn(deps: TurnDeps, asked: ProgramRequest): Pro
     if (bound && !held?.holds(argv, fixed)) {
       return finish({ ok: false, error: "unavailable", kind: "unavailable", detail: request.sealed ? "the program can't be run without its tools, so the turn wasn't started" : "the program can't be limited to the web, so the turn wasn't started", trace: [], by }, { ...endBase, error: "not_held", kind: "unavailable" }, null);
     }
-    const prompt = renderInput(request.input) + renderFiles(attached) + mediaFilesNote(attached);
+    const prompt = renderInput(request.input) + (request.sealed ? renderShown(images.length) : renderFiles(attached) + mediaFilesNote(attached));
     const parser = adapter.parser(settingsOfTurn, prompt);
     const spawnFn = deps.spawn ?? nodeSpawn;
     // Before the checks made right before the start, since this one can take seconds. Not before a boxed turn: it renews nothing, and the person's own Codex may be renewing just then.
@@ -491,7 +491,7 @@ export async function runProgramTurn(deps: TurnDeps, asked: ProgramRequest): Pro
       for (const l of out ?? []) child.stdin?.write(`${l}\n`);
     };
     if (adapter.interactive) write(parser.start?.());
-    else child.stdin?.end(prompt);
+    else child.stdin?.end(adapter.stdin?.(settingsOfTurn, prompt) ?? prompt);
     let lingerTimer: NodeJS.Timeout | null = null;
     let lingered = false;
     const lines = createInterface({ input: child.stdout! });

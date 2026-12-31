@@ -187,15 +187,22 @@ describe("the extension", () => {
     expect(HANDOFF_ORIGIN).toBe(`chrome-extension://${id}`);
   });
 
-  it("asks for the smallest permissions: the three seat sites, Google's activity pages, the account pages, AI Studio's speech page, the daemon, and alarms for the page driver's worker", () => {
+  it("asks for the smallest permissions: the three seat sites, Google's activity pages, the account pages, AI Studio's speech page, the daemon, and alarms and storage for the page driver's worker", () => {
     expect(manifest["manifest_version"]).toBe(3);
     expect(manifest["host_permissions"]).toEqual(["http://127.0.0.1:7700/*"]);
-    expect(manifest["permissions"]).toEqual(["alarms"]);
+    // Storage holds one thing, the random name a Chrome gives itself; Chrome asks nobody for either.
+    expect(manifest["permissions"]).toEqual(["alarms", "storage"]);
     expect(manifest).not.toHaveProperty("optional_permissions");
+    expect(manifest["name"]).toBe("onebrowser");
+    // The button has no popup: a press goes to the worker, which opens the page.
+    expect(manifest["action"]).toEqual({ default_title: "Open onebrowser" });
+    for (const file of Object.values(manifest["icons"] as Record<string, string>)) expect(readFileSync(new URL(`../extension/${file}`, import.meta.url)).subarray(1, 4).toString()).toBe("PNG");
     expect(manifest["background"]).toEqual({ service_worker: "worker.js" });
     // Absent, any other extension could speak to this one; so it is there and names nobody.
     expect(manifest["externally_connectable"]).toEqual({ ids: [] });
     expect(manifest.content_scripts).toEqual([
+      // onebrowser's own page on this computer, which can ask for a look at once and nothing more.
+      { matches: ["http://127.0.0.1:7700/ui/*"], js: ["here.js"], run_at: "document_idle", all_frames: false },
       { matches: SITES, js: ["content.js"], run_at: "document_idle", all_frames: false },
       { matches: SITES, js: ["markdown.js", "page.js"], run_at: "document_idle", all_frames: false },
       // The one look at how the history pages are built (test/prompt-look.test.ts).
@@ -220,8 +227,9 @@ describe("the extension", () => {
       expect(text).not.toMatch(/\buserAgent\b|webdriver/i);
     }
     // The page driver's worker opens and closes tabs, and asks for nothing else of Chrome; its page code only answers the worker.
-    expect(new Set(read("worker.js").match(/chrome\.\w+/g))).toEqual(new Set(["chrome.tabs", "chrome.windows", "chrome.alarms", "chrome.runtime"]));
+    expect(new Set(read("worker.js").replaceAll("/ui/chrome.html", "").match(/chrome\.\w+/g))).toEqual(new Set(["chrome.tabs", "chrome.windows", "chrome.alarms", "chrome.runtime", "chrome.storage", "chrome.action"]));
     expect(new Set([read("page.js"), read("markdown.js")].join("\n").match(/chrome\.\w+/g))).toEqual(new Set(["chrome.runtime"]));
+    expect(new Set(read("here.js").match(/chrome\.\w+/g))).toEqual(new Set(["chrome.runtime"]));
     for (const text of [read("worker.js"), read("page.js"), read("markdown.js")]) expect(text).not.toMatch(/console\.(?!cloud\.google\.com\/billing)|\buserAgent\b|webdriver/i);
     // The bridge fetches from the daemon alone, by a POST whose body is the reference, never a URL taken from the page.
     expect(read("bridge.js")).toContain('const DAEMON = "http://127.0.0.1:7700/api/handoff"');

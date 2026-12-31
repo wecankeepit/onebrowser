@@ -13,6 +13,7 @@ bmoretgif-collate
 bmoretgif-files
 bmoretgif-issue-page
 bmoretgif-page
+bmoretgif-plans
 bmoretgif-preview
 bmoretgif-providers
 bmoretgif-site
@@ -27,6 +28,7 @@ candidates
 challenge-form-is1
 check-frame-ls1
 chrome
+chrome-accounts
 claude-gate-nu9
 claude-starts
 clean-test-temp-tf1
@@ -46,12 +48,14 @@ drift
 e2e-ports
 enforce
 event-vocabulary
+extension-folder
 feeds-config
 feeds-dashboard
 feeds-hostile
 feeds-live-proposal
 feeds-page
 feeds-schedule
+fetch-node
 first-start-nu1
 fixture-guard
 footer-link
@@ -121,6 +125,7 @@ off-check-publish6
 only-computer-nu2
 opencode-look-nu11
 order-note-od1
+overview
 payments-c1
 payments-chat-pc1
 payments-d0

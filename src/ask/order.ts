@@ -3,7 +3,7 @@
  * table; whoever runs this copy may write another under `ask.order`. It is the same for every copy.
  *
  * claude-code comes first in the form the daemon has long searched with: the web and no other tool. hermes isn't here: its turns spend prepaid credit, which a question
- * box mustn't do by itself. A page signed in to a chat site isn't either: that needs a browser.
+ * box mustn't do by itself. After the programs come the sites of `ASK_SITES` that a person turned on, in their own Chrome (src/ask/in-chrome.ts).
  *
  * **A program stands here only if something other than words keeps it from this computer's files and commands** (card NU2): what a question's answer is read from may be written by
  * anybody, and a page can tell a program to open a file and carry it out in a search. The
@@ -19,6 +19,16 @@ import type { Surface } from "../programs/types.ts";
 
 export const ASKABLE = ["claude-code", "codex", "opencode"] as const;
 export type Askable = (typeof ASKABLE)[number];
+
+/**
+ * The AI sites a question may go to in the person's own Chrome, once they turned one on. claude.ai isn't one yet: a turn there first sets a switch of the whole account, which only
+ * Claude's own driver can put back where that fails; Claude Code answers for the same (paid) account.
+ */
+export const ASK_SITES = [
+  { site: "chatgpt.com", name: "ChatGPT" },
+  { site: "gemini.google.com", name: "Gemini" },
+] as const;
+export type AskSite = (typeof ASK_SITES)[number]["site"];
 
 export interface AskRow {
   surface: Askable & Surface;

@@ -268,7 +268,7 @@ describe("localhost on this computer", () => {
   it("is loaded first, as a plain script, by every page with the box for the key", () => {
     const ui = new URL("../src/ui/", import.meta.url).pathname;
     const pages = readdirSync(ui).filter((name) => name.endsWith(".html") && read(join(ui, name)).includes('class="open-way"'));
-    expect(pages.sort()).toEqual(["bmoretgif.html", "feed.html", "front.html", "index.html", "keys.html", "payments.html"]);
+    expect(pages.sort()).toEqual(["bmoretgif.html", "chrome.html", "feed.html", "front.html", "index.html", "keys.html", "payments.html"]);
     for (const page of pages) {
       const html = read(join(ui, page));
       expect(html.indexOf("<script"), page).toBe(html.indexOf('<script src="./loopback.js"></script>'));

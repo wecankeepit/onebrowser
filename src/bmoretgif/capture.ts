@@ -33,7 +33,6 @@
 import type { Registry } from "../registry/index.ts";
 import { readAsOperator } from "../consumers/googlong/fetch-page.ts";
 import { outcomeOf, sleepBack, type CaptureState } from "../front-page/capture.ts";
-import { callGemini } from "../front-page/model.ts";
 import { datedListingsShownExpression, finishTgif, hasDatedListings, isTgifExtracted, signatureOf, tgifExtractExpression, type Signature, type TgifExtracted } from "./extract.ts";
 import { calendarEventsIn, fetchCalendar, fetchIcs } from "./ics.ts";
 import { fetchJsonEvents, jsonEventsIn } from "./json-feed.ts";
@@ -121,11 +120,10 @@ export function hopPrompt(input: Parameters<HopChooser>[0]): { system: string; u
   };
 }
 
-/** The hop chooser on Gemini, as the front page's editor is called. */
-export function geminiHopChooser(options: { apiKey: string; model: string; fetch?: typeof fetch }): HopChooser {
+/** The hop chooser on a plan (plans.ts). */
+export function planHopChooser(ask: (call: { system: string; user: string; schema: object }) => Promise<{ json: unknown }>): HopChooser {
   return async (input) => {
-    const prompt = hopPrompt(input);
-    const { json } = await callGemini({ apiKey: options.apiKey, model: options.model, thinkingBudget: 0, system: prompt.system, user: prompt.user, schema: HOP_SCHEMA, ...(options.fetch ? { fetch: options.fetch } : {}) });
+    const { json } = await ask({ ...hopPrompt(input), schema: HOP_SCHEMA });
     const n = (json as { n?: unknown } | null)?.n;
     return typeof n === "number" && Number.isInteger(n) ? n : null;
   };

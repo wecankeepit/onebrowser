@@ -253,9 +253,9 @@ describe("a titled link on a source that lists only its own happenings", () => {
   });
 
   it("is the extraction's when its source says so", async () => {
-    const call = (async () => ({ json: answer, usage: null })) as never;
-    expect((await extractListings(capture, WEEKEND_53, { apiKey: "k", model: "m", call, listsOwn: true })).listings[0]!.primaryUrls).toEqual([{ n: 2, url: TOUR }]);
-    expect((await extractListings(capture, WEEKEND_53, { apiKey: "k", model: "m", call })).listings[0]!.primaryUrls).toEqual([]);
+    const ask = (async () => ({ json: answer, usage: null, by: { model: "m" } })) as never;
+    expect((await extractListings(capture, WEEKEND_53, { ask, listsOwn: true })).listings[0]!.primaryUrls).toEqual([{ n: 2, url: TOUR }]);
+    expect((await extractListings(capture, WEEKEND_53, { ask })).listings[0]!.primaryUrls).toEqual([]);
   });
 
   it("is judged again by the same rule from a kept answer", () => {
@@ -287,8 +287,8 @@ describe("a picture under its listing, on a source that puts it there", () => {
   });
 
   it("is the extraction's when its source says so", async () => {
-    const call = (async () => ({ json: { listings: [FOOTBALL, SHOP] }, usage: null })) as never;
-    const file = await extractListings(SOBO, WEEKEND_38, { apiKey: "k", model: "m", call, picturesUnder: true });
+    const ask = (async () => ({ json: { listings: [FOOTBALL, SHOP] }, usage: null, by: { model: "m" } })) as never;
+    const file = await extractListings(SOBO, WEEKEND_38, { ask, picturesUnder: true });
     expect(imagesOf(file.listings)).toEqual({ "Varsity Football: LESO Rams vs. Timil": [3], "Extended Shop Hours, Gopomim Studio": [] });
     expect(file.found).toMatchObject({ picturesUnder: 1, picturesReassigned: 1 });
   });
@@ -404,9 +404,7 @@ describe("a calendar's events", () => {
       { title: "Canvass week", start: "2026-10-20", end: "2026-10-26", venue: null, address: null, primaryUrls: [], images: [], sourceText: "Canvass week", oneWeekend: false, weekendStarts: [], occurs: "once" },
     ]);
     const out = await extractListings(calendar, WEEKEND, {
-      apiKey: "k",
-      model: "m",
-      call: async () => {
+      ask: async () => {
         throw new Error("a calendar needs no model");
       },
     });
@@ -446,20 +444,18 @@ describe("one call per page", () => {
   beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "bmoretgif-listings-"))));
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it("asks once with the schema and the block's model, records the usage, and the file round-trips", async () => {
-    const calls: { model: string; schema?: object; system: string }[] = [];
+  it("asks once with the schema, records the usage and who answered, and the file round-trips", async () => {
+    const calls: { schema: object; system: string }[] = [];
     const out = await extractListings(capture, WEEKEND, {
-      apiKey: "k",
-      model: "gemini-2.5-flash",
       now: () => new Date("2026-10-23T08:05:00Z"),
-      call: async (call) => {
-        calls.push({ model: call.model, ...(call.schema ? { schema: call.schema } : {}), system: call.system });
-        return { json: { listings: [{ title: "Opening night", startDate: "2026-10-23", startTime: "19:00", links: [1], images: [1], sourceText: "Opening night at the Gallery Friday October 23 at 7 pm" }] }, usage: { promptTokens: 1, outputTokens: 2, thinkingTokens: 3 }, latencyMs: 4 };
+      ask: async (call) => {
+        calls.push({ schema: call.schema, system: call.system });
+        return { json: { listings: [{ title: "Opening night", startDate: "2026-10-23", startTime: "19:00", links: [1], images: [1], sourceText: "Opening night at the Gallery Friday October 23 at 7 pm" }] }, usage: { promptTokens: 1, outputTokens: 2, thinkingTokens: 3 }, by: { model: "gpt-6-luna" } };
       },
     });
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toMatchObject({ model: "gemini-2.5-flash", schema: LISTINGS_SCHEMA });
-    expect(out).toMatchObject({ source: "bmoreart", kind: "page", model: "gemini-2.5-flash", extractedAt: "2026-10-23T08:05:00.000Z", usage: { promptTokens: 1, outputTokens: 2, thinkingTokens: 3 } });
+    expect(calls[0]).toMatchObject({ schema: LISTINGS_SCHEMA });
+    expect(out).toMatchObject({ source: "bmoreart", kind: "page", model: "gpt-6-luna", extractedAt: "2026-10-23T08:05:00.000Z", usage: { promptTokens: 1, outputTokens: 2, thinkingTokens: 3 } });
     // The model's answer as it came, and the read it judged, kept for a reuse to judge again.
     expect(out.answer).toEqual({ json: { listings: [expect.objectContaining({ title: "Opening night" })] }, capturedAt: capture.capturedAt });
     const files = new BmoretgifFiles(dir);

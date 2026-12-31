@@ -81,6 +81,8 @@ export const NOT_KEYS: readonly string[] = [
   "ONEBROWSER_PORT", "ONEBROWSER_LOG_LEVEL", "ONEBROWSER_LOG_DIR", "ONEBROWSER_DATA_DIR", "ONEBROWSER_CACHE_DIR", "ONEBROWSER_BACKUP_DIR",
   "LOCALAPPDATA", "USERPROFILE", "TMPDIR", "ONEBROWSER_RUN", "ONEBROWSER_LOOK_AT",
   "GIT_TERMINAL_PROMPT", "GIT_SSH_COMMAND", "ONEBROWSER_REPO", "ONEBROWSER_OCR_HOME", "ONEBROWSER_OCR_PAGE_SECONDS", "ONEBROWSER_ARCHIVE_FD", "ONEBROWSER_RUN_ENDS_AT",
+  // Taken out of what the daemon hands Claude Code, so that nothing bills an API account (`PAID_BY`, src/browse/run.ts): never read, offered or sent.
+  "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
   // Card TS1: where Tailscale's own program is on this machine: a place, not a key.
   "ONEBROWSER_TAILSCALE",
   // Card SG: the marks the spawn guard reads (a test run, and a run of the end-to-end Chrome): switches of a test run, not keys.

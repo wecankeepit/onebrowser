@@ -192,6 +192,6 @@ describe("the look, once", () => {
     expect(list.sort()).toEqual(Object.values(LOOKS).sort());
     const manifest = JSON.parse(read("manifest.json")) as { content_scripts: { matches: string[]; js: string[] }[]; permissions: string[] };
     expect(manifest.content_scripts.find((c) => c.js.includes("look.js"))!.matches).toEqual(["https://myactivity.google.com/product/*", "https://chatgpt.com/*", "https://claude.ai/*"]);
-    expect(manifest.permissions).toEqual(["alarms"]);
+    expect(manifest.permissions).toEqual(["alarms", "storage"]);
   });
 });

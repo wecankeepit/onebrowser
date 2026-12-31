@@ -106,6 +106,31 @@ describe("a turn with no tools at all", () => {
     expect(antigravityAdapter.heldToNothing).toBeUndefined();
   });
 
+  it("is shown its pictures in the message, in their order, with no tool to open one", () => {
+    const dir = mkdtempSync(join(tmpdir(), "sealed-pictures-"));
+    try {
+      const images = ["1-a.png", "2-b.jpg"].map((name) => join(dir, name));
+      images.forEach((path, i) => writeFileSync(path, `bytes ${i + 1}`));
+      const shown = { ...settings, images };
+      for (const [surface, adapter] of rows) expect(adapter.heldToNothing!.holds(adapter.argv(shown), adapter.fixedEnv?.(shown) ?? {}), surface).toBe(true);
+      expect(opencodeAdapter.argv(shown).filter((a) => a.startsWith("--file="))).toEqual(images.map((path) => `--file=${path}`));
+      expect(claudeAdapter.argv(shown).join(" ")).toContain("--input-format stream-json");
+      const block = (media_type: string, text: string) => ({ type: "image", source: { type: "base64", media_type, data: Buffer.from(text).toString("base64") } });
+      const sent = claudeAdapter.stdin!(shown, "What is it?")!;
+      expect(sent.endsWith("\n")).toBe(true);
+      expect(JSON.parse(sent)).toEqual({ type: "user", message: { role: "user", content: [block("image/png", "bytes 1"), block("image/jpeg", "bytes 2"), { type: "text", text: "What is it?" }] } });
+      // Without pictures, or in a turn that has its tools, they start as they did.
+      const { sealed: _sealed, ...ordinary } = { ...shown, tools: [] };
+      for (const other of [settings, ordinary]) {
+        expect(opencodeAdapter.argv(other).some((a) => a.startsWith("--file"))).toBe(false);
+        expect(claudeAdapter.argv(other)).not.toContain("--input-format");
+        expect(claudeAdapter.stdin!(other, "What is it?")).toBeUndefined();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("Codex is held to the answer's shape too, every field named and none beside them", () => {
     const argv = codexAdapter.argv({ ...settings, shapeFile: "/tmp/x.aside/answer.json" });
     expect(argv[argv.indexOf("--output-schema") + 1]).toBe("/tmp/x.aside/answer.json");

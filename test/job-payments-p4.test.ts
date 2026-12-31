@@ -16,9 +16,9 @@ import { HERMES_BEAT_FIELD, latestUse, PeerHermes, PlanCreditFollower } from "..
 import { PaymentsBeat, PaymentsJob, paymentsOwnerActs } from "../src/holds/payments-job.ts";
 import { SeatsReadingGate } from "../src/holds/seats-reading-job.ts";
 import { PaygAccounts } from "../src/payments/accounts.ts";
-import { CarriedPayments, WITHHELD } from "../src/payments/carried.ts";
+import { CarriedPayments, cleanState, WITHHELD } from "../src/payments/carried.ts";
 import { fingerprintOf, MemoryKeyStore } from "../src/payments/key-store.ts";
-import { planCreditVerdict } from "../src/payments/plan-credit.ts";
+import { planCreditVerdict, takePlanCredit } from "../src/payments/plan-credit.ts";
 import { ProgramService } from "../src/programs/service.ts";
 import { PageReader } from "../src/payments/pages.ts";
 import { PaygReadings } from "../src/payments/readings.ts";
@@ -900,7 +900,66 @@ describe("hermes's plan credit on a node without `job-payments`", () => {
     mini.store.addPlanCreditReading({ provider: "nous", at: iso(NOW - HOUR), subscriptionUsd: 8, topupUsd: 2, spentPeriodUsd: 14 });
     mini.hold();
     await mini.jobStates().tick();
-    expect(stateOf(cloud).planCredit).toEqual({ plan: "nous", at: iso(NOW - HOUR), planCredit: 8, topUp: 2 });
+    expect(stateOf(cloud).planCredit).toEqual({ plan: "nous", at: iso(NOW - HOUR), planCredit: 8, topUp: 2, spent: 14 });
+  });
+
+  describe("the plan's month, read by the other computer", () => {
+    const renews = (n: { store: Store }, renewsOn: string) => n.store.addPaygPlanReading({ pageId: "nous:billing", subscriptionId: null, at: iso(NOW - 3 * HOUR), plan: null, renewsOn, usage: null, ok: true, code: "ok" });
+    const day = (ms: number) => iso(ms).slice(0, 10);
+    const known = (n: { store: Store }) => n.store.addPlanCreditReading({ provider: "nous", at: iso(NOW - 2 * HOUR), subscriptionUsd: 0, topupUsd: 9, spentPeriodUsd: 50, grantedUsd: 30 });
+
+    it("goes through the state whole, from one node's store to the other's, by the job and by the follower", async () => {
+      const cloud = seeded();
+      const mini = node("mini", ["job-payments"], cloud);
+      mini.store.addPlanCreditReading({ provider: "nous", at: iso(NOW - HOUR), subscriptionUsd: 0, topupUsd: 9, spentPeriodUsd: 50, grantedUsd: 30 });
+      mini.hold();
+      await mini.jobStates().tick();
+      expect(stateOf(cloud).planCredit).toEqual({ plan: "nous", at: iso(NOW - HOUR), planCredit: 0, topUp: 9, spent: 50, granted: 30 });
+      const whole = { provider: "nous", at: iso(NOW - HOUR), subscriptionUsd: 0, topupUsd: 9, spentPeriodUsd: 50, grantedUsd: 30 };
+      const n = linux(cloud);
+      await n.follower.tick();
+      expect(n.store.latestPlanCredit("nous")).toEqual(whole);
+      const store = new Store(":memory:");
+      paymentsAdapter({ store, carried: new CarriedPayments(null, () => NOW), now: () => new Date(NOW) }).import({ planCredit: stateOf(cloud).planCredit }, { node: "mini", updatedAt: NOW });
+      expect(store.latestPlanCredit("nous")).toEqual(whole);
+    });
+
+    it("a copy that doesn't say what the plan gave keeps it for the same period, with the new balances", async () => {
+      const cloud = seeded();
+      left(cloud, { ...reading(HOUR, 0), topUp: 7 });
+      const n = linux(cloud);
+      renews(n, day(NOW - 20 * 24 * HOUR));
+      renews(n, day(NOW + 10 * 24 * HOUR));
+      known(n);
+      await n.follower.tick();
+      expect(n.store.latestPlanCredit("nous")).toMatchObject({ at: iso(NOW - HOUR), topupUsd: 7, spentPeriodUsd: null, grantedUsd: 30 });
+    });
+
+    for (const [name, renewsOn] of [["the renewal day has passed since", day(NOW - 24 * HOUR)], ["no renewal day is known", null]] as const) {
+      it(`does not keep it where ${name}`, async () => {
+        const cloud = seeded();
+        left(cloud, reading(HOUR, 0));
+        const n = linux(cloud);
+        if (renewsOn) renews(n, renewsOn);
+        known(n);
+        await n.follower.tick();
+        expect(n.store.latestPlanCredit("nous")).toMatchObject({ at: iso(NOW - HOUR), grantedUsd: null });
+      });
+    }
+
+    it("a fuller copy of the same visit fills in a short one, never the reverse", async () => {
+      const store = new Store(":memory:");
+      const split = { plan: "nous" as const, at: iso(NOW - HOUR), planCredit: 0, topUp: 9 };
+      expect(takePlanCredit(store, split)).toBe(true);
+      expect(takePlanCredit(store, split)).toBe(false);
+      expect(takePlanCredit(store, { ...split, spent: 50, granted: 30 })).toBe(true);
+      expect(takePlanCredit(store, split)).toBe(false);
+      expect(store.latestPlanCredit("nous")).toMatchObject({ spentPeriodUsd: 50, grantedUsd: 30 });
+    });
+
+    it("takes no figure that isn't an amount", () => {
+      expect(cleanState({ planCredit: { ...reading(HOUR), spent: "50", granted: -1 } }, NOW).planCredit).toEqual(reading(HOUR));
+    });
   });
 
   it("counts hermes use on any node: the latest of its own and a peer's heartbeat, a future time taken as no later than now", async () => {

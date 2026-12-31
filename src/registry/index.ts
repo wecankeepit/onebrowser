@@ -4272,7 +4272,7 @@ export class Registry {
     // Card SO1: a site that has signed the owner out.
     for (const [site, row] of this.#seatSignedOut) {
       if (row.acknowledged) continue;
-      items.push({ id: `seat:signedout:${site}`, type: "seat", profile: site, since: row.since, action: "acknowledge", kind: null, url: null, live_url: null, until: null, detail: row.detail });
+      items.push({ id: `seat:signedout:${site}`, type: "seat", profile: site.replace(/^account:/, ""), since: row.since, action: "acknowledge", kind: null, url: null, live_url: null, until: null, detail: row.detail });
     }
 
     // A catalog reading not stored (card c1).

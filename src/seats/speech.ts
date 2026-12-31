@@ -121,6 +121,12 @@ export async function speakByCode(line: PageLine, text: string, opts: { signal: 
     const ready = Date.now() + quick(READY_WITHIN_MS);
     let started = false;
     let put = false;
+    /** What the last look saw, in counts and never in the page's words, so that a failure tells what was missing. */
+    const saw = (s: PageSaid) => {
+      if (s["gone"] !== undefined) return `the page was still loading${s["gone"] === "away" ? ", or at another address" : ""}`;
+      if (s["broke"] !== undefined) return "the page's script failed";
+      return `"Create new dialog" ${num(s["starts"])}, text boxes ${num(s["boxes"])}, text ${put ? "put in" : "not put in"}, Run ${s["run"] === true ? "ready" : "not ready"}, "No API key selected" ${s["noKey"] === true ? "yes" : "no"}`;
+    };
     // The dialog, the text, and a Run button that can be pressed, all with no key selected.
     for (;;) {
       await pause();
@@ -131,7 +137,7 @@ export async function speakByCode(line: PageLine, text: string, opts: { signal: 
       const quiet = checks > 0 || said!["gone"] !== undefined || said!["broke"] !== undefined;
       if (quiet) {
         if (Date.now() < ready) continue;
-        return fail("unavailable", "the page did not get ready for a text");
+        return fail("unavailable", `the page did not get ready for a text: ${saw(said!)}`);
       }
       if (put && said!["noKey"] === true && said!["run"] === true && said!["chars"] === text.length) break;
       if (!put && said!["boxes"] === 1) {
@@ -141,7 +147,7 @@ export async function speakByCode(line: PageLine, text: string, opts: { signal: 
         started = (await ask({ do: "speech", what: "start" }))?.["did"] === true;
       }
       if (Date.now() >= ready) {
-        return fail("unavailable", put && said!["noKey"] !== true ? "the page does not say that no API key is selected, so Run was not pressed: it could cost money" : "the page did not get ready for a text");
+        return fail("unavailable", put && said!["noKey"] !== true ? "the page does not say that no API key is selected, so Run was not pressed: it could cost money" : `the page did not get ready for a text: ${saw(said!)}`);
       }
     }
     const pressed = await ask({ do: "speech", what: "run", text });

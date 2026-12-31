@@ -15,7 +15,7 @@ import { CDP_PORT_MAX, CDP_PORT_MIN, defaultGogBin, E2E_PORT_MAX, E2E_PORT_MIN, 
 import { homedir } from "node:os";
 import { isDuration, parseDuration } from "./duration.ts";
 import { ownZone } from "./zone.ts";
-import { ASKABLE, NOT_ASKED } from "../ask/order.ts";
+import { ASK_SITES, ASKABLE, NOT_ASKED } from "../ask/order.ts";
 import { SITE_RULES } from "../seats/catalog.ts";
 import { ENGINE_CADENCES, ENGINE_IDS } from "../engines/ids.ts";
 import { allPages } from "../payments/providers.ts";
@@ -1258,7 +1258,8 @@ export const bmoretgifSchema = z.strictObject({
         return false;
       }
     }, "must be an IANA time zone, as Region/City"),
-  model: z.string().min(1).default("gemini-2.5-flash"),
+  /** Accepted so an old config still loads, and read by nothing: every model call is on the person's plans since 31 December 2026 (src/bmoretgif/plans.ts). */
+  model: z.string().min(1).optional(),
   models: z
     .strictObject({
       ask: bmoretgifStageModelSchema.optional(),
@@ -1266,7 +1267,7 @@ export const bmoretgifSchema = z.strictObject({
       describe: bmoretgifStageModelSchema.optional(),
       image: z.strictObject({ provider: z.literal("gemini"), model: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,99}$/, "a Gemini image model's name, such as gemini-3.1-flash-image") }).optional(),
     })
-    .default({}),
+    .optional(),
   /** The Drive folder the issue's doc goes into, by name; its PDF into a folder inside it named `site.name`. */
   folder: z.string().min(1).default("bmoreTGIF issues"),
   /**
@@ -1700,6 +1701,8 @@ export const askSchema = z.strictObject({
   opencode_search: z.boolean().optional(),
   /** Codex may be asked although the owner's own instructions file goes along with each question (their AGENTS.md; codex has no switch against it). Absent is no. */
   codex_instructions: z.boolean().optional(),
+  /** The AI sites a question typed on this computer may go to, in the person's own Chrome where they are signed in (src/ask/in-chrome.ts); written by their press on the page. Absent, none. */
+  in_chrome: z.array(z.enum(ASK_SITES.map((s) => s.site))).refine((sites) => new Set(sites).size === sites.length, "names a site twice").optional(),
 });
 export type AskConfig = z.infer<typeof askSchema>;
 

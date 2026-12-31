@@ -25,7 +25,7 @@
  *
  * A calendar needs no model: its events are already listings.
  */
-import { callGemini, type ModelUsage } from "../front-page/model.ts";
+import type { ModelUsage } from "../front-page/model.ts";
 import type { CalendarCapture, PageCapture, SourceCapture } from "./files.ts";
 import type { Recurrence } from "./ics.ts";
 import type { TgifImage } from "./extract.ts";
@@ -461,15 +461,12 @@ export function calendarListings(capture: CalendarCapture, weekend: Weekend): Li
 }
 
 export interface ListingsDeps {
-  apiKey: string;
-  model: string;
+  /** The one model call, on a plan (plans.ts). */
+  ask: (call: { system: string; user: string; schema: object }) => Promise<{ json: unknown; usage: ListingsFile["usage"]; by: { model: string } }>;
   /** The source's `pictures: under`: its picture marks are the listing above's (validateListings). */
   picturesUnder?: boolean;
   /** The source's `lists: "own"`: its own site's link titled as a listing is that listing's own page (titledLink). */
   listsOwn?: boolean;
-  thinkingBudget?: number;
-  /** Injected in tests: the one model call. */
-  call?: typeof callGemini;
   now?: () => Date;
 }
 
@@ -482,16 +479,9 @@ export async function extractListings(capture: SourceCapture, weekend: Weekend, 
   }
   const page = capture as PageCapture;
   const prompt = listingsPrompt(page, weekend);
-  const { json, usage } = await (deps.call ?? callGemini)({
-    apiKey: deps.apiKey,
-    model: deps.model,
-    thinkingBudget: deps.thinkingBudget ?? 1024,
-    system: prompt.system,
-    user: prompt.user,
-    schema: LISTINGS_SCHEMA,
-  });
+  const { json, usage, by } = await deps.ask({ system: prompt.system, user: prompt.user, schema: LISTINGS_SCHEMA });
   const { listings, dropped, found } = validateListings(json, page, weekend, { picturesUnder: deps.picturesUnder === true, listsOwn: deps.listsOwn === true });
-  return { source: page.source, kind: page.kind, extractedAt, model: deps.model, usage, listings, dropped, found, answer: { json, capturedAt: page.capturedAt } };
+  return { source: page.source, kind: page.kind, extractedAt, model: by.model, usage, listings, dropped, found, answer: { json, capturedAt: page.capturedAt } };
 }
 
 /**

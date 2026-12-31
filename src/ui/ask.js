@@ -1,11 +1,12 @@
 /** Card NU1: the question box. An answer is somebody else's text: it is written as text, never as markup, and only web addresses become links. */
-import { byWords, failWords, pressWords, safeHref, whoWords } from "./ask-view.js";
+import { byWords, chromeWords, failWords, plainWords, pressWords, safeHref, whoWords } from "./ask-view.js";
 
 const $ = (id) => document.getElementById(id);
 const section = $("ask-section");
 const [form, question, send, say, who, next, result, answer, links, by] = ["ask-form", "ask-question", "ask-send", "ask-say", "ask-who", "ask-next", "ask-result", "ask-answer", "ask-links", "ask-by"].map($);
 
 /** Beside the button, and it stays: the look every few seconds writes the lines below it, so a press that reached nobody would seem to have done nothing. */
+const chromeBox = $("ask-chrome");
 const NOBODY = "Nothing here can answer yet. Your question stays in the box.";
 
 function token() {
@@ -75,6 +76,55 @@ function showNext(step, setUp) {
   }
 }
 
+let shownChrome = "";
+let siteOn = false;
+/** The AI sites this person can use in their own Chrome: a button for each, and what is on. */
+function showChrome(status) {
+  const words = chromeWords(status);
+  const now = JSON.stringify(words);
+  if (now === shownChrome) return;
+  shownChrome = now;
+  chromeBox.replaceChildren();
+  chromeBox.hidden = !words;
+  if (!words) return;
+  const button = (site, text, on) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = text;
+    b.addEventListener("click", () => void turn(site, on, b));
+    return b;
+  };
+  for (const row of words.rows) {
+    const p = document.createElement("p");
+    p.append(row.text, " ", ...(row.open ? [linkTo(row.open.url, row.open.text), " "] : []), button(row.site, row.stop, false));
+    chromeBox.append(p);
+  }
+  if (!words.buttons.length) return;
+  const p = document.createElement("p");
+  p.append(words.offer);
+  const row = document.createElement("p");
+  for (const b of words.buttons) row.append(button(b.site, b.text, true), " ");
+  chromeBox.append(p, row);
+}
+
+async function turn(site, on, button) {
+  button.disabled = true;
+  let answer;
+  try {
+    answer = await call({ site, on }, "/api/ask/in-chrome");
+  } catch {
+    answer = { status: 0, body: null };
+  }
+  button.disabled = false;
+  if (answer.status !== 200) say.textContent = failWords(answer.status === 403 ? 0 : answer.status, answer.status === 403 ? { message: answer.body?.message ?? "This can only be pressed on this computer's own page." } : answer.body);
+  await look();
+  // The button pressed is gone; what comes next is Ask.
+  if (on && answer.status === 200) send.focus();
+}
+
+/** onebrowser in this Chrome looks for work at once (extension/here.js), and not at its next half minute. */
+const wake = () => window.dispatchEvent(new Event("onebrowser:look"));
+
 async function press({ program, kind }, button) {
   button.disabled = true;
   let answer;
@@ -111,6 +161,8 @@ async function look() {
     const words = whoWords(body);
     if (who.textContent !== words) who.textContent = words;
     showNext(body.next, body.set_up);
+    showChrome(body);
+    siteOn = body.in_chrome?.sites.some((s) => s.state !== "off") === true;
     if (body.ready && say.textContent === NOBODY) say.textContent = "Ready now: press Ask.";
     section.hidden = false;
     return "shown";
@@ -129,20 +181,25 @@ form.addEventListener("submit", async (event) => {
   showNext(null);
   who.textContent = "Looking for an answer. This can take a few minutes.";
   let outcome;
+  // A program may be asked before the site, so the site's turn can come at any time.
+  const waking = siteOn ? setInterval(wake, 1_500) : undefined;
   try {
     outcome = await call({ question: words });
   } catch {
     outcome = { status: 0, body: null };
   }
+  clearInterval(waking);
   send.disabled = false;
   if (outcome.status !== 200 || !outcome.body?.ok) {
     who.textContent = failWords(outcome.status, outcome.body);
     if (outcome.body?.failure === "nobody_ready") say.textContent = NOBODY;
     showNext(outcome.body?.next ?? null);
+    // What the site just showed may stand beside its name from now on.
+    if (siteOn) void call().then(({ status, body }) => status === 200 && showChrome(body), () => undefined);
     return;
   }
   who.textContent = "";
-  answer.textContent = outcome.body.answer;
+  answer.textContent = plainWords(outcome.body.answer);
   links.replaceChildren(...outcome.body.links.map((link) => {
     const li = document.createElement("li");
     li.append(linkTo(link.url, link.title ?? link.url));

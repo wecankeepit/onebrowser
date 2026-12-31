@@ -155,6 +155,7 @@ describe("the assembly over the chosen sources", () => {
       nav: store.bmoretgifNav(),
       config: () => ({ ...registry.config, front_page: { api_key: "env:GEMINI_API_KEY" } }) as never,
       secrets: { resolve: async () => "k" },
+      plan: async () => Promise.reject(new Error("no model is asked here")),
       capture: async (deps, source) => {
         read.push(`${source.id}${(deps as { fresh?: boolean }).fresh ? " fresh" : ""}`);
         return { state: "walled", reason: "fixture", capture: null, woke: false };
@@ -214,6 +215,7 @@ describe("the assembly over the chosen sources", () => {
       nav: store.bmoretgifNav(),
       config: () => ({ ...registry.config, front_page: { api_key: "env:GEMINI_API_KEY" } }) as never,
       secrets: { resolve: async () => "k" },
+      plan: async () => Promise.reject(new Error("no model is asked here")),
       capture: async (_deps, source) =>
         source.id === "feed"
           ? { state: "ok", reason: null, capture: { kind: "page", source: "feed", url: "https://feed.example/rss", finalUrl: "https://feed.example/rss", capturedAt, text, links: [], images: [], signature: { at: capturedAt } } as never, woke: false, ...(reused ? { reused: true as const } : {}) }
@@ -259,6 +261,7 @@ describe("the assembly over the chosen sources", () => {
       nav: store.bmoretgifNav(),
       config: () => ({ ...registry.config, front_page: { api_key: "env:GEMINI_API_KEY" } }) as never,
       secrets: { resolve: async () => "k" },
+      plan: async () => Promise.reject(new Error("no model is asked here")),
       capture: async (_deps, source) => (source.id === "feed" ? { state: "ok", reason: null, capture: { ...capture, capturedAt: "2026-10-30T15:00:00.000Z" } as never, woke: false } : { state: "walled", reason: "fixture", capture: null, woke: false }),
       extract: (async (captured: { source: string; capturedAt: string }) => {
         extracted++;

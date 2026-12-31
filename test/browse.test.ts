@@ -317,6 +317,8 @@ describe("card BR1: no memory file of the owner's comes into a call", () => {
     expect(browseEnv(base)).toEqual({ PATH: "/usr/bin", HOME: "/h", [THEIRS]: "1", CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" });
     expect(base[THEIRS]).toBe("0");
     expect(browseEnv({})).toEqual({ [THEIRS]: "1", CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" });
+    // Nothing that would bill an API or cloud account instead of the plan it is signed in to.
+    expect(browseEnv({ ANTHROPIC_API_KEY: "k", ANTHROPIC_AUTH_TOKEN: "t", CLAUDE_CODE_USE_BEDROCK: "1", PATH: "/usr/bin" })).toEqual({ PATH: "/usr/bin", [THEIRS]: "1", CLAUDE_CODE_DISABLE_ATTACHMENTS: "1" });
     expect(CLAUDE_MDS_OFF).toBe(THEIRS);
   });
 

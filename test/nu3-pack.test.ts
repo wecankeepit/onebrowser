@@ -386,8 +386,9 @@ describe.runIf(process.platform === "darwin")("setup on a Mac, without a launch 
     const said = run(join(root, "fakebin/osa"));
     expect(said).toContain("The page is open in your browser.");
     expect(said).not.toMatch(/MADEUP|stand-in_code/);
-    expect(readFileSync(seen, "utf8")).toBe(`args=0 stdin=open location "http://127.0.0.1:${port}/ui/#code=stand-in_code"\n`);
+    expect(readFileSync(seen, "utf8")).toBe(`args=0 stdin=open location "http://127.0.0.1:${port}/ui/chrome.html#code=stand-in_code"\n`);
 
+    // The first time it was the guide for Chrome; from now on it is the page itself.
     rmSync(seen);
     const refused = run("/usr/bin/false");
     expect(refused).toContain("It is the one line in this file");

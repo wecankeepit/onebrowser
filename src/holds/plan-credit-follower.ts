@@ -1,6 +1,6 @@
 /**
  * Card P4 (the manager's ruling on contract multi-node §14.3): hermes on a node that does not hold `job-payments`. The holder reads the Nous
- * billing page and leaves the split in `jobs/payments` (`planCredit`: plan, the visit's time, plan credit, top-up). A node with a hermes
+ * billing page and leaves the split in `jobs/payments` (`planCredit`: plan, the visit's time, plan credit, top-up, and what was spent and given this period where the page said so). A node with a hermes
  * surface reads that document at most every ten minutes and takes **that one field and nothing else** into its own store, with the visit's
  * time, so the two-hour rule (plan-credit.ts) judges it as on the node that read the page. Hermes never spends the top-up, so every doubt is
  * "out": a missing or unreadable document or field stores nothing, a future-dated one is never stored (it would stand for hours), and an
@@ -11,7 +11,7 @@
  */
 import { cleanState } from "../payments/carried.ts";
 import { PAYMENTS_JOB } from "./payments-job.ts";
-import type { Store } from "../store/index.ts";
+import { takePlanCredit, type TakesPlanCredit } from "../payments/plan-credit.ts";
 
 export const PLAN_CREDIT_LOOK_EVERY_MS = 10 * 60_000;
 /** The heartbeat field, and how far ahead of this clock a peer's time is still taken (as now). */
@@ -22,7 +22,7 @@ export interface PlanCreditFollowerDeps {
   /** A hermes surface is on here and this node does not run payments now. */
   wanted: () => boolean;
   session: () => { store: { get(path: string): Promise<{ data: Record<string, unknown> } | null> }; owner: string } | null;
-  store: Pick<Store, "latestPlanCredit" | "addPlanCreditReading">;
+  store: TakesPlanCredit;
   record: (event: { level: "info" | "warn" | "error"; type: string; msg: string }) => void;
   now?: () => number;
 }
@@ -53,8 +53,7 @@ export class PlanCreditFollower {
       return;
     }
     const split = cleanState(state, now).planCredit;
-    if (!split || split.at <= (this.#deps.store.latestPlanCredit(split.plan)?.at ?? "")) return;
-    this.#deps.store.addPlanCreditReading({ provider: split.plan, at: split.at, subscriptionUsd: split.planCredit, topupUsd: split.topUp, spentPeriodUsd: null });
+    if (split) takePlanCredit(this.#deps.store, split);
   }
 }
 

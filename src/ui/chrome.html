@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <script src="./loopback.js"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <title>onebrowser · add it to Chrome</title>
+    <link rel="stylesheet" href="./payments.css" />
+    <link rel="stylesheet" href="./chrome.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Add onebrowser to Chrome</h1>
+      <a href="./" id="later">Not now</a>
+    </header>
+    <main class="guide">
+      <p class="note" id="note" role="status" data-kind="bad" hidden></p>
+
+      <section class="card" id="elsewhere" hidden>
+        <h2>Open this page on the computer itself</h2>
+        <p>onebrowser is added to the Chrome on the computer where it runs, so do this there.</p>
+      </section>
+
+      <section class="card" id="get-chrome" hidden>
+        <h2>Get Google Chrome first</h2>
+        <p>onebrowser works with Chrome, and Chrome isn't on this computer yet. It's free. Install it, then reload this page.</p>
+        <p><a class="big" href="https://www.google.com/chrome/" target="_blank" rel="noopener noreferrer">Get Chrome</a></p>
+      </section>
+
+      <section class="card" id="other-browser" hidden>
+        <h2>Go on in Chrome</h2>
+        <p>This page is open in another browser. The next steps are done in Chrome.</p>
+        <button type="button" class="go" id="open-chrome">Open this page in Chrome</button>
+      </section>
+
+      <div id="steps" hidden>
+        <p class="lead">Three steps, about a minute. You do this once, and this page notices when it's done.</p>
+        <ol class="walk">
+          <li class="card">
+            <h2>Open Chrome's extensions page</h2>
+            <p>Copy this address. Open a new tab, paste it at the top and press Enter. Chrome doesn't let a link do this for you.</p>
+            <p class="copy"><code id="address">chrome://extensions</code> <button type="button" class="go" data-copy="address">Copy</button></p>
+          </li>
+          <li class="card">
+            <h2>Turn on “Developer mode”</h2>
+            <p>The switch is at the top right of that page. Leave it on: without it, Chrome switches onebrowser off.</p>
+            <svg class="look" viewBox="0 0 520 64" role="img" aria-label="The top of Chrome's extensions page, with the Developer mode switch at the right">
+              <rect class="bar" x="1" y="1" width="518" height="62" rx="8" />
+              <text x="18" y="39" class="title">Extensions</text>
+              <rect class="field" x="130" y="18" width="190" height="28" rx="14" />
+              <text x="346" y="37">Developer mode</text>
+              <rect class="on" x="462" y="21" width="38" height="22" rx="11" />
+              <circle class="knob" cx="489" cy="32" r="7" />
+              <rect class="ring" x="336" y="10" width="174" height="44" rx="10" />
+            </svg>
+          </li>
+          <li class="card">
+            <h2>Press “Load unpacked” and choose the folder</h2>
+            <p>Three buttons have appeared at the top left. Press the first. In the window that opens, choose the folder <b id="name">onebrowser-extension</b> in your home folder.</p>
+            <svg class="look" viewBox="0 0 520 64" role="img" aria-label="The three buttons under the title, with Load unpacked first">
+              <rect class="bar" x="1" y="1" width="518" height="62" rx="8" />
+              <rect class="pill" x="22" y="16" width="124" height="32" rx="16" /><text x="84" y="37" class="mid">Load unpacked</text>
+              <rect class="pill" x="164" y="16" width="124" height="32" rx="16" /><text x="226" y="37" class="mid">Pack extension</text>
+              <rect class="pill" x="306" y="16" width="80" height="32" rx="16" /><text x="346" y="37" class="mid">Update</text>
+              <rect class="ring" x="14" y="8" width="140" height="48" rx="12" />
+            </svg>
+            <details id="find">
+              <summary>How to find the folder</summary>
+              <p id="keys"></p>
+              <p class="copy"><code id="folder"></code> <button type="button" class="go" data-copy="folder">Copy</button></p>
+              <p>Or show it, and drag it from there onto Chrome's extensions page. <button type="button" id="show">Show the folder</button></p>
+            </details>
+          </li>
+        </ol>
+        <p>In Chrome, onebrowser gets a button that opens your onebrowser page. It can also work your AI sites and read your account pages, only on this computer, and only once you turn that on.</p>
+        <p class="waiting" id="waiting" role="status"><span class="dot" aria-hidden="true"></span> Waiting for Chrome…</p>
+      </div>
+
+      <!-- The question box of the page itself (ask.js), with its own buttons to install a program or sign in to it. The setup is over once one question has been answered. -->
+      <div id="ai" hidden>
+        <p class="lead" id="ai-h" tabindex="-1">onebrowser is in your Chrome. One thing is left: an AI that answers.</p>
+        <section class="card" id="ask-section" hidden>
+          <h2>Try your AI</h2>
+          <p>onebrowser asks an AI you already have, on your own account. Send this question, or one of your own.</p>
+          <form id="ask-form">
+            <label for="ask-question">Your question</label>
+            <textarea id="ask-question" maxlength="8000" rows="2" required>What is a good small thing to do outdoors this week?</textarea>
+            <button type="submit" id="ask-send" class="go">Ask</button>
+            <span id="ask-say" role="status"></span>
+          </form>
+          <p id="ask-who" role="status"></p>
+          <div id="ask-chrome" hidden></div>
+          <p id="ask-next" hidden></p>
+          <div id="ask-result" hidden>
+            <p id="ask-answer"></p>
+            <ul id="ask-links" aria-label="Pages named in the answer"></ul>
+            <p id="ask-by"></p>
+          </div>
+        </section>
+      </div>
+
+      <section class="card" id="done" hidden>
+        <h2 id="done-h" tabindex="-1">onebrowser is ready</h2>
+        <p>What else it does with your AI sites and account pages is up to you: it stays off until you turn it on in onebrowser.</p>
+        <p>To keep its button in sight, press the puzzle piece at the top right of Chrome, then the pin beside onebrowser. The button opens onebrowser at any time.</p>
+        <p><a class="big" href="./">Open onebrowser</a></p>
+      </section>
+    </main>
+
+    <dialog id="token-dialog" aria-labelledby="token-h">
+      <form method="dialog" id="token-form">
+        <h2 id="token-h">Sign in to this computer's onebrowser</h2>
+        <p class="hint">On this computer, <span class="open-way">run <code>node scripts/open-page.mjs</code> in onebrowser's folder</span>, then come back to this page and reload it. Or paste the key: the one line in <code>~/.config/onebrowser/token</code>.</p>
+        <label>Key <input type="password" id="token-input" autocomplete="off" /></label>
+        <menu>
+          <button type="button" id="token-cancel">Cancel</button>
+          <button type="submit">Use it</button>
+        </menu>
+      </form>
+    </dialog>
+    <script type="module" src="./sign-in.js"></script>
+    <script type="module" src="./chrome.js"></script>
+    <script type="module" src="./ask.js"></script>
+  </body>
+</html>

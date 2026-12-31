@@ -374,12 +374,10 @@ describe("the bmoretgif block", () => {
       enabled: false,
       hour: 4,
       timezone: "America/New_York",
-      model: "gemini-2.5-flash",
       folder: "bmoreTGIF issues",
       site: { name: "bmoreTGIF" },
       geocoder: "https://geocoding.geo.census.gov/geocoder/geographies/onelineaddress",
       places_key: "env:MAPS_API_KEY",
-      models: {},
       newsletters: [],
       sources: [],
     });

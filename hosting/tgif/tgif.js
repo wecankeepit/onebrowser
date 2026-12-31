@@ -130,10 +130,10 @@ function showLatest(issue) {
   pages.replaceChildren();
   const of = dateOf(issue.friday);
   if (issue.pages.length) {
-    issue.pages.forEach((src, k) => pages.append(el("img", { class: "page", src, alt: `Page ${k + 1} of the issue of ${of}`, loading: k === 0 ? "eager" : "lazy", width: 612, height: 792 })));
+    issue.pages.forEach((src, k) => pages.append(el("img", { class: "page", src, alt: `Page ${k + 1} of the edition of ${of}`, loading: k === 0 ? "eager" : "lazy", width: 612, height: 792 })));
   } else if (issue.thumb) {
-    const cover = el("img", { class: "page cover", src: issue.thumb.src, alt: `The first page of the issue of ${of}`, width: issue.thumb.width, height: issue.thumb.height });
-    pages.append(issue.pdf ? el("a", { href: issue.pdf, "aria-label": `Read the issue of ${of}` }, cover) : cover);
+    const cover = el("img", { class: "page cover", src: issue.thumb.src, alt: `The first page of the edition of ${of}`, width: issue.thumb.width, height: issue.thumb.height });
+    pages.append(issue.pdf ? el("a", { href: issue.pdf, "aria-label": `Read the edition of ${of}` }, cover) : cover);
   }
   showStanding(issue, pages);
   const noAccount = document.getElementById("no-account-pdf");
@@ -159,16 +159,16 @@ function showArchive(issues) {
   const list = document.getElementById("issues");
   const state = document.getElementById("archive-state");
   list.replaceChildren();
-  state.textContent = issues.length ? `${issues.length} issue${issues.length === 1 ? "" : "s"} before it, newest first.` : "No issue before it yet.";
+  state.textContent = issues.length ? `${issues.length} edition${issues.length === 1 ? "" : "s"} before it, newest first.` : "No edition before it yet.";
   for (const issue of issues) {
     const short = dateOf(issue.friday, true);
     const thumb = issue.thumb ? el("img", { class: "thumb", src: issue.thumb.src, alt: "", loading: "lazy", width: issue.thumb.width, height: issue.thumb.height }) : el("span", { class: "thumb none", "aria-hidden": "true" }, "no picture");
     const when = el("span", { class: "when" }, short);
     // Its own page when it is on the web (plan 5c7455f), else its PDF.
     const head = issue.page
-      ? el("a", { href: issue.page, "aria-label": `The issue of ${dateOf(issue.friday)}, its page` }, thumb, when)
+      ? el("a", { href: issue.page, "aria-label": `The edition of ${dateOf(issue.friday)}, its page` }, thumb, when)
       : issue.pdf
-        ? el("a", { href: issue.pdf, "aria-label": `The issue of ${dateOf(issue.friday)}, its PDF` }, thumb, when)
+        ? el("a", { href: issue.pdf, "aria-label": `The edition of ${dateOf(issue.friday)}, its PDF` }, thumb, when)
         : el("div", {}, thumb, when);
     list.append(el("li", { class: "issue", "data-friday": issue.friday }, head, overview(issue)));
   }
@@ -190,7 +190,7 @@ async function start() {
     index = null;
   }
   if (!index) {
-    document.getElementById("archive-state").textContent = "The archive could not be read just now; the feed has every issue.";
+    document.getElementById("archive-state").textContent = "The archive could not be read just now; the feed has every edition.";
     return;
   }
   showJoin(index);

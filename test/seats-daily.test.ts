@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { seatsSchema } from "../src/config/schema.ts";
 import { SEATS_READING_ELSEWHERE, SeatsReadingGate } from "../src/holds/seats-reading-job.ts";
 import { dailyTest, DAILY_WAIT_MS, type DailyTestDeps } from "../src/seats/daily.ts";
-import type { LevelTable, SeatCatalog } from "../src/seats/catalog.ts";
+import { withRefusing, type LevelTable, type SeatCatalog } from "../src/seats/catalog.ts";
 import type { SeatAnswer, SeatTurnRequest } from "../src/seats/turn.ts";
 
 const CATALOG = {
@@ -51,6 +51,18 @@ describe("the daily test turn (card c1)", () => {
     const { d, asked } = deps({ busy: () => n++ < 2, blocked: () => (n > 2 ? "another machine reads this site now" : null) });
     expect(await dailyTest(d, "claude.ai", true)).toMatchObject({ result: "skipped", why: "another machine reads this site now" });
     expect(asked).toEqual([]);
+  });
+
+  it("makes no turn where a connector of the owner's account is on, which no temporary chat can turn off, and takes an old failure's row away", async () => {
+    const on = withRefusing(CATALOG, "chat", { kind: "tools", toolsOn: ["connector"] });
+    const { d, asked, notes } = deps({ catalog: () => on });
+    expect(await dailyTest(d, "claude.ai", true)).toMatchObject({ result: "skipped", why: expect.stringContaining("a connector of the owner's account is on") });
+    expect(asked).toEqual([]);
+    expect(notes).toEqual([["claude.ai", null]]);
+    // Any other refusal is still tried and told.
+    const other = deps({ catalog: () => withRefusing(CATALOG, "chat", { kind: "tools", toolsOn: ["connector", "image"] }) });
+    expect((await dailyTest(other.d, "claude.ai", true)).result).toBe("passed");
+    expect(other.asked).toHaveLength(1);
   });
 
   // Card V5's hookup in main.ts, as a function: the daemon hands the test turn the readings' own gate (`blockWhy`), so the turn and the reading say the same words.

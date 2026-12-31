@@ -52,6 +52,26 @@
       #join input { display: block; width: 100%; max-width: 20em; min-height: 44px; box-sizing: border-box; font-size: 16px; }
       #join .acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
       #computers-say { margin: 8px 0 0; }
+      #chromes-section .card { padding: 14px; }
+      #chromes-table { width: 100%; border-collapse: collapse; }
+      #chromes-table th, #chromes-table td { padding: 8px 10px 8px 0; text-align: left; vertical-align: top; font-weight: 400; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+      #chromes-table thead th { border-top: 0; color: var(--ink-dim); }
+      #chromes-table tbody th { font-weight: 600; }
+      #chromes-table small { display: block; font-weight: 400; color: var(--ink-dim); }
+      #chromes-table .dim { color: var(--ink-dim); }
+      #chromes-table .bad { font-weight: 600; }
+      #chromes-section button { min-height: 44px; margin-top: 8px; }
+      #chromes-say { margin: 8px 0 0; }
+      #chromes-say:empty { display: none; }
+      @media (max-width: 560px) {
+        #chromes-table thead { display: none; }
+        #chromes-table tr { display: block; padding: 8px 0; border-top: 1px solid var(--line); }
+        #chromes-table tbody tr:first-child { border-top: 0; }
+        #chromes-table tbody th, #chromes-table td { display: block; padding: 4px 0; border: 0; }
+        #chromes-table td::before { content: attr(data-name) ": "; }
+        #chromes-table td small { display: inline; margin-left: 6px; }
+        #chromes-table td button { display: block; }
+      }
       #phone-section .card, #connect-section .card { padding: 14px; }
       #connect p, #connect ul { margin: 8px 0 0; }
       #connect ul { padding-left: 1.2em; }
@@ -77,20 +97,6 @@
         <button type="button" class="mark" id="explain" aria-pressed="false" aria-label="Show what the parts of this page do" hidden>?</button>
         <span class="version" id="service-version">—</span>
       </div>
-      <!-- Pages of their own, used daily by whoever has them: each shows only where what it opens is set up. -->
-      <nav class="pages" aria-label="More pages">
-        <!--
-          M30's front page: each publication's landing page, read signed in and
-          organised by a model. Nothing else links to it, and nobody types a URL
-          on a tablet. M23's feed page is still at ./feed.html, unlinked: the
-          operator redirected the front page away from feed material.
-        -->
-        <a class="button" id="link-front" href="./front.html">Open the front page</a>
-        <!-- Card P1: the pay-per-use keys the owner enters; the key goes to the Keychain and is never shown again. -->
-        <a class="button" id="link-payments" href="./payments.html">Payments</a>
-        <!-- Keys go between your own machines, which find each other through the bridge: without it there is no other to send one to. -->
-        <a class="button" id="link-keys" href="./keys.html">Keys</a>
-      </nav>
       <!-- While Quiet is on it shows here, whether or not Details is open; switching it on is in Details. -->
       <div class="quiet" id="quiet-on" data-on="yes" hidden>
         <span class="quiet-label" id="quiet-label">Quiet</span>
@@ -133,133 +139,179 @@
         <ul class="rows" id="not-working-rows"></ul>
       </section>
 
-      <!-- Card NU1: a question, answered by the first program on this computer that is ready. ask.js shows it once the page is signed in. -->
-      <section id="ask-section" hidden>
-        <h2>Ask</h2>
-        <div class="card">
-          <form id="ask-form">
-            <label for="ask-question">Your question</label>
-            <textarea id="ask-question" maxlength="8000" required></textarea>
-            <button type="submit" id="ask-send" class="primary">Ask</button>
-            <span id="ask-say" role="status"></span>
-          </form>
-          <p id="ask-who" role="status"></p>
-          <p id="ask-next" hidden></p>
-          <div id="ask-result" hidden>
-            <p id="ask-answer"></p>
-            <ul id="ask-links" aria-label="Pages named in the answer"></ul>
-            <p id="ask-by"></p>
-          </div>
-        </div>
-      </section>
-
-      <!-- Sign-ins added from this page (docs/first-place.md). places.js shows it on the computer's own page, once the daemon answers it. -->
-      <section id="places-section" hidden>
-        <h2>Places</h2>
-        <p class="explains" id="explains-places" hidden>A place is a site you sign in to yourself, in a Chrome window onebrowser keeps apart from your own. Your programs can then read there what you can. What you type in that window doesn't pass through onebrowser.</p>
-        <div class="card">
-          <ul id="places-rows"></ul>
-          <form id="places-form">
-            <label for="places-address">Add a place: the address of a page only you can see there (your account page is best)</label>
-            <input id="places-address" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000" placeholder="https://example.com/account" required />
-            <button type="submit" id="places-add" class="primary">Add</button>
-          </form>
-          <p id="places-say" role="status"></p>
-          <div id="places-notes"></div>
-        </div>
-      </section>
-
-      <!-- Piece 1 of docs/joining.md: how the programs' turns are divided. computers.js shows it once the settings have the list. -->
-      <section id="computers-section" hidden>
-        <h2>My computers</h2>
-        <p class="explains" id="explains-computers" hidden>Your computers that run onebrowser, and how they share the turns of your AI programs. No key goes to another computer by itself: you send keys on the Keys page.</p>
-        <div class="card">
-          <!-- docs/joining-words.md: joining, taking away and leaving; computers-join.js fills it. -->
-          <div id="join"></div>
-          <ul id="computers-names"></ul>
-          <ul id="computers-state"></ul>
-          <ul id="computers-programs"></ul>
-          <button type="button" id="computers-alone" hidden>Count this computer alone</button>
-          <p id="computers-say" role="status"></p>
-        </div>
-      </section>
-
-      <!-- Cards TS1 and NU5: the same Ask from a phone. phone.js shows the section on the computer's own page only; home.js the shared web page's way. -->
-      <section id="phone-section" hidden>
-        <h2>Ask from your phone too</h2>
-        <div class="card">
-          <button type="button" id="ts-open">Set up with Tailscale</button>
-          <p class="way">Your phone reaches this computer directly over your own Tailscale network; you install Tailscale on both.</p>
-          <div id="ts" hidden>
-            <p id="ts-text" role="status"></p>
-            <p id="ts-link" hidden></p>
-            <button type="button" id="ts-press" hidden></button>
-            <p><a id="ts-address" hidden></a></p>
-            <div id="ts-qr"></div>
-            <button type="button" id="ts-stop" hidden>Stop serving to my phone</button>
-          </div>
-          <div id="home" hidden>
-            <button type="button" id="home-open">Use a shared web page</button>
-            <p class="way">You sign in on a web page that passes your sealed questions to this computer; nothing to install on the phone.</p>
-            <p id="home-who" role="status" hidden></p>
-            <p id="home-page" hidden></p>
-            <form id="home-form" hidden>
-              <label for="home-code">Code shown on the web page</label>
-              <input id="home-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="XXXXX-XXXXX" required />
-              <button type="submit" class="primary">Check the code</button>
-            </form>
-            <div id="home-confirm" hidden>
-              <label for="home-name">What this computer is called there</label>
-              <input id="home-name" autocomplete="off" maxlength="40" />
-              <button type="button" id="home-yes" class="primary">Yes, it's my account</button>
-              <button type="button" id="home-no">No</button>
-            </div>
-            <div id="home-listed" hidden>
-              <p>Browsers that may ask</p>
-              <ul id="home-browsers"></ul>
-            </div>
-            <button type="button" id="home-leave" hidden>Leave this account</button>
-            <p id="home-message" hidden></p>
-          </div>
-        </div>
-      </section>
-
       <!--
-        The paired service (bloomwinnow): connected or not, the last heartbeat, Pair with its one-time code. What connecting allows is said before the button. app.js fills it from
-        /api/seats/bridge.
+        The whole of onebrowser, a line for each part with how it stands; a press opens the part under its line (overview.js), or its own page.
+        A line is there only while its part has something to show or its page is set up. What needs the person stands above, never behind a press.
       -->
-      <section id="connect-section" hidden>
-        <h2>Continue with onebrowser</h2>
-        <p class="explains" id="explains-connect" hidden>Once connected, questions asked on bloomwinnow, and on websites you let use it, are answered by this computer, on the plans you already pay for. Disconnect ends that.</p>
-        <div class="card">
-          <p class="seats-line"><span class="dot" id="seats-dot" data-state="unknown"></span><span id="seats-state">reading…</span></p>
-          <p class="seats-sub" id="seats-heartbeat" hidden></p>
-          <div id="connect" hidden>
-            <p>Some websites offer “Continue with onebrowser”. Connect this computer to <a href="https://bloomwinnow.com" target="_blank" rel="noopener noreferrer">bloomwinnow</a>, and what you ask there is answered here, by the AI program you're signed in to, on the plan you already pay for.</p>
-            <p>What connecting allows:</p>
-            <ul>
-              <li>Anyone signed in to the bloomwinnow account you connect can send this computer questions, and each one uses your plan.</li>
-              <li>Your questions and the answers pass through bloomwinnow's servers. Whoever runs or breaks into those could read them, and send questions too.</li>
-              <li id="connect-lends">The program can search the web and nothing else. It gets none of your files, runs no command, and uses no site you're signed in to here.</li>
-            </ul>
-            <p>Nothing is connected until you press this and then allow your account here. You can disconnect at any time, and everything else works without it.</p>
-            <div class="seats-actions"><button type="button" id="connect-press">Connect to bloomwinnow</button></div>
-          </div>
-          <div class="seats-actions"><button type="button" id="seats-pair" hidden>Show a code</button><button type="button" id="connect-end" hidden>Disconnect</button></div>
-          <p class="seats-sub" id="seats-keys" hidden></p>
-          <div class="seats-claim" id="seats-another" hidden>
-            <p>Does onebrowser already run on another computer with this account?</p>
-            <div class="seats-actions"><button type="button" id="seats-another-yes">Yes, on another one too</button><button type="button" id="seats-another-no">No, only on this one</button></div>
-            <p class="seats-sub">asked so that two computers don't do the same work twice</p>
-          </div>
-          <div class="seats-code" id="seats-code" hidden>
-            <p class="seats-code-value" id="seats-code-value"></p>
-            <p class="seats-sub" id="seats-code-expiry" aria-live="polite"></p>
-            <p class="seats-sub">Sign in and type this in the window the website opened, or at <a href="https://bloomwinnow.com" target="_blank" rel="noopener noreferrer">bloomwinnow.com</a>, in its settings. Then come back here to allow it. Whoever you allow can send this computer requests.</p>
-          </div>
-          <p class="seats-sub" id="seats-note" role="status" hidden></p>
-        </div>
-      </section>
+      <ul id="overview" aria-label="The parts of onebrowser">
+        <li class="part" id="part-needs-line"><p class="part-line"><span class="part-name">What needs you</span><span class="part-state" id="part-needs" role="status">Looking…</span></p></li>
+        <li class="part" data-part="accounts">
+          <button type="button" class="part-line"><span class="part-name">Accounts and sign-ins</span><span class="part-state" id="part-accounts">Where you are signed in</span></button>
+          <!-- Which computer's Chrome is signed in to which AI site; accounts.js shows it once a Chrome has said so. -->
+          <section id="chromes-section" hidden>
+            <h2>Accounts in Chrome</h2>
+            <p class="explains" id="explains-chromes" hidden>Which AI sites the Chrome on each of your computers is signed in to. A Chrome that is signed out, or signed in to another account, gets no questions for that site; another of your computers answers them.</p>
+            <div class="card">
+              <table id="chromes-table"><thead></thead><tbody></tbody></table>
+              <button type="button" id="chromes-look">Look again now</button>
+              <p id="chromes-say" role="status"></p>
+            </div>
+          </section>
+
+          <!-- Sign-ins added from this page (docs/first-place.md). places.js shows it on the computer's own page, once the daemon answers it. -->
+          <section id="places-section" hidden>
+            <h2>Places</h2>
+            <p class="explains" id="explains-places" hidden>A place is a site you sign in to yourself, in a Chrome window onebrowser keeps apart from your own. Your programs can then read there what you can. What you type in that window doesn't pass through onebrowser.</p>
+            <div class="card">
+              <ul id="places-rows"></ul>
+              <form id="places-form">
+                <label for="places-address">Add a place: the address of a page only you can see there (your account page is best)</label>
+                <input id="places-address" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000" placeholder="https://example.com/account" required />
+                <button type="submit" id="places-add" class="primary">Add</button>
+              </form>
+              <p id="places-say" role="status"></p>
+              <div id="places-notes"></div>
+            </div>
+          </section>
+        </li>
+        <!-- Only until a Chrome on this computer has the extension (overview.js). -->
+        <li class="part" id="part-chrome" hidden>
+          <a class="part-line" href="./chrome.html"><span class="part-name">Add onebrowser to Chrome</span><span class="part-state">Three steps, about a minute</span></a>
+        </li>
+        <!-- Card P1: the pay-per-use keys the owner enters; the key goes to the Keychain and is never shown again. -->
+        <li class="part">
+          <a class="part-line" id="link-payments" href="./payments.html"><span class="part-name">Plans and payments</span><span class="part-state" id="part-payments">What you pay for, and what is left</span></a>
+        </li>
+        <!-- Keys go between your own machines, which find each other through the bridge: without it there is no other to send one to. -->
+        <li class="part">
+          <a class="part-line" id="link-keys" href="./keys.html"><span class="part-name">Secrets</span><span class="part-state" id="part-secrets">Keys, sent sealed from one of your computers to another</span></a>
+        </li>
+        <li class="part" data-part="computers">
+          <button type="button" class="part-line"><span class="part-name">Computers</span><span class="part-state" id="part-computers">This computer, your phone, and connecting others</span></button>
+          <!-- Piece 1 of docs/joining.md: how the programs' turns are divided. computers.js shows it once the settings have the list. -->
+          <section id="computers-section" hidden>
+            <h2>My computers</h2>
+            <p class="explains" id="explains-computers" hidden>Your computers that run onebrowser, and how they share the turns of your AI programs. No key goes to another computer by itself: you send keys on the Keys page.</p>
+            <div class="card">
+              <!-- docs/joining-words.md: joining, taking away and leaving; computers-join.js fills it. -->
+              <div id="join"></div>
+              <ul id="computers-names"></ul>
+              <ul id="computers-state"></ul>
+              <ul id="computers-programs"></ul>
+              <button type="button" id="computers-alone" hidden>Count this computer alone</button>
+              <p id="computers-say" role="status"></p>
+            </div>
+          </section>
+
+          <!-- Cards TS1 and NU5: the same Ask from a phone. phone.js shows the section on the computer's own page only; home.js the shared web page's way. -->
+          <section id="phone-section" hidden>
+            <h2>Ask from your phone too</h2>
+            <div class="card">
+              <button type="button" id="ts-open">Set up with Tailscale</button>
+              <p class="way">Your phone reaches this computer directly over your own Tailscale network; you install Tailscale on both.</p>
+              <div id="ts" hidden>
+                <p id="ts-text" role="status"></p>
+                <p id="ts-link" hidden></p>
+                <button type="button" id="ts-press" hidden></button>
+                <p><a id="ts-address" hidden></a></p>
+                <div id="ts-qr"></div>
+                <button type="button" id="ts-stop" hidden>Stop serving to my phone</button>
+              </div>
+              <div id="home" hidden>
+                <button type="button" id="home-open">Use a shared web page</button>
+                <p class="way">You sign in on a web page that passes your sealed questions to this computer; nothing to install on the phone.</p>
+                <p id="home-who" role="status" hidden></p>
+                <p id="home-page" hidden></p>
+                <form id="home-form" hidden>
+                  <label for="home-code">Code shown on the web page</label>
+                  <input id="home-code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="XXXXX-XXXXX" required />
+                  <button type="submit" class="primary">Check the code</button>
+                </form>
+                <div id="home-confirm" hidden>
+                  <label for="home-name">What this computer is called there</label>
+                  <input id="home-name" autocomplete="off" maxlength="40" />
+                  <button type="button" id="home-yes" class="primary">Yes, it's my account</button>
+                  <button type="button" id="home-no">No</button>
+                </div>
+                <div id="home-listed" hidden>
+                  <p>Browsers that may ask</p>
+                  <ul id="home-browsers"></ul>
+                </div>
+                <button type="button" id="home-leave" hidden>Leave this account</button>
+                <p id="home-message" hidden></p>
+              </div>
+            </div>
+          </section>
+
+          <!--
+            The paired service (bloomwinnow): connected or not, the last heartbeat, Pair with its one-time code. What connecting allows is said before the button. app.js fills it from
+            /api/seats/bridge.
+          -->
+          <section id="connect-section" hidden>
+            <h2>Continue with onebrowser</h2>
+            <p class="explains" id="explains-connect" hidden>Once connected, questions asked on bloomwinnow, and on websites you let use it, are answered by this computer, on the plans you already pay for. Disconnect ends that.</p>
+            <div class="card">
+              <p class="seats-line"><span class="dot" id="seats-dot" data-state="unknown"></span><span id="seats-state">reading…</span></p>
+              <p class="seats-sub" id="seats-heartbeat" hidden></p>
+              <div id="connect" hidden>
+                <p>Some websites offer “Continue with onebrowser”. Connect this computer to <a href="https://bloomwinnow.com" target="_blank" rel="noopener noreferrer">bloomwinnow</a>, and what you ask there is answered here, by the AI program you're signed in to, on the plan you already pay for.</p>
+                <p>What connecting allows:</p>
+                <ul>
+                  <li>Anyone signed in to the bloomwinnow account you connect can send this computer questions, and each one uses your plan.</li>
+                  <li>Your questions and the answers pass through bloomwinnow's servers. Whoever runs or breaks into those could read them, and send questions too.</li>
+                  <li id="connect-lends">The program can search the web and nothing else. It gets none of your files, runs no command, and uses no site you're signed in to here.</li>
+                </ul>
+                <p>Nothing is connected until you press this and then allow your account here. You can disconnect at any time, and everything else works without it.</p>
+                <div class="seats-actions"><button type="button" id="connect-press">Connect to bloomwinnow</button></div>
+              </div>
+              <div class="seats-actions"><button type="button" id="seats-pair" hidden>Show a code</button><button type="button" id="connect-end" hidden>Disconnect</button></div>
+              <p class="seats-sub" id="seats-keys" hidden></p>
+              <div class="seats-claim" id="seats-another" hidden>
+                <p>Does onebrowser already run on another computer with this account?</p>
+                <div class="seats-actions"><button type="button" id="seats-another-yes">Yes, on another one too</button><button type="button" id="seats-another-no">No, only on this one</button></div>
+                <p class="seats-sub">asked so that two computers don't do the same work twice</p>
+              </div>
+              <div class="seats-code" id="seats-code" hidden>
+                <p class="seats-code-value" id="seats-code-value"></p>
+                <p class="seats-sub" id="seats-code-expiry" aria-live="polite"></p>
+                <p class="seats-sub">Sign in and type this in the window the website opened, or at <a href="https://bloomwinnow.com" target="_blank" rel="noopener noreferrer">bloomwinnow.com</a>, in its settings. Then come back here to allow it. Whoever you allow can send this computer requests.</p>
+              </div>
+              <p class="seats-sub" id="seats-note" role="status" hidden></p>
+            </div>
+          </section>
+        </li>
+        <li class="part" data-part="ask">
+          <button type="button" class="part-line"><span class="part-name">Ask</span><span class="part-state" id="part-ask">A question, answered on your own plans</span></button>
+          <!-- Card NU1: a question, answered by the first program on this computer that is ready. ask.js shows it once the page is signed in. -->
+          <section id="ask-section" hidden>
+            <h2>Ask</h2>
+            <div class="card">
+              <form id="ask-form">
+                <label for="ask-question">Your question</label>
+                <textarea id="ask-question" maxlength="8000" required></textarea>
+                <button type="submit" id="ask-send" class="primary">Ask</button>
+                <span id="ask-say" role="status"></span>
+              </form>
+              <p id="ask-who" role="status"></p>
+              <div id="ask-chrome" hidden></div>
+              <p id="ask-next" hidden></p>
+              <div id="ask-result" hidden>
+                <p id="ask-answer"></p>
+                <ul id="ask-links" aria-label="Pages named in the answer"></ul>
+                <p id="ask-by"></p>
+              </div>
+            </div>
+          </section>
+        </li>
+        <!-- M30: each publication's landing page, organised by a model. The feed page is still at ./feed.html, unlinked. -->
+        <li class="part">
+          <a class="part-line" id="link-front" href="./front.html"><span class="part-name">Front page</span><span class="part-state" id="part-front">Your papers, read signed in</span></a>
+        </li>
+        <!-- The other app, where the settings have it. -->
+        <li class="part">
+          <a class="part-line" id="link-bmoretgif" href="./bmoretgif.html"><span class="part-name">bmoreTGIF</span><span class="part-state" id="part-bmoretgif">Its editions</span></a>
+        </li>
+      </ul>
 
       <!-- Everything a first visit doesn't need, closed until opened; app.js remembers which, in this browser. -->
       <details id="details">
@@ -358,9 +410,11 @@
 
     <script src="./sign-in.js" type="module"></script>
     <script src="./app.js" type="module"></script>
+    <script src="./overview.js" type="module"></script>
     <script src="./ask.js" type="module"></script>
     <script src="./places.js" type="module"></script>
     <script src="./computers.js" type="module"></script>
+    <script src="./accounts.js" type="module"></script>
     <script src="./phone.js" type="module"></script>
     <script src="./home.js" type="module"></script>
     <script src="./nodes-line.js" type="module"></script>

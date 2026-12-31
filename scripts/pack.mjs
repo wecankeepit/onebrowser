@@ -33,6 +33,8 @@ const PUBLISHING = ["firebase.json", "scripts/build-tgif.mjs", "hosting/tgif/ind
 export function committedAllowed(path) {
   if (PUBLISHING.includes(path)) return true;
   if (["package.json", "pnpm-lock.yaml", "scripts/ocr", "scripts/ocr-vision.swift", "scripts/ocr_rapid.py", "scripts/ocr-setup-linux.sh", "scripts/ocr-linux-pins.txt", "scripts/setup.sh", "scripts/first-config.mjs", "scripts/open-page.mjs", "scripts/start-stop.mjs", "scripts/wait-display.sh", "systemd/onebrowser.service"].includes(path)) return true;
+  // The extension, without its two trials (src/extension-folder.ts).
+  if (/^extension\/[a-z0-9-]+\.(js|json|html|png)$/.test(path)) return !["look.js", "prompts.js"].some((name) => path.endsWith(`/${name}`));
   if (!path.startsWith("src/")) return false;
   return !path.split("/").some((part) => part.startsWith(".")) && !/\.(md|env|pem|key|sqlite|log)$/i.test(path);
 }

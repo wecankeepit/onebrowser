@@ -21,6 +21,7 @@ import { BmoretgifFiles } from "../src/bmoretgif/files.ts";
 import { BmoretgifMirror } from "../src/bmoretgif/mirror.ts";
 import { budgetRefusal, capturingAssemble, cleanMakes, elsewhereSource, MAKE_KEEP_MS, modelSetAside, ModelRefusals, restingSource } from "../src/bmoretgif/assemble.ts";
 import { ModelError } from "../src/front-page/model.ts";
+import { PlansOut } from "../src/bmoretgif/plans.ts";
 import type { PublishedDoc } from "../src/front-page/publish.ts";
 import { configYaml, TEST_QUIET_FILE } from "./helpers.ts";
 
@@ -211,6 +212,7 @@ describe("the assembly's degraded decision", () => {
       nav: store.bmoretgifNav(),
       config,
       secrets: { resolve: async () => "k" },
+      plan: async () => Promise.reject(new Error("no model is asked here")),
       capture: async (_deps, source) =>
         empty.includes(source.id)
           ? // Capture's own union carries "empty" with worker two's change (plan 959bf6f); the assembly takes it first.
@@ -335,7 +337,7 @@ describe("the assembly's degraded decision", () => {
   it("sets aside a make the model refused (run 27's shape): the reason names the stage and the answer, said once, the key never", async () => {
     const files = new BmoretgifFiles(dir);
     await assembleReading(["bmoreart", "banner", "feed"], files)(weekend);
-    const DEPLETED = "the model answered HTTP 402: Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and billing";
+    const OUT = "no plan can answer now: Codex has used up its allowance until 2026-10-24T09:00:00.000Z; Claude Code needs you to sign in again";
     const make = capturingAssemble({
       registry,
       files,
@@ -343,8 +345,8 @@ describe("the assembly's degraded decision", () => {
       config,
       secrets: { resolve: async () => "sekrit-key" },
       capture: async () => ({ state: "ok", reason: null, capture: null, woke: false }),
-      call: async () => {
-        throw new ModelError(DEPLETED);
+      plan: async () => {
+        throw new PlansOut(OUT);
       },
       collate: async (deps, weekend) => {
         // 90 cards checked, each asked twice, all but 3 refused; the image model untouched.
@@ -363,16 +365,16 @@ describe("the assembly's degraded decision", () => {
     });
     const runId = store.startBmoretgifRun(weekend.fri, "assemble");
     const result = await make(weekend, { sources: null, pictures: "now", draft: null, runId });
-    expect(result.degraded).toBe("the model refused 87 of 90 checks (402, credits depleted)");
-    expect(result.counts).toMatchObject({ modelRefusals: "check 402 174", full: true });
-    // What each model spent (plan cd0de70): the check pass's 174 refused calls, on Gemini.
-    expect(result.counts.modelUsage).toEqual({ "check gemini gemini-2.5-flash": { calls: 174, failed: 174, fallbacks: 0, promptTokens: 0, outputTokens: 0, thinkingTokens: 0, latencyMs: expect.any(Number), schemaRetries: 0 } });
+    expect(result.degraded).toBe(OUT);
+    expect(result.counts).toMatchObject({ modelRefusals: expect.stringMatching(/^check .* 174$/), full: true });
+    // What each model spent (plan cd0de70): the check pass's 174 calls no plan could answer.
+    expect(result.counts.modelUsage).toEqual({ "check plans none": { calls: 174, failed: 174, fallbacks: 0, promptTokens: 0, outputTokens: 0, thinkingTokens: 0, latencyMs: expect.any(Number), schemaRetries: 0 } });
     expect(result.counts).not.toHaveProperty("promoted");
     // The issue is the last good one; the refused make's is staged.
     expect(issueAt("issue.json")).toBe("from-3");
     expect(issueAt(join("drafts", String(runId), "issue.json"))).toBe("refused");
     const said = store.recentEvents(50).filter((e) => e.type === "bmoretgif.model_refused");
-    expect(said.map((e) => [e.level, e.msg])).toEqual([["warn", `2026-10-23 (run ${runId}): the model refused 87 of 90 checks (402, credits depleted); refused: check 402 174; the project: https://ai.studio/projects`]]);
+    expect(said.map((e) => [e.level, e.msg])).toEqual([["warn", expect.stringContaining(`2026-10-23 (run ${runId}): ${OUT}; refused: check `)]]);
     expect(JSON.stringify(store.recentEvents(50))).not.toContain("sekrit-key");
   });
 
@@ -389,6 +391,7 @@ describe("the assembly's degraded decision", () => {
       nav: store.bmoretgifNav(),
       config,
       secrets: { resolve: async () => "k" },
+      plan: async () => Promise.reject(new Error("no model is asked here")),
       capture: async (deps, source) => {
         await deps.chooseHop({} as never).catch((error: Error) => hops.push(error.message));
         return { state: "ok", reason: null, capture: { source: source.id, kind: "page", url: "https://example.test", hops: [], capturedAt: "now", text: source.id } as never, woke: false };
@@ -495,6 +498,7 @@ describe("a staged make (plan 769d35a)", () => {
       nav: store.bmoretgifNav(),
       config,
       secrets: { resolve: async () => "k" },
+      plan: async () => Promise.reject(new Error("no model is asked here")),
       capture: async () => ({ state: "walled", reason: "fixture", capture: null, woke: false }),
       collate: async (deps, weekend) => {
         // As worker two's staged collation will: the registry left alone, its input kept.

@@ -2,7 +2,9 @@
 //
 // Chrome ends a worker after half a minute with nothing to do, and nothing on this computer can wake it but Chrome, so an alarm asks the daemon whether a
 // turn waits: twice a minute while the driver is switched on, every five minutes while it isn't. A turn is a reference, given once; with it each answer is
-// posted and the next order comes back. The worker opens one tab in the background, passes orders to its own page.js there, and closes it. It keeps nothing.
+// posted and the next order comes back. The worker opens one tab in the background for each turn, passes orders to its own page.js there, and closes it.
+// Several turns may run at once, on different sites, each in its own tab. It keeps a random name for this Chrome, which only the daemon on this
+// computer is told, so that it can tell two Chromes here apart, and the last version it loaded itself again for.
 const DAEMON = "http://127.0.0.1:7700";
 /** The only pages a tab is opened on for a turn, by their whole address, whatever an order says. */
 const CHATS = ["https://gemini.google.com/app", "https://chatgpt.com/", "https://claude.ai/new"];
@@ -40,9 +42,18 @@ const ACCOUNTS = [
 const SPEECH = "https://aistudio.google.com/generate-speech";
 const PAGES = [...CHATS, ...LOOKS, ...ACCOUNTS, SPEECH];
 const ALARM = "look";
-let busy = false;
-/** The tab this turn opened, and no other. */
-let tab = null;
+/** The tabs open turns opened, each by its turn alone. */
+const tabs = new Set();
+let looking = false;
+
+/** This Chrome's own random name, made once. */
+const nameOf = async () => {
+  const kept = (await chrome.storage.local.get("id")).id;
+  if (typeof kept === "string") return kept;
+  const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  await chrome.storage.local.set({ id });
+  return id;
+};
 
 const post = async (body) => {
   const got = await fetch(`${DAEMON}/api/seat-page`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "omit", cache: "no-store" });
@@ -50,60 +61,96 @@ const post = async (body) => {
   return got.json();
 };
 
-const close = async () => {
-  if (tab === null) return true;
-  const id = tab;
-  tab = null;
+const close = async (turn) => {
+  if (turn.tab === null) return true;
+  const id = turn.tab;
+  turn.tab = null;
+  tabs.delete(id);
   await chrome.tabs.remove(id).catch(() => undefined);
   return chrome.tabs.get(id).then(() => false, () => true);
 };
 
-const carryOut = async (order) => {
+const carryOut = async (turn, order) => {
   if (order.do === "open" || order.do === "openPrompts") {
     // With no window open a tab would need a new one, which would come to the front.
-    if (tab !== null || !(order.do === "open" ? PAGES : PROMPTS).includes(order.url) || !(await chrome.windows.getAll({ windowTypes: ["normal"] })).length) return { opened: false };
-    tab = (await chrome.tabs.create({ url: order.url, active: false })).id;
-    if (order.url === SPEECH) await chrome.tabs.update(tab, { muted: true });
+    if (turn.tab !== null || !(order.do === "open" ? PAGES : PROMPTS).includes(order.url) || !(await chrome.windows.getAll({ windowTypes: ["normal"] })).length) return { opened: false };
+    turn.tab = (await chrome.tabs.create({ url: order.url, active: false })).id;
+    tabs.add(turn.tab);
+    if (order.url === SPEECH) await chrome.tabs.update(turn.tab, { muted: true });
     return { opened: true };
   }
-  if (order.do === "close") return { closed: await close() };
-  if (tab === null) return { gone: "closed" };
+  if (order.do === "close") return { closed: await close(turn) };
+  if (turn.tab === null) return { gone: "closed" };
   try {
-    return (await chrome.tabs.sendMessage(tab, order, { frameId: 0 })) ?? { broke: "silent" };
+    return (await chrome.tabs.sendMessage(turn.tab, order, { frameId: 0 })) ?? { broke: "silent" };
   } catch {
     // No page.js there: the page still loads, it is another site's (whose address this extension can't see), or the tab is gone.
-    return { gone: await chrome.tabs.get(tab).then((t) => (t.status === "complete" ? "away" : "loading"), () => "closed") };
+    return { gone: await chrome.tabs.get(turn.tab).then((t) => (t.status === "complete" ? "away" : "loading"), () => "closed") };
   }
 };
 
 const work = async (ref) => {
+  const turn = { tab: null };
   let n = 0;
   let said = {};
-  for (;;) {
-    const order = await post({ ref, n, said });
-    // The daemon let the turn go.
-    if (order.do === "close" && order.n === 0) return;
-    n = order.n;
-    // A wait asks for nothing, but a call to Chrome keeps the worker awake.
-    if (order.do === "wait") await chrome.runtime.getPlatformInfo();
-    said = order.do === "wait" ? {} : await carryOut(order).catch((error) => ({ broke: error.name }));
+  try {
+    for (;;) {
+      const order = await post({ ref, n, said });
+      // The daemon let the turn go.
+      if (order.do === "close" && order.n === 0) return;
+      n = order.n;
+      // A wait asks for nothing, but a call to Chrome keeps the worker awake.
+      if (order.do === "wait") await chrome.runtime.getPlatformInfo();
+      said = order.do === "wait" ? {} : await carryOut(turn, order).catch((error) => ({ broke: error.name }));
+    }
+  } catch {
+    // The daemon went away, or the turn's reference ended.
+  } finally {
+    await close(turn);
   }
 };
 
-const look = async () => {
-  if (busy) return;
-  busy = true;
-  try {
-    const { every, ref } = await post({ look: true });
-    if ((await chrome.alarms.get(ALARM))?.periodInMinutes !== every) await chrome.alarms.create(ALARM, { periodInMinutes: every });
-    if (ref) await work(ref);
-  } catch {
-    // No daemon, or the turn's reference ended: nothing to do until the next look.
-  } finally {
-    await close();
-    busy = false;
-  }
+/**
+ * Where onebrowser keeps this extension's folder itself and has put a newer version there, the extension loads itself again. Once for each version: a folder
+ * that somebody moved would never give it. Never while a turn is open.
+ */
+const renew = async (version) => {
+  if (typeof version !== "string" || version === chrome.runtime.getManifest().version || tabs.size > 0) return;
+  if ((await chrome.storage.local.get("tried")).tried === version) return;
+  await chrome.storage.local.set({ tried: version });
+  if (tabs.size === 0) chrome.runtime.reload();
 };
+
+const look = async () => {
+  if (looking) return;
+  looking = true;
+  let refs = [];
+  try {
+    const answer = await post({ look: true, id: await nameOf(), v: chrome.runtime.getManifest().version });
+    const { every } = answer;
+    if ((await chrome.alarms.get(ALARM))?.periodInMinutes !== every) await chrome.alarms.create(ALARM, { periodInMinutes: every });
+    // A daemon from before 0.7.0 names one turn at a time, as "ref".
+    refs = answer.refs ?? (answer.ref ? [answer.ref] : []);
+    if (refs.length === 0) await renew(answer.version);
+  } catch {
+    // No daemon: nothing to do until the next look.
+  } finally {
+    looking = false;
+  }
+  await Promise.all(refs.map(work));
+};
+
+/** The toolbar button, pressed by the owner alone: onebrowser's own page on this computer, the open one or a new one, signed in. */
+const page = async () => {
+  const [open] = await chrome.tabs.query({ url: `${DAEMON}/ui/`, currentWindow: true });
+  if (open) return void (await chrome.tabs.update(open.id, { active: true }));
+  const url = await post({ page: true }).then(
+    ({ code }) => `${DAEMON}/ui/${typeof code === "string" && /^[\w-]{1,100}$/.test(code) ? `#code=${code}` : ""}`,
+    () => "away.html",
+  );
+  await chrome.tabs.create({ url });
+};
+chrome.action.onClicked.addListener(page);
 
 chrome.alarms.onAlarm.addListener(look);
 // Chrome may drop an alarm as it restarts, and the daemon may be away just then: one is set before it is asked.
@@ -112,8 +159,17 @@ const begin = async () => {
   await look();
 };
 chrome.runtime.onStartup.addListener(begin);
-chrome.runtime.onInstalled.addListener(begin);
-// A tab of a turn whose worker Chrome ended: closed, as the turn would have.
+chrome.runtime.onInstalled.addListener(async ({ reason } = {}) => {
+  await begin();
+  if (reason !== "install") return;
+  // Just added by hand: from Chrome's page of extensions back to the guide, which says so.
+  const [guide] = await chrome.tabs.query({ url: `${DAEMON}/ui/chrome.html` });
+  if (guide) await chrome.tabs.update(guide.id, { active: true });
+});
 chrome.runtime.onMessage.addListener((message, sender) => {
-  if (sender.id === chrome.runtime.id && message?.orphan === true && sender.tab && sender.tab.id !== tab) void chrome.tabs.remove(sender.tab.id).catch(() => undefined);
+  if (sender.id !== chrome.runtime.id) return;
+  // onebrowser's own page is open here, or has something waiting (here.js).
+  if (message?.look === true && sender.url?.startsWith(`${DAEMON}/ui/`)) void look();
+  // A tab of a turn whose worker Chrome ended: closed, as the turn would have.
+  if (message?.orphan === true && sender.tab && !tabs.has(sender.tab.id)) void chrome.tabs.remove(sender.tab.id).catch(() => undefined);
 });

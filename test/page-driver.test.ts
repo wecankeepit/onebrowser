@@ -189,6 +189,31 @@ describe("the route", () => {
     expect((await post({ look: true })).headers).not.toHaveProperty("access-control-allow-origin");
   });
 
+  it("gives a sign-in code for the owner's page only to a program of this account, on this computer", async () => {
+    const served = Fastify();
+    let listing = (_port: string, _own: number) => "";
+    let codes = 0;
+    registerPageRoute(served, new PageLine(() => true), { platform: "darwin", uid: 501, others: async () => true, run: async (_file, args) => listing(args.find((a) => a.startsWith("-iTCP@"))!.split(":")[1]!, port) }, () => `code-${++codes}`);
+    await served.listen({ host: "127.0.0.1", port: 0 });
+    const port = (served.server.address() as { port: number }).port;
+    const press = async (headers: Record<string, string> = {}) => {
+      const r = await fetch(`http://127.0.0.1:${port}${PAGE_PATH}`, { method: "POST", headers: { origin: HANDOFF_ORIGIN, "content-type": "application/json", ...headers }, body: JSON.stringify({ page: true }) });
+      return r.status === 200 ? await r.json() : r.status;
+    };
+    try {
+      expect(await press()).toEqual({});
+      listing = (theirs, own) => `p1\nn127.0.0.1:${theirs}->127.0.0.1:${own}\n`;
+      expect(await press({ origin: `http://127.0.0.1:${port}` })).toBe(403);
+      expect([200, 403]).toContain(await press({ "x-forwarded-for": "100.64.0.9" }).then((r) => (JSON.stringify(r).includes("code") ? "a code" : typeof r === "number" ? r : 200)));
+      expect(codes).toBe(0);
+      expect(await press()).toEqual({ code: "code-1" });
+    } finally {
+      await served.close();
+    }
+    // Without the means to make one, none.
+    expect((await post({ page: true })).json()).toEqual({});
+  });
+
   it("gives a waiting turn's reference only to this account's own connection", async () => {
     const real = new PageLine(() => true, Date.now, () => REF);
     const served = Fastify();

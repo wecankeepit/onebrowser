@@ -75,12 +75,6 @@
  *                                 now; also after every successful publish
  *                                 each stage's guidance in words; rewording
  *                                 retires the note and answers the new one
- *   POST /api/bmoretgif/bakes   {stage, provider, model, hashes?, limit?}
- *   GET  /api/bmoretgif/bakes[/<id>]
- *                                 a bake (plan cd0de70): one stage's kept calls
- *                                 asked again on a named model, each answer
- *                                 beside the kept one, nothing promoted; one at
- *                                 a time, kept in memory until the daemon stops
  *
  * All sit behind the auth hook. The POSTs are the owner's: the token, or the
  * owner's own tailnet identity; a tailnet reader is refused it as every
@@ -109,8 +103,6 @@ import { finishPictures, registryIdsOnto, type CollateDeps } from "../bmoretgif/
 import { chromePoster } from "../bmoretgif/poster.ts";
 import { preferenceValueError } from "../bmoretgif/preferences.ts";
 import { notesFor, type DistilOutcome } from "../bmoretgif/guidance.ts";
-import { bakeSlug, IMAGE_BAKE_MODELS, type BakeOutcome, type BakeStage } from "../bmoretgif/bake.ts";
-import type { StageEndpoint } from "../bmoretgif/assemble.ts";
 import type { Issue, IssueExcluded, IssueHappening } from "../bmoretgif/issue.ts";
 import { withCoords, withStarts } from "../bmoretgif/fill.ts";
 import type { SeedCounts } from "../bmoretgif/record.ts";
@@ -158,10 +150,6 @@ export interface BmoretgifRouteDeps {
   sources?: () => readonly { id: string; label: string; url?: string; home?: string | undefined; kind?: string }[];
   /** Is the asker the owner (the token, or their own identity)? Absent, nobody is. */
   isOperator?: (request: FastifyRequest) => Promise<boolean>;
-  /**
-   * A bake (plan cd0de70, bake.ts): where the config would have it ask `model`, null when it names no such endpoint,
-   * and the bake itself. Absent, a bake answers 503.
-   */
   /** The public site's data (plan 359c0b6, site.ts); absent, its routes answer 503 and a publish leaves it. */
   site?: Site;
   /**
@@ -169,29 +157,6 @@ export interface BmoretgifRouteDeps {
    * titled, checked and placed, and written only with `write`; its counts. Absent, the seed answers 503.
    */
   seedStanding?: (pdf: string, options: { write: boolean }) => Promise<SeedCounts>;
-  bake?: {
-    endpoint: (stage: BakeStage, provider: StageEndpoint["provider"], model: string) => StageEndpoint | null;
-    run: (options: { stage: BakeStage; endpoint: StageEndpoint; hashes?: string[]; limit?: number }, progress: (done: number, total: number) => void) => Promise<BakeOutcome>;
-  };
-}
-
-/** A bake as its route tells it. */
-type BakeState = { id: number; stage: BakeStage; provider: StageEndpoint["provider"]; model: string; slug: string; state: "running" | "done" | "failed"; started: string; finished: string | null; done: number; total: number | null; outcome: BakeOutcome | null; error: string | null };
-
-/** The body of a bake, checked: a stage, a provider and a model, and at most which kept calls and how many. */
-export function bakeOptionsFrom(body: unknown): { stage: BakeStage; provider: StageEndpoint["provider"]; model: string; hashes?: string[]; limit?: number } | { message: string } {
-  const b = (body ?? {}) as Record<string, unknown>;
-  if (b.stage !== "ask" && b.stage !== "check" && b.stage !== "image") return { message: "stage must be ask, check or image" };
-  if (b.provider !== "gemini" && b.provider !== "openai-compatible") return { message: "provider must be gemini or openai-compatible" };
-  if (typeof b.model !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(b.model)) return { message: "model must be a model's name, such as openai/gpt-6-luna" };
-  // Pictures (plan 8413cf9): on Gemini's image models only, one of those the bake knows.
-  if (b.stage === "image" && b.provider !== "gemini") return { message: "an image bake is on gemini" };
-  if (b.stage === "image" && !(IMAGE_BAKE_MODELS as readonly string[]).includes(b.model)) return { message: `an image bake's model is one of ${IMAGE_BAKE_MODELS.join(", ")}` };
-  if (b.hashes !== undefined && (!Array.isArray(b.hashes) || b.hashes.length === 0 || b.hashes.length > 10_000 || !b.hashes.every((h) => typeof h === "string" && /^[0-9a-f]{64}$/.test(h)))) {
-    return { message: "hashes must be a list of kept calls' hashes, 64 hex characters each" };
-  }
-  if (b.limit !== undefined && (!Number.isInteger(b.limit) || (b.limit as number) < 1 || (b.limit as number) > 10_000)) return { message: "limit must be a whole number from 1 to 10000" };
-  return { stage: b.stage, provider: b.provider, model: b.model, ...(b.hashes ? { hashes: b.hashes as string[] } : {}), ...(b.limit !== undefined ? { limit: b.limit as number } : {}) };
 }
 
 const IMAGE_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -612,46 +577,6 @@ export function registerBmoretgifRoutes(
       .finally(() => (distilling = null));
     return distilling;
   };
-
-  const bakes: BakeState[] = [];
-  app.post("/api/bmoretgif/bakes", async (request, reply) => {
-    if (!deps.schedule()) return missing(reply);
-    if (!deps.bake) return reply.code(503).send({ error: "no_bake", message: "baking is not wired in this daemon" });
-    const asked = bakeOptionsFrom(request.body);
-    if ("message" in asked) return reply.code(400).send({ error: "bad_request", message: asked.message });
-    const running = bakes.find((b) => b.state === "running");
-    if (running) return reply.code(409).send({ error: "bake_running", message: `bake ${running.id} (${running.stage} on ${running.model}) is running`, bake: running });
-    const endpoint = deps.bake.endpoint(asked.stage, asked.provider, asked.model);
-    if (!endpoint) return reply.code(409).send({ error: "no_endpoint", message: `the config names no ${asked.provider} endpoint to ask ${asked.model} on: bmoretgif.models needs one with its base_url and key` });
-    const state: BakeState = { id: bakes.length + 1, stage: asked.stage, provider: asked.provider, model: asked.model, slug: bakeSlug(endpoint), state: "running", started: new Date().toISOString(), finished: null, done: 0, total: null, outcome: null, error: null };
-    bakes.push(state);
-    void deps.bake
-      .run({ stage: asked.stage, endpoint, ...(asked.hashes ? { hashes: asked.hashes } : {}), ...(asked.limit !== undefined ? { limit: asked.limit } : {}) }, (done, total) => {
-        state.done = done;
-        state.total = total;
-      })
-      .then((outcome) => {
-        Object.assign(state, { state: "done", finished: new Date().toISOString(), outcome });
-        deps.registry.record({
-          level: outcome.stopped || outcome.failed > 0 ? "warn" : "info",
-          type: "bmoretgif.baked",
-          msg: `bake ${state.id}: ${outcome.stage} on ${outcome.provider} ${outcome.model}: ${outcome.answered} answered, ${outcome.failed} failed, ${outcome.unreadable} unreadable of ${outcome.total}; ${outcome.schemaRetries} schema re-asks; ${outcome.promptTokens} in, ${outcome.outputTokens} out, ${outcome.thinkingTokens} thinking${outcome.stopped ? `; stopped: ${outcome.stopped}` : ""}`,
-        });
-      })
-      .catch((error: Error) => {
-        Object.assign(state, { state: "failed", finished: new Date().toISOString(), error: error.message });
-        deps.registry.record({ level: "warn", type: "bmoretgif.baked", msg: `bake ${state.id}: ${state.stage} on ${state.provider} ${state.model} failed: ${error.message}` });
-      });
-    return reply.code(202).send({ bake: state });
-  });
-
-  app.get("/api/bmoretgif/bakes", async (_request, reply) => (deps.schedule() ? reply.send({ bakes }) : missing(reply)));
-
-  app.get("/api/bmoretgif/bakes/:id", async (request, reply) => {
-    if (!deps.schedule()) return missing(reply);
-    const found = bakes.find((b) => String(b.id) === (request.params as { id: string }).id);
-    return found ? reply.send({ bake: found }) : reply.code(404).send({ error: "no_bake", message: "there is no such bake" });
-  });
 
   app.post("/api/bmoretgif/notes/distil", async (_request, reply) => {
     if (!deps.schedule()) return missing(reply);

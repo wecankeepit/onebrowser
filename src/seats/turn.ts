@@ -36,7 +36,8 @@ import { cutLine, cutVideo, videoLength, videoTotalRefusal, VIDEO_SECONDS_SLACK,
 import type { Candidate } from "../programs/types.ts";
 import type { Handoffs } from "./handoff.ts";
 import type { PageLine } from "./page-line.ts";
-import { pageTakes, pageTurn, pageWhyNot } from "./page-turn.ts";
+import type { ChromeAccounts } from "./chrome-accounts.ts";
+import { LANE_SITES, pageTakes, pageTurn, pageWhyNot } from "./page-turn.ts";
 import type { Pasteboard } from "./pasteboard.ts";
 import { drivable, levelTable, notDrivable } from "./read.ts";
 import { resolve, type SeatRequest, type SeatSelection } from "./resolve.ts";
@@ -971,6 +972,10 @@ export interface SeatRunnerDeps {
   handoff?: Handoffs;
   /** The line to onebrowser's extension for the page driver (page-turn.ts), which works the plainest turn with no AI model. Absent, no turn uses it. */
   pageLine?: PageLine;
+  /** Which accounts the owner's Chromes here are signed in to (src/seats/chrome-accounts.ts). */
+  accounts?: Pick<ChromeAccounts, "key" | "reads" | "saw" | "shut">;
+  /** A reading of a site's catalog runs: the code then waits its turn with everything else. */
+  reading?: () => boolean;
   /** A test's: the page driver's waits and limits divided by this. */
   pageHurry?: number;
   /** Card x6: seconds above which a video is cut into parts, over the catalog's figure (0: never); a few seconds in tests, with a short clip. */
@@ -1205,6 +1210,11 @@ export class SeatRunner {
   /** Card b1: the running turn's deadline, and whether it came from the bridge; the bridge requests waiting. */
   #busyUntil: number | null = null;
   #heldByBridge = false;
+  /** The site the runner's turn is on; and the sites with a line of their own in use, by the code beside the runner, with until when. */
+  #busySite: SeatSite | null = null;
+  readonly #lanes = new Map<SeatSite, number>();
+  /** Turns let past the day's budget and not yet in the store: two lines can start side by side, and the second must see the first. */
+  readonly #starting = new Set<SeatTurnRequest>();
   readonly #freed: (() => void)[] = [];
   /** Turns refused for a selection not shown, running, by site. */
   readonly #missed = new Map<SeatSite, number>();
@@ -1358,7 +1368,8 @@ export class SeatRunner {
     const config = this.#deps.config();
     if (!config) return null;
     const now = (this.#deps.now ?? (() => new Date()))();
-    return { count: this.#deps.store.countSeatTurnsSince(new Date(dayStart(config.timezone, now)), requestIdPrefix), budget: config.daily_turns };
+    const starting = [...this.#starting].filter((r) => requestIdPrefix === undefined || (r.requestId ?? "").startsWith(requestIdPrefix)).length;
+    return { count: this.#deps.store.countSeatTurnsSince(new Date(dayStart(config.timezone, now)), requestIdPrefix) + starting, budget: config.daily_turns };
   }
 
   /** One turn, its error (if any) given its kind and the owner's sentence (card e1). */
@@ -1436,9 +1447,58 @@ export class SeatRunner {
   /** Ends the line that names what holds the runner. */
   #ended: (() => void) | undefined;
 
+  /** Contract chrome-accounts §2: whether the code can work turns on a site beside the runner now. */
+  laneOk(site: SeatSite): boolean {
+    return LANE_SITES.includes(site) && this.#deps.pageLine?.lanes === true && this.codeOk(site);
+  }
+
+  /** The site whose own line a request goes in, being one the code takes; null: the runner's. */
+  laneOf(request: SeatTurnRequest): SeatSite | null {
+    const site = request.site as SeatSite;
+    return !request.candidates && LANE_SITES.includes(site) && this.#deps.pageLine?.lanes === true && this.#deps.reading?.() !== true && this.#paged(request) ? site : null;
+  }
+
+  /** A turn is on the site, whoever works it. */
+  siteBusy(site: string): boolean {
+    return this.#lanes.has(site as SeatSite) || (this.#busy && this.#busySite === site);
+  }
+
+  /** What keeps a request waiting: a turn on its own site, and where it needs the runner, any the runner has. */
+  #blocked(request: SeatTurnRequest): boolean {
+    return this.siteBusy(request.site) || (this.#busy && this.laneOf(request) === null);
+  }
+
+  /** A site's own line taken, until the function it gives back is called; null where a turn is on the site. */
+  takeLane(site: SeatSite, until: number): (() => void) | null {
+    if (this.siteBusy(site) || this.#deps.reading?.() === true) return null;
+    this.#lanes.set(site, until);
+    return () => {
+      this.#lanes.delete(site);
+      for (const wake of this.#freed.splice(0)) wake();
+    };
+  }
+
+  /** Resolves once no turn of the code is on the site. */
+  async laneFree(site: SeatSite): Promise<void> {
+    while (this.#lanes.has(site)) await this.#nextFree(WAIT_POLL_MS);
+  }
+
+  /** Until something is let go, or `ms` at most. */
+  #nextFree(ms: number): Promise<void> {
+    return new Promise<void>((done) => {
+      const timer = setTimeout(done, ms);
+      timer.unref?.();
+      this.#freed.push(() => {
+        clearTimeout(timer);
+        done();
+      });
+    });
+  }
+
   /** Card b1: the runner held by a turn, until its deadline; whether that turn came from the bridge. */
-  #hold(until: number, fromBridge: boolean, label: string): void {
+  #hold(until: number, fromBridge: boolean, label: string, site: SeatSite): void {
     this.#busy = true;
+    this.#busySite = site;
     this.#ended = this.#deps.underWay?.(label);
     this.#busyUntil = until;
     this.#heldByBridge = fromBridge;
@@ -1449,6 +1509,7 @@ export class SeatRunner {
   #release(): void {
     const local = this.#busy && !this.#heldByBridge;
     this.#busy = false;
+    this.#busySite = null;
     this.#busyUntil = null;
     this.#heldByBridge = false;
     this.#ended?.();
@@ -1486,17 +1547,10 @@ export class SeatRunner {
     } catch {
       // An input that will not compose is refused by the turn itself.
     }
-    while (this.#busy && only() && !request.cancelled?.()) {
+    while (this.#blocked(request) && only() && !request.cancelled?.()) {
       const left = deadline - least - now();
       if (left <= 0) return;
-      await new Promise<void>((done) => {
-        const timer = setTimeout(done, Math.min(left, WAIT_POLL_MS));
-        timer.unref?.();
-        this.#freed.push(() => {
-          clearTimeout(timer);
-          done();
-        });
-      });
+      await this.#nextFree(Math.min(left, WAIT_POLL_MS));
     }
   }
 
@@ -1542,13 +1596,13 @@ export class SeatRunner {
   async #retryPutBack(site: SeatSite): Promise<void> {
     const owed = this.#deps.store.seatRestoreOwed(site);
     const productOwed = this.#deps.store.seatProductOwed(site);
-    if ((!owed && !productOwed) || this.#busy || this.#deps.makeRunning()) return;
+    if ((!owed && !productOwed) || this.#busy || this.#lanes.has(site) || this.#deps.makeRunning()) return;
     // Card P1d (§14.2a, ruling 1): only the holder of the site puts anything back. A turn that ends after the hold went to a peer leaves what it owes in the hold's
     // document (the holder puts it back), and opens no page here.
     if (this.#deps.elsewhere?.(site) === true) return;
     const clock = this.#deps.now ?? (() => new Date());
     const deadline = clock().getTime() + PUT_BACK_MS;
-    this.#hold(deadline, false, `seat put-back ${site}`);
+    this.#hold(deadline, false, `seat put-back ${site}`, site);
     try {
       const driver = SITE_DRIVERS[site];
       const selection: SeatSelection = { site, mode: "", clicks: [], effort: null, tools: [], by: { site, mode: "", modelLabel: "", names: null, effort: null, tools: [] } };
@@ -1633,14 +1687,15 @@ export class SeatRunner {
     const driver = SITE_DRIVERS[run.site];
     if (!driver.long || !run.address) return { ok: false, turnId: null, error: "unavailable", detail: `${run.site}'s report cannot be read, so the run cannot be checked${mayWords(run)}`, trace };
     const waits = request.fromBridge === true || request.waits === true;
-    if (waits || this.puttingBack) await this.#waitFree({ ...request, input: request.input?.length ? request.input : [{ role: "user", content: "check" }] }, waits ? undefined : () => this.puttingBack);
+    if (waits || this.puttingBack) await this.#waitFree({ ...request, site: run.site, input: request.input?.length ? request.input : [{ role: "user", content: "check" }] }, waits ? undefined : () => this.puttingBack);
     if (this.#driver && (this.#driver.why === "signed_out" || !this.#driver.until || asked < Date.parse(this.#driver.until))) return { ok: false, turnId: null, error: "unavailable", detail: this.#driver.why === "signed_out" ? "the driver is signed out of Claude, so no seat turn can run" : "the driver is waiting out its Claude allowance, so no seat turn can run", trace };
-    if (this.#busy) return { ok: false, turnId: null, error: "rate_limited", detail: "a seat turn is already running", trace };
+    if (this.#busy || this.#lanes.has(run.site)) return { ok: false, turnId: null, error: "rate_limited", detail: "a seat turn is already running", trace };
     if (this.#deps.makeRunning()) return { ok: false, turnId: null, error: "rate_limited", detail: "a make is using the browser", trace };
     const today = this.turnsToday();
     if (today && today.count >= today.budget) return { ok: false, turnId: null, error: "rate_limited", detail: "the day's seat budget is spent", trace };
     const deadline = Math.min(request.deadlineMs ?? asked + LONG_CHECK_MS, asked + LONG_CHECK_MS);
-    this.#hold(deadline, request.fromBridge === true, `seat check ${run.site}`);
+    this.#hold(deadline, request.fromBridge === true, `seat check ${run.site}`, run.site);
+    this.#starting.add(request);
     try {
       const by = (run.by ?? {}) as SeatSelection["by"] & { label?: string | null };
       const selection: SeatSelection = { site: run.site, mode: run.mode, clicks: [], effort: null, tools: [], by };
@@ -1685,6 +1740,7 @@ export class SeatRunner {
       }
       // The report read: one turn counted (limit 4), its record as any turn's, sizes and checksums only.
       const text = outcome.text;
+      this.#starting.delete(request);
       const turnId = this.#deps.store.startSeatTurn({ requestId: request.requestId ?? null, site: run.site, mode: run.mode, inputChars: run.inputChars, inputFnv: run.inputFnv, method: null, pieces: null }, new Date(asked));
       this.#deps.store.finishSeatTurn(turnId, { ...outcome.end, by: { ...by, check: run.id.slice(0, 6) } }, at);
       this.#deps.store.updateSeatRun(run.id, { checks, state: "done", finishedAt: at.toISOString(), reportChars: text.length, reportFnv: fnv1a(text), endedWhy: null });
@@ -1699,6 +1755,7 @@ export class SeatRunner {
     } catch (error) {
       return { ok: false, turnId: null, error: "failed", detail: `the runner broke: ${(error as Error).message}`, trace, placed: true };
     } finally {
+      this.#starting.delete(request);
       this.#release();
     }
   }
@@ -1711,6 +1768,9 @@ export class SeatRunner {
     const now = this.#deps.now ?? (() => new Date());
     // The page driver tries first; false once it has. A turn let through to test a tools mark needs the tools read, which it doesn't do.
     let pageFirst = !mark && this.#paged(request);
+    // Worked by the code in the site's own line, beside whatever the runner does elsewhere; else in the runner's.
+    const lane = pageFirst ? this.laneOf(request) : null;
+    if (lane === null && this.#busy) return { ok: false, turnId: null, error: "rate_limited", detail: "a seat turn is already running", trace };
     if (!pageFirst && request.driver === "code") return { ok: false, turnId: null, error: "unavailable", detail: "one of the site's tools was on when it was last looked at, and the code can't look again", trace };
     if (!pageFirst && this.#driverAway(now().getTime())) return { ok: false, turnId: null, ...this.#awayRefusal(), trace };
     const deadline = Math.min(request.deadlineMs ?? now().getTime() + SEAT_DEADLINE_MS.default, now().getTime() + SEAT_DEADLINE_MS.max);
@@ -1720,7 +1780,31 @@ export class SeatRunner {
     if (deadline - now().getTime() < least) {
       return { ok: false, turnId: null, error: "timeout", detail: `the deadline leaves ${Math.round((deadline - now().getTime()) / 1000)} s; an input of ${text.length} characters needs at least ${Math.round(least / 1000)} s`, trace };
     }
-    this.#hold(deadline, request.fromBridge === true, `seat turn ${driver.site}`);
+    const label = `seat turn ${driver.site}`;
+    let leaveLane: (() => void) | null = null;
+    let holds = lane === null;
+    if (lane === null) this.#hold(deadline, request.fromBridge === true, label, driver.site);
+    else {
+      const leave = this.takeLane(lane, deadline);
+      if (!leave) return { ok: false, turnId: null, error: "rate_limited", detail: "a seat turn is already running", trace };
+      const ended = this.#deps.underWay?.(label);
+      leaveLane = () => (ended?.(), leave());
+    }
+    this.#starting.add(request);
+    const release = () => {
+      this.#starting.delete(request);
+      if (holds) this.#release();
+      leaveLane?.();
+      holds = false;
+      leaveLane = null;
+    };
+    /** The runner too, for a turn the code passes on to Claude's driver: waited for as long as that driver would still have time. */
+    const takeRunner = async (): Promise<boolean> => {
+      while (this.#busy && !request.cancelled?.() && deadline - now().getTime() > least) await this.#nextFree(Math.min(WAIT_POLL_MS, deadline - now().getTime() - least));
+      if (this.#busy || request.cancelled?.() || deadline - now().getTime() < least) return false;
+      this.#hold(deadline, request.fromBridge === true, label, driver.site);
+      return (holds = true);
+    };
     // Card n3: the one request let through to test a turn's tools mark, stamped before anything opens.
     if (mark) {
       const at = now();
@@ -1730,7 +1814,7 @@ export class SeatRunner {
     }
     // Card k5: a switch an earlier turn left off on this site is put back first; while it cannot be, nothing opens.
     if (this.#deps.store.seatSwitchMarks().some((m) => m.site === driver.site) && !(await this.restoreSwitches(driver.site))) {
-      this.#release();
+      release();
       return { ok: false, turnId: null, error: "unavailable", detail: `${driver.site}'s tools switch, left off by an earlier turn, could not be put back, so its tools are not known; nothing was typed`, trace };
     }
     // Card u2: the files fetched and checked before anything opens; a refusal here opens nothing and counts no turn.
@@ -1750,7 +1834,7 @@ export class SeatRunner {
     if (request.files?.length) {
       const got = await this.#fetchFiles(request);
       if ("detail" in got) {
-        this.#release();
+        release();
         this.#deps.record({ level: "warn", type: "seat.file_refused", msg: `${driver.site} ${mode.id}: ${got.detail}` });
         return { ok: false, turnId: null, error: "file_refused", detail: got.detail, trace };
       }
@@ -1771,12 +1855,13 @@ export class SeatRunner {
         const refusal = "detail" in laid ? laid.detail : deadline - now().getTime() < need ? `the deadline leaves ${Math.round((deadline - now().getTime()) / 1000)} s; the video cut into ${files.length} parts and an input of ${sendText.length} characters need at least ${Math.round(need / 1000)} s` : null;
         if (refusal) {
           removeFiles(fileDir);
-          this.#release();
+          release();
           return { ok: false, turnId: null, error: "detail" in laid ? "unavailable" : "timeout", detail: refusal, trace };
         }
         if (!("detail" in laid)) ({ method: sendMethod, parts: sendParts } = laid);
       }
     }
+    this.#starting.delete(request);
     const turnId = this.#deps.store.startSeatTurn({
       requestId: request.requestId ?? null,
       site: driver.site,
@@ -1821,7 +1906,7 @@ export class SeatRunner {
         (cardShape ? `; card shape: ${JSON.stringify(cardShape.dropped ? { dropped: true, n: cardShape.n } : { n: cardShape.n, items: cardShape.items.slice(0, 12), expanded: cardShape.expanded })}` : "");
       if (end.outcome === "ok") this.#deps.record({ level: "info", type: "seat.completed", msg });
       else this.#deps.record({ level: "warn", type: "seat.failed", msg });
-      this.#release();
+      release();
       // Card p1: a put-back still owed after this turn's two attempts (or none made): the daemon's own, once, now.
       if (owesNow && this.#deps.putBackRetry !== false) void this.#retryPutBack(driver.site);
       // Card k5: so is a switch the turn could not read back on: it is the owner's own, and the site's next turn may be hours away.
@@ -1880,7 +1965,7 @@ export class SeatRunner {
       else if (!outcome.page) this.#driver = null;
       // Card SO1: what the turn says of whether the account is in: answered, or the site asked to sign in (a driver's own refusal says nothing of it).
       if (outcome.ok) this.#deps.sawSignIn?.(driver.site, "good");
-      else if (!outcome.driver && outcome.error === "auth_required") this.#deps.sawSignIn?.(driver.site, "signed_out");
+      else if (!outcome.driver && outcome.error === "auth_required" && !outcome.end.timings?.["pageOtherAccount"]) this.#deps.sawSignIn?.(driver.site, "signed_out");
       if (outcome.tabsLeft) this.#deps.noteTabsLeft?.(driver.site, outcome.tabsLeft, outcome.tabsWhy);
       // Card k5: a switch the turn made and could not read back: said, the mark kept for the next turn or reading.
       switchLeft = outcome.switchLeft !== undefined;
@@ -2011,8 +2096,8 @@ export class SeatRunner {
     };
     try {
       const effortValues = mode.effort?.values ?? null;
-      const session = () =>
-        this.#deps.exclusive(async (config) => {
+      /** The code's try, once; null where the request goes on to Claude's driver. */
+      const byCode = async (): Promise<SessionOutcome | null> => {
           // Card V4: the turn may have waited in the browser's queue; asked again as its page is about to be opened.
           if (this.#elsewhere(driver.site, request)) throw new SeatElsewhere();
           if (pageFirst) {
@@ -2028,19 +2113,27 @@ export class SeatRunner {
               },
               clear: () => this.#deps.store.clearSeatSwitch(driver.site, rule.name),
             };
-            const { outcome, passOn, unknown } = await pageTurn({ line: this.#deps.pageLine!, driver, selection, values: effortValues, siblings, text, ordinary: request.chat === "ordinary", deadline, cancelled: () => request.cancelled?.() === true, onStatus: (status, at) => (trace.push({ status, at }), request.onStatus?.(status, at)), now: () => now().getTime(), hurry: this.#deps.pageHurry, ...(ownSwitch ? { ownSwitch } : {}) });
+            const { accounts } = this.#deps;
+            const { outcome, passOn, unknown } = await pageTurn({ line: this.#deps.pageLine!, driver, selection, values: effortValues, siblings, text, ordinary: request.chat === "ordinary", deadline, cancelled: () => request.cancelled?.() === true, onStatus: (status, at) => (trace.push({ status, at }), request.onStatus?.(status, at)), now: () => now().getTime(), hurry: this.#deps.pageHurry, ...(accounts ? { accounts: { key: accounts.key(), reads: (id) => accounts.reads(id, driver.site), saw: (id, look) => accounts.saw(id, driver.site, look) } } : {}), ...(ownSwitch ? { ownSwitch } : {}) });
             pageSent = outcome.ok || outcome.placed === true;
             if (!outcome.ok && unknown && (request.driver === "code" || !passOn)) this.#deps.record({ level: "info", type: "seat.page_controls", msg: `${driver.site}: controls beside the prompt box that the code doesn't know: ${unknown.join("; ")}` });
             // A named model the button didn't show, with Claude away: the answer it had before the page driver looked.
             if (!outcome.ok && passOn && outcome.end.timings?.["pageNamed"] === 0 && request.driver !== "code" && this.#driverAway(now().getTime())) return { ...outcome, ...this.#awayRefusal() };
             // Nothing was sent, so the same request goes to the other driver, where the request allows it, Claude can run and the time is enough for it.
             if (!passOn || request.driver === "code" || this.#driverAway(now().getTime()) || deadline - now().getTime() < least) return outcome;
+            if (!holds && !(await takeRunner())) return outcome;
             this.#deps.record({ level: "info", type: "seat.page_passed", msg: `${driver.site} ${mode.id}: ${outcome.detail}; Claude's driver takes the turn. Counts: ${JSON.stringify(outcome.end.timings)}${unknown ? `. Controls not known there: ${unknown.join("; ")}` : ""}` });
             if (outcome.tabsLeft) this.#deps.noteTabsLeft?.(driver.site, outcome.tabsLeft, outcome.tabsWhy);
             request.onStatus?.("retried", now().toISOString());
             trace.length = 0;
             pagePassed = true;
           }
+          return null;
+      };
+      const byClaude = (coded: () => Promise<SessionOutcome | null>) =>
+        this.#deps.exclusive(async (config) => {
+          const done = await coded();
+          if (done) return done;
           const one = new Session(this.#deps, config, driver, selection, sendText, sendMethod, sendParts, deadline, trace, effortValues, request.cancelled ?? null, request.onStatus ?? null, refused.searchOn, refused.named, request.chat === "ordinary");
           one.onEarly = (early) => answerNow?.(early);
           // Card EA1: an ordinary turn's ok answer goes out as soon as it is read whole; a long start's, and every failure's, as they were.
@@ -2067,6 +2160,14 @@ export class SeatRunner {
           if (pagePassed) outcome.end = { ...outcome.end, timings: { ...(outcome.end.timings ?? {}), pageDriver: 0 } };
           return outcome;
         });
+      const elsewhereNow = async () => {
+        if (this.#elsewhere(driver.site, request)) throw new SeatElsewhere();
+        return null;
+      };
+      const unset = (): SessionOutcome => {
+        throw new Error("browse is not configured");
+      };
+      const session = (): Promise<SessionOutcome> | null => (lane !== null && !holds ? byCode().then((done) => done ?? byClaude(elsewhereNow) ?? unset()) : byClaude(byCode));
       const job = session();
       if (!job) {
         end = { ...end, error: "browse is not configured" };
@@ -2276,7 +2377,14 @@ export class SeatRunner {
   /** Whether the page driver tries this request first: one it can do whole, with nothing owed on the site that only the other driver can put back, and no probe asked for. */
   #paged(request: SeatTurnRequest): boolean {
     if (!this.#deps.pageLine || !pageTakes(request, this.#deps.config()?.page_driver ?? [])) return false;
+    // Every Chrome here signed out there, as the last looks say: the other driver judges the page itself.
+    if (this.#deps.accounts?.shut(request.site as SeatSite)) return false;
     return !this.#owes(request.site as SeatSite) && structureTargetOf(this.#deps.probeDir?.() ?? null, request.requestId ?? null) === null;
+  }
+
+  /** The same, for a turn of the code's that isn't the runner's (src/ask/in-chrome.ts). */
+  leftOver(site: SeatSite): boolean {
+    return this.#owes(site);
   }
 
   /** Something an earlier turn left on the site is still to be put back. */
@@ -2298,6 +2406,8 @@ export class SeatRunner {
     if (this.#owes(site)) return "something an earlier turn left on the site is still to be put back";
     const [held] = this.#deps.store.seatSiteHolds((this.#deps.now ?? (() => new Date()))()).filter((h) => h.site === site);
     if (held) return `the site is stopped here: it ${held.kind === "challenge" ? "showed a check" : held.kind === "signed_out" ? "asked to sign in" : "showed its usage limit"}`;
+    const shut = this.#deps.accounts?.shut(site);
+    if (shut) return shut.words;
     const today = this.turnsToday();
     return today && today.count >= today.budget ? "the day's seat budget is spent" : null;
   }
@@ -2330,9 +2440,12 @@ export class SeatRunner {
     } else if (this.#driverAway(now) && !(this.#paged(request) && this.#deps.pageLine?.present)) {
       return this.#awayRefusal();
     }
-    if (this.#busy) return { error: "rate_limited", detail: "a seat turn is already running" };
-    if (this.#deps.makeRunning()) return { error: "rate_limited", detail: "a make is using the browser" };
-    if (request.driver === "code" && this.#deps.queued?.() === true) return { error: "rate_limited", detail: "something else is using the browser" };
+    const shut = request.byHand === true ? null : (this.#deps.accounts?.shut(site) ?? null);
+    if (shut?.why === "other") return { error: "auth_required", detail: shut.words };
+    if (this.#blocked(request)) return { error: "rate_limited", detail: "a seat turn is already running" };
+    const own = this.laneOf(request) !== null;
+    if (!own && this.#deps.makeRunning()) return { error: "rate_limited", detail: "a make is using the browser" };
+    if (!own && request.driver === "code" && this.#deps.queued?.() === true) return { error: "rate_limited", detail: "something else is using the browser" };
     // The day's budget, the route and the bridge together (card t1-5); the heartbeat's seats stay offered.
     const today = this.turnsToday();
     if (today && today.count >= today.budget) return { error: "rate_limited", detail: "the day's seat budget is spent" };

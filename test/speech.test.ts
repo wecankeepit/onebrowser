@@ -17,9 +17,12 @@ const file = (name: string) => readFileSync(new URL(`../extension/${name}`, impo
 const TEXT = "A harbor at dawn.";
 
 /** The page as it was read on 31 December 2026, in its few parts that count. */
-const BODY = `<button aria-label="No API key selected">key</button><div>Gemini 3.8 Flash TTS gemini-3.8-flash-tts</div>
+const KEY = `<ms-paid-api-key-button><button aria-label="No API key selected">key_off</button></ms-paid-api-key-button>`;
+const BODY = `<button aria-label="Get API key">key</button>${KEY}<div>Gemini 3.8 Flash TTS gemini-3.8-flash-tts</div>
   <div>Speaker 1 - Fola</div>
-  <textarea aria-label="Speech block text"></textarea><button id="run">Run Ctrl</button>`;
+  <textarea aria-label="Speech block text"></textarea>${KEY}<button id="run">Run Ctrl</button>`;
+/** The page before a dialog is open: the card has a button's role and is no button. */
+const FIRST = `${KEY}<mat-card role="button" tabindex="0">add Create new dialog</mat-card><button aria-label="Preview dialog audio">play</button>`;
 
 function studio(body = BODY) {
   const { window } = new JSDOM(`<!doctype html><body>${body}</body>`, { url: SPEECH_URL, runScripts: "outside-only", pretendToBeVisual: true });
@@ -80,8 +83,12 @@ describe("studio.js and tap.js", () => {
   });
 
   it.each([
-    ["a key is selected", BODY.replace("No API key selected", "API key: project one")],
-    ["nothing is said about a key", BODY.replace('aria-label="No API key selected"', "")],
+    ["a key is selected", BODY.replaceAll("No API key selected", "API key: project one")],
+    ["one of the two places names a key", BODY.replace("No API key selected", "API key: project one")],
+    ["nothing is said about a key", BODY.replaceAll('aria-label="No API key selected"', "")],
+    ["the key button is not on the page", BODY.replaceAll(KEY, "")],
+    ["one of the two places names a key in plain words, without a button", BODY.replace(KEY, "<ms-paid-api-key-button><span>project one</span></ms-paid-api-key-button>")],
+    ["a place holds a second button that names a key", BODY.replace(KEY, KEY.replace("</ms-paid", "<button>project one</button></ms-paid"))],
   ])("never presses Run where %s", async (_what, body) => {
     const p = studio(body);
     let presses = 0;
@@ -93,10 +100,10 @@ describe("studio.js and tap.js", () => {
   });
 
   it("opens a new dialog, and tells a limit by its place on the page, never by the page's own words", async () => {
-    const p = studio(`<button>Create new dialog</button><p>Learn about rate limits and quota</p>`);
+    const p = studio(`${FIRST}<p>Learn about rate limits and quota</p>`);
     let clicks = 0;
-    p.window.document.querySelector("button")!.addEventListener("click", () => clicks++);
-    expect(await p.say("look")).toMatchObject({ starts: 1, boxes: 0, run: false, limit: false });
+    p.window.document.querySelector("mat-card")!.addEventListener("click", () => clicks++);
+    expect(await p.say("look")).toMatchObject({ starts: 1, boxes: 0, run: false, noKey: true, limit: false });
     expect(await p.say("start")).toEqual({ did: true });
     expect(clicks).toBe(1);
     expect(await studio(`<div role="alert">You have reached your quota</div>`).say("look")).toMatchObject({ limit: true });
@@ -129,7 +136,7 @@ describe("studio.js and tap.js", () => {
 
   it("is opened by the worker at the one address the daemon names, with the tab muted", () => {
     expect(file("worker.js")).toContain(`const SPEECH = "${SPEECH_URL}"`);
-    expect(file("worker.js")).toContain("if (order.url === SPEECH) await chrome.tabs.update(tab, { muted: true })");
+    expect(file("worker.js")).toContain("if (order.url === SPEECH) await chrome.tabs.update(turn.tab, { muted: true })");
   });
 });
 
@@ -206,6 +213,11 @@ describe("a text on the page", () => {
     expect(got).toMatchObject({ ok: false, error, ran });
     expect(did.filter((d) => d === "run").length).toBeLessThanOrEqual(1);
     if (!ran && _what !== "Run not pressed") expect(did).not.toContain("run");
+  });
+
+  it("says in counts what was missing when the page did not get ready", async () => {
+    const { got } = await speak((o) => (o.what === "look" ? { starts: 0, boxes: 0 } : undefined));
+    expect(got).toMatchObject({ ok: false, message: 'the page did not get ready for a text: "Create new dialog" 0, text boxes 0, text not put in, Run not ready, "No API key selected" yes' });
   });
 
   it("stops when the request is closed, before Run", async () => {

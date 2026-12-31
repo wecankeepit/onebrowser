@@ -457,7 +457,7 @@ describe("the static dashboard", () => {
 
   it("tells the pages which optional parts are set up, so that they ask for no other (card NU3)", async () => {
     expect((await app.inject({ method: "GET", url: "/ui/" })).body).toContain('<meta name="onebrowser-parts" content="">');
-    for (const [set, content] of [[{ seats: {} }, "catalog"], [{ seats: { bridge: {} } }, "bridge catalog"], [{ front_page: {} }, "front"], [{ payments: {} }, "payments"], [{ home: { page: "https://example.org/" } }, "home"]] as const) {
+    for (const [set, content] of [[{ seats: {} }, "catalog"], [{ seats: { bridge: {} } }, "bridge catalog"], [{ front_page: {} }, "front"], [{ payments: {} }, "payments"], [{ bmoretgif: {} }, "bmoretgif"], [{ home: { page: "https://example.org/" } }, "home"]] as const) {
       const other = buildApp({ logger: pino({ level: "silent" }), configStore: { current: { config: { ...registry.config, ...set } } } as never, registry, token: TOKEN, version: "0.1.0", build: "test", startedAt: STARTED_AT });
       await other.ready();
       for (const url of ["/ui/", "/ui/front.html"]) expect((await other.inject({ method: "GET", url })).body).toContain(`<meta name="onebrowser-parts" content="${content}">`);

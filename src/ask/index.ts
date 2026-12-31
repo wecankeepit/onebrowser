@@ -1,6 +1,6 @@
 /**
  * Card NU1: "Ask". A question in, an answer with its links out, from the first program on this machine that is ready (`order.ts`). It starts nothing of its own: every turn is a
- * program turn like any other (src/programs/), with its limits, its place in the queue and its row in the store; no browser is used.
+ * program turn like any other (src/programs/), with its limits, its place in the queue and its row in the store; no browser is used, but for a site a person turned on in their own Chrome (in-chrome.ts), which is asked after the programs.
  */
 import { randomUUID } from "node:crypto";
 import type { AskConfig } from "../config/schema.ts";
@@ -11,7 +11,8 @@ import type { CheckState } from "../programs/version-check.ts";
 import type { ProgramService } from "../programs/service.ts";
 import { NONE_TOOL } from "../programs/claude-code.ts";
 import type { ProgramRequest, Surface, TurnResult } from "../programs/types.ts";
-import { ASK_ORDER, NOT_ASKED, orderFrom, type AskRow } from "./order.ts";
+import type { AskInChrome, SiteLook, SiteState } from "./in-chrome.ts";
+import { ASK_ORDER, NOT_ASKED, orderFrom, type AskRow, type AskSite } from "./order.ts";
 import type { SetUpKind, SetUpState, SetUpStep, ProgramSetUp } from "./set-up.ts";
 import type { SignInLook } from "./sign-in.ts";
 
@@ -58,11 +59,13 @@ export interface AskStatus {
   /** Programs that are here and aren't asked whatever the settings say; `why` ends "Antigravity isn't asked: …". */
   not_asked: { program: Surface; name: string; why: string }[];
   next: AskNext | null;
+  /** The sites a question typed here may go to in this computer's Chrome, and whether onebrowser is in one that is open. */
+  in_chrome?: { here: boolean; sites: SiteLook[] };
 }
 
 export type AskOutcome =
-  | { ok: true; answer: string; links: { url: string; title: string | null }[]; by: { program: Surface; name: string; model: string | null }; complete: boolean; ms: number }
-  | { ok: false; failure: "nobody_ready" | "failed" | "cancelled"; message: string; tried: { program: Surface; name: string; state: AskState }[]; next: AskNext | null; ms: number };
+  | { ok: true; answer: string; links: { url: string; title: string | null }[]; by: { program: Surface | AskSite; name: string; model: string | null }; complete: boolean; ms: number }
+  | { ok: false; failure: "nobody_ready" | "failed" | "cancelled"; message: string; tried: { program: Surface | AskSite; name: string; state: AskState | SiteState }[]; next: AskNext | null; ms: number };
 
 export interface AskDeps {
   config: () => AskConfig | undefined;
@@ -81,6 +84,8 @@ export interface AskDeps {
   proven?: (surface: Surface) => boolean;
   /** Whether a question of this program has been tried with a real sign-in (`AskRow.untried`); absent, none has. Only tests hand it in. */
   tried?: (surface: Surface) => boolean;
+  /** The person's own Chrome; absent, no site is asked. */
+  inChrome?: Pick<AskInChrome, "look" | "here" | "turn" | "ask">;
   now?: () => number;
 }
 
@@ -233,13 +238,18 @@ export class AskService {
     ]);
   }
 
-  status(): AskStatus {
+  /** `here`: for this computer's own page, whose questions may go to a site in its Chrome. */
+  status(options: { here?: boolean } = {}): AskStatus {
     // An update since the last look is found here, before a question comes; this answer is of the last look.
     void this.#versions();
     const looked = this.#look();
     // One that isn't here and wouldn't be asked if it were isn't named: installing it would help nobody.
     const named = looked.filter((l) => !(l.state === "missing" && l.row.unproven && !l.row.looked && !this.#deps.proven?.(l.row.surface)));
-    return { ready: looked.find((l) => l.state === "ready")?.name ?? null, looked: named.map(({ row: _row, ...look }) => look), not_asked: this.#notAsked(), next: this.#pressable(nextStep(looked)), ...(this.#deps.setUp?.state() ? { set_up: this.#deps.setUp.state()! } : {}) };
+    const chrome = options.here ? this.#deps.inChrome : undefined;
+    const sites = chrome?.look() ?? [];
+    const site = sites.find((l) => l.state === "ready")?.name ?? null;
+    const ready = looked.find((l) => l.state === "ready")?.name ?? null;
+    return { ready: ready ?? site, ...(chrome ? { in_chrome: { here: chrome.here, sites } } : {}), looked: named.map(({ row: _row, ...look }) => look), not_asked: this.#notAsked(), next: site !== null ? null : this.#pressable(nextStep(looked)), ...(this.#deps.setUp?.state() ? { set_up: this.#deps.setUp.state()! } : {}) };
   }
 
   /** With the button only where there is something to press it with. */
@@ -256,8 +266,15 @@ export class AskService {
     return step?.program === program && step.kind === kind && row !== undefined && this.#deps.setUp!.start(row, kind);
   }
 
-  /** Ask the programs that are ready, in order, until one answers, within the one time limit. */
-  async ask(question: string, options: { cancelled?: () => boolean } = {}): Promise<AskOutcome> {
+  /** The person's press that turns a site on or off for questions typed here. */
+  async turnSite(site: AskSite, on: boolean): Promise<boolean> {
+    if (!this.#deps.inChrome) return false;
+    await this.#deps.inChrome.turn(site, on);
+    return true;
+  }
+
+  /** Ask the programs that are ready, in order, until one answers, within the one time limit; then, for a question typed here, the sites turned on. */
+  async ask(question: string, options: { cancelled?: () => boolean; here?: boolean } = {}): Promise<AskOutcome> {
     this.#open += 1;
     try {
       return await this.#ask(question, options);
@@ -332,10 +349,10 @@ export class AskService {
     };
   }
 
-  async #ask(question: string, options: { cancelled?: () => boolean }): Promise<AskOutcome> {
+  async #ask(question: string, options: { cancelled?: () => boolean; here?: boolean }): Promise<AskOutcome> {
     const from = this.#now();
     const requestId = `ask-${randomUUID()}`;
-    const tried: { program: Surface; name: string; state: AskState }[] = [];
+    const tried: { program: Surface | AskSite; name: string; state: AskState | SiteState }[] = [];
     /** What a turn found against itself (`new_tools`), for the page. */
     const found = new Map<Surface, string>();
     /** The first that took the question and came to no answer. */
@@ -387,12 +404,48 @@ export class AskService {
       if (late === null && passed === "new_tools") found.set(row.surface, result.detail.replace(/^Claude Code /, "it "));
       if (passed === null) stopped ??= row.name;
     }
+    const chrome = options.here ? this.#deps.inChrome : undefined;
+    let site: SiteLook | null = null;
+    for (const look of chrome?.look() ?? []) {
+      if (look.state === "off" || options.cancelled?.() || this.#now() - from >= ASK_TIMEOUT_MS) continue;
+      const answer = await chrome!.ask(look.site, ASK_WORDS, question, { requestId, deadlineMs: from + ASK_TIMEOUT_MS, ...(options.cancelled ? { cancelled: options.cancelled } : {}) });
+      if (answer.ok) return { ok: true, answer: answer.text, links: linksIn(answer.text), by: { program: look.site, name: look.name, model: answer.model }, complete: true, ms: this.#now() - from };
+      tried.push({ program: look.site, name: look.name, state: answer.state });
+      if (answer.sent) stopped ??= look.name;
+      else site ??= { ...look, state: answer.state };
+    }
     const ms = this.#now() - from;
     if (options.cancelled?.()) return { ok: false, failure: "cancelled", message: "The question was withdrawn.", tried, next: null, ms };
     if (stopped !== null) return { ok: false, failure: "failed", message: `${stopped} took the question and came to no answer. Ask again, or ask it another way.`, tried, next: null, ms };
+    // A site they turned on is nearer than a program they don't have.
+    if (site) return { ok: false, failure: "nobody_ready", message: siteWords(site), tried, next: site.state === "signed_out" || site.state === "check" ? { text: `${site.name} opens in a new tab.`, link: site.open } : null, ms };
     // What was just found out stands over what the programs had said before.
-    const looked = this.#look().map((l) => ({ ...l, state: tried.find((t) => t.program === l.program)?.state ?? l.state, ...(found.has(l.program) ? { why: found.get(l.program)! } : {}) }));
+    const looked = this.#look().map((l) => ({ ...l, state: (tried.find((t) => t.program === l.program)?.state as AskState | undefined) ?? l.state, ...(found.has(l.program) ? { why: found.get(l.program)! } : {}) }));
     return { ok: false, failure: "nobody_ready", message: "No program on this computer can answer just now.", tried, next: this.#pressable(nextStep(looked)), ms };
+  }
+}
+
+/** Why a site gave no answer and what to do, for the person who turned it on. */
+export function siteWords({ name, state }: Pick<SiteLook, "name" | "state">): string {
+  switch (state) {
+    case "away":
+      return `Chrome isn't open on this computer, or onebrowser isn't in it, so ${name} can't be asked. Open Chrome, then ask again.`;
+    case "signed_out":
+      return `${name} asks you to sign in. Open it in this Chrome and sign in, then ask again.`;
+    case "other_account":
+      return `This Chrome is signed in to another ${name} account than before. If it's yours too, press "This is my account" under "Accounts in Chrome" on onebrowser's page.`;
+    case "limit":
+      return `${name} says you've reached its limit. Ask again in an hour.`;
+    case "check":
+      return `${name} wants to check that you're a person. Open it in this Chrome and do that yourself; onebrowser asks nothing there until you say on its page that you have.`;
+    case "busy":
+      return `${name} is answering another question of yours. Ask again in a minute.`;
+    case "spent":
+      return `onebrowser has asked as many questions in your Chrome today as it does in a day. Ask again tomorrow.`;
+    case "elsewhere":
+      return `Another computer of yours uses this ${name} account, so it isn't asked from here.`;
+    default:
+      return `${name}'s page wasn't as onebrowser knows it, so your question wasn't sent. Ask again; if it stays so, onebrowser needs an update.`;
   }
 }
 

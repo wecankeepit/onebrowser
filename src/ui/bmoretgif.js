@@ -368,7 +368,7 @@ function setAsideLine() {
   const run = setAside();
   if (!run) return "";
   const when = shortTime(run.finished);
-  const shown = state.issueRun && state.issueRun.id != null ? `run ${state.issueRun.id}'s issue` : `the issue assembled ${shortTime(state.issue.assembledAt)}`;
+  const shown = state.issueRun && state.issueRun.id != null ? `run ${state.issueRun.id}'s edition` : `the edition assembled ${shortTime(state.issue.assembledAt)}`;
   const model = modelReason(run);
   if (model) return `The last run${when ? ` (${when})` : ""} was set aside: ${model}; this is ${shown}.`;
   const read = Number.isInteger(run.read) && Number.isInteger(run.sources) ? ` read ${run.read} of ${run.sources} sources and` : "";
@@ -391,7 +391,7 @@ function assembledLine() {
   const happenings = `${n} happening${n === 1 ? "" : "s"}`;
   if (state.mirror) {
     const aside = setAsideLine();
-    return `A copy of the issue assembled ${shortTime(state.latest && state.latest.finished)}${startedBy()}: ${happenings}.${aside ? ` ${aside}` : ""}`;
+    return `A copy of the edition assembled ${shortTime(state.latest && state.latest.finished)}${startedBy()}: ${happenings}.${aside ? ` ${aside}` : ""}`;
   }
   if (setAside()) return setAsideLine();
   if (state.latest && state.latest.state === "ok") return `Assembled ${shortTime(state.latest.finished)}${startedBy()}: ${happenings}.`;
@@ -416,11 +416,11 @@ function versionLine() {
 /** The page's state, above the view shown: a run going, no issue, or an assembly that did not go. */
 function stateLine() {
   if (!state) return "";
-  if (state.notThisWeekend && !(state.status && state.status.running)) return `No issue of the weekend of ${state.notThisWeekend} here yet.`;
+  if (state.notThisWeekend && !(state.status && state.status.running)) return `No edition of the weekend of ${state.notThisWeekend} here yet.`;
   if (state.mirror) return state.issue ? "" : "No weekend has been copied here yet.";
   if (state.status && state.status.running) return state.status.why === "web" ? `Publishing the weekend of ${state.status.friday} to the web…` : `${state.status.why === "preview" ? "Previewing" : "Assembling"} the weekend of ${state.status.friday}…`;
   const latest = state.latest;
-  if (!latest) return state.enabled ? "No issue has been assembled yet." : "bmoreTGIF is switched off in the config; nothing is assembled on schedule.";
+  if (!latest) return state.enabled ? "No edition has been assembled yet." : "bmoreTGIF is switched off in the config; nothing is assembled on schedule.";
   if (latest.state === "ok" || setAside()) return "";
   return `The last assembly ${latest.state}${latest.reason ? `: ${latest.reason}` : ""}.`;
 }
@@ -631,7 +631,7 @@ function madeSteps(counts) {
       step: "collate and dedup",
       lines: lines(
         of("duplicates: ", [[n("mergedByUrl"), "listings joined by a shared page"], [n("blocks"), "blocks judged"], [n("blocksFailed"), "blocks whose call failed"], [n("mergedAgain"), "cards merged on a second look"]]),
-        facts([[n("happenings"), "happenings in the issue"]]),
+        facts([[n("happenings"), "happenings in the edition"]]),
         of("in it: ", [[n("multiWeekend"), "multi-weekend"], [n("soldOut"), "sold out"]]),
         of("left out: ", [[n("notCurated"), "with no curated source"], [n("excludedStanding"), "standing"], [n("excludedExhibition"), "exhibitions opened before the weekend"], [n("excludedEarlyFriday"), "over before Friday evening"], [n("excludedNoTime"), "with no start time"], [n("outsideCity"), "outside the city"], [n("unplaced"), "with no place"], [n("preferencesExcluded"), "by a standing preference"]]),
         of("page repeats: ", [[n("pageRepeats"), "listings shown their page's later weeks"], [n("standingFromPage"), "left out standing on them"]]),
@@ -903,7 +903,7 @@ function sourceHealth() {
   if (!rows.length) ui.sourceHealth.append(el("li", { class: "quiet" }, "No sources yet."));
   for (const { source, state: read } of rows) {
     const curated = source.curated && source.curated !== "yes" ? (source.curated === "questionable" ? ", not curated per item" : ", evidence only") : "";
-    const said = read === null ? "not in this issue" : SOURCE_STATES[read] || read;
+    const said = read === null ? "not in this edition" : SOURCE_STATES[read] || read;
     ui.sourceHealth.append(el("li", { "data-source": source.id, "data-state": read || "absent" }, source.url ? link(source.url, source.label || source.id) : el("span", {}, source.label || source.id), el("span", { class: read === "ok" || read === "empty" ? "quiet" : "trouble" }, ` — ${said}${curated}`)));
   }
 }
@@ -950,7 +950,7 @@ function renderPublish() {
     ui.previewState.textContent = failed + (state && state.mirror ? "No preview of this weekend has been copied here." : "No preview of this weekend yet: make one to see its pages as they will print.");
   } else {
     const pages = Number.isInteger(preview.pages) ? preview.pages : 0;
-    const now = preview.current === true ? "It is of the issue as it is now." : "The issue has changed since: make another to see it as it is.";
+    const now = preview.current === true ? "It is of the edition as it is now." : "The edition has changed since: make another to see it as it is.";
     // The filter by the preview's card pages (plan ef71ef8): front, key and section pages always; a page whose card is
     // not in the issue shown is shown. A preview from before `cards` shows every page.
     const byPage = Array.isArray(preview.cards) ? new Map(preview.cards.filter((c) => c && Number.isInteger(c.page)).map((c) => [c.page, c.id])) : null;
@@ -1655,7 +1655,7 @@ if (ui.runStart)
         return;
       }
       if (response.status === 202) {
-        runSaid(`${answer.runId ? `Run ${answer.runId}` : "A run"} started${answer.draft ? ", as a draft beside the issue" : ""}.`);
+        runSaid(`${answer.runId ? `Run ${answer.runId}` : "A run"} started${answer.draft ? ", as a draft beside the edition" : ""}.`);
         // A full make's issue is Review's when it is done; a draft stays here, among the trial versions.
         following = answer.draft ? "draft" : "make";
         if (state) state.status = { running: true, why: "assemble", friday: body.friday };
@@ -1675,7 +1675,7 @@ if (ui.runStart)
 if (ui.finishIssue)
   ui.finishIssue.addEventListener("click", () => {
     const friday = state && state.issue && state.issue.weekend.fri;
-    if (friday) void act(`/api/bmoretgif/${encodeURIComponent(friday)}/finish-pictures`, { by: BY }, "Finishing the issue's pictures…", ui.finishIssue);
+    if (friday) void act(`/api/bmoretgif/${encodeURIComponent(friday)}/finish-pictures`, { by: BY }, "Finishing the edition's pictures…", ui.finishIssue);
   });
 
 /** The chosen weekend's drafts: each run over some sources, to make the issue or to finish its pictures. */
@@ -1694,11 +1694,11 @@ async function loadDrafts() {
   for (const d of drafts) {
     const sources = Array.isArray(d.sources) ? d.sources.map(sourceLabel).join(", ") : "all sources";
     const item = el("li", { "data-draft": String(d.runId) }, `Run ${d.runId}: ${sources}${d.pictures === "later" ? ", pictures later" : ""}${d.madeAt ? `, ${shortTime(d.madeAt)}` : ""}`);
-    if (d.promotedAt) item.append(el("span", { class: "quiet" }, " (the issue now)"));
+    if (d.promotedAt) item.append(el("span", { class: "quiet" }, " (the edition now)"));
     else {
       if (d.hasIssue !== false) {
         const promote = el("button", { type: "button", class: "promote" }, "Use this one");
-        promote.addEventListener("click", () => void act(`/api/bmoretgif/${encodeURIComponent(friday)}/drafts/${d.runId}/promote`, {}, `Run ${d.runId} is the issue now.`, promote));
+        promote.addEventListener("click", () => void act(`/api/bmoretgif/${encodeURIComponent(friday)}/drafts/${d.runId}/promote`, {}, `Run ${d.runId} is the edition now.`, promote));
         item.append(" ", promote);
       }
       if (d.pictures === "later") {
@@ -1768,7 +1768,7 @@ async function load() {
     if (viewOf() === "publish") void loadPreview();
   } catch (error) {
     if (error.unauthorized) return askForToken();
-    note(`Could not load the issue: ${error.message}`);
+    note(`Could not load the edition: ${error.message}`);
   }
 }
 

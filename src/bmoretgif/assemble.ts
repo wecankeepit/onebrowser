@@ -3,20 +3,16 @@
  * `bmoretgif:` block captured for the weekend, one at a time, through worker
  * two's `captureTgifSource`, the locator remembering in the store.
  *
- * The manager's ruling: every M40 model call, the hop chooser's included, uses
- * the front page's key (`front_page.api_key`; none where the settings name none), resolved
- * through the secrets module as the front page resolves it; no second key. It
- * is resolved at the first hop asked for, so a source that needs no hop never
- * waits on it, and a missing key fails only the sources that do, with the
- * key's name in their reason.
+ * Every model call, the hop chooser's included, is a program's turn on a plan the person already pays for (plans.ts), and
+ * no key is asked for: a call no plan can answer fails with the reason, and the make is set aside. Pages are searched for
+ * by the browse runner's search mode, and no picture is drawn or edited by a model: the page is laid out without one.
  *
  * Each source read is then extracted (piece 2's `extractListings`: one model
  * call for a page, none for a calendar) and its `listings.json` written beside
  * its capture. Then the weekend is collated (piece 3's `collate`) from every
  * source's state and listings, which writes `<friday>/issue.json`: a run that
  * says "assembled" has written its issue, and a collation that throws fails
- * the run with its message. Collation's model calls use the same key and the
- * block's model; its pictures are re-encoded in the anonymous profile's Chrome,
+ * the run with its message. Its pictures are re-encoded in the anonymous profile's Chrome,
  * the page for it closed when collation ends however it ends. Each
  * happening's place is looked up through places.ts (placeLookup): its Google
  * Maps link and the Census city test; skipped, null, without the Places key.
@@ -28,10 +24,9 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ResolvedConfig } from "../config/load.ts";
-import type { BmoretgifConfig, BmoretgifStageModel } from "../config/schema.ts";
 import type { Registry } from "../registry/index.ts";
 import type { SecretResolver } from "../secrets/index.ts";
-import { captureTgifSource, geminiHopChooser, trackerDestination, type HopChooser, type SourceNav } from "./capture.ts";
+import { captureTgifSource, planHopChooser, type HopChooser, type SourceNav } from "./capture.ts";
 import { extractListings, judgedAgain, type ListingsFile } from "./listings.ts";
 import { hostsReadElsewhere } from "./json-feed.ts";
 import { carriedSources, collate, registryIdsOnto, type Ask, type CollateDeps, type CollateInput } from "./collate.ts";
@@ -39,12 +34,11 @@ import { rewriteIssue } from "./edits.ts";
 import { startOfNextDay } from "../policy/pacing.ts";
 import type { Store } from "../store/index.ts";
 import { chromeReencoder, type Reencoder } from "./reencode.ts";
-import { callGemini, ModelError, type ModelUsage } from "../front-page/model.ts";
-import { callOpenAICompatible, withoutKey } from "../model/openai-compatible.ts";
+import type { ModelUsage } from "../front-page/model.ts";
+import { withoutKey } from "../model/openai-compatible.ts";
 import { refusalClass } from "../model/refusal.ts";
 import type { Logger } from "../logging.ts";
-import { callGeminiImage } from "./image-model.ts";
-import { callGeminiGrounded, citedPages, type CitedPages } from "./grounded.ts";
+import { PlansOut, type PlanAsk, type PlanCall, type PlanStage } from "./plans.ts";
 import { leversForFetch, readAsOperator, type CallerCadence, type FetchPageOptions, type PagePicture, type PicturesOption } from "../consumers/googlong/fetch-page.ts";
 import { isTgifExtracted } from "./extract.ts";
 import { placeLookup } from "./places.ts";
@@ -132,36 +126,20 @@ export const CAPTURE_PICTURES: PicturesOption = {
   select: (extracted) => (isTgifExtracted(extracted) ? [...(extracted.icon ? [{ n: 0, url: extracted.icon }] : []), ...extracted.images.map((image) => ({ n: image.n, url: image.src }))] : []),
 };
 
-/**
- * Google's key for the paid calls, by the reference the settings name (`front_page.api_key`). Where they name none, no such call is made, whatever the environment holds: a key taken out
- * of the settings is one its owner doesn't want spent (27 December 2026).
- */
-export async function geminiKey(config: Pick<ResolvedConfig, "front_page">, secrets: { resolve: (ref: string) => Promise<string> }): Promise<string> {
-  const ref = config.front_page?.api_key;
-  if (ref === undefined) throw new Error("the settings name no key for Gemini (front_page.api_key), so it isn't asked");
-  return secrets.resolve(ref);
-}
-
 export interface CapturingDeps {
   registry: Registry;
   files: BmoretgifFiles;
   nav: SourceNav;
-  config: () => Pick<ResolvedConfig, "bmoretgif" | "front_page">;
+  config: () => Pick<ResolvedConfig, "bmoretgif">;
+  /** The Places key's, which is no model's. */
   secrets: Pick<SecretResolver, "resolve">;
+  /** Every model call of a make: a program's turn on a plan (plans.ts). */
+  plan: PlanAsk;
   /** Injected in tests. */
   capture?: typeof captureTgifSource;
-  chooser?: (options: { apiKey: string; model: string }) => HopChooser;
+  chooser?: HopChooser;
   extract?: typeof extractListings;
   collate?: typeof collate;
-  call?: typeof callGemini;
-  /** Injected in tests: the image model collation's `image` dep calls (image-model.ts). */
-  callImage?: typeof callGeminiImage;
-  /** Injected in tests: the grounded call collation's `describe` dep makes (grounded.ts). */
-  callGrounded?: typeof callGeminiGrounded;
-  /** Injected in tests: where a grounded answer's cited redirect leads (capture.ts's trackerDestination, Location only). */
-  locate?: (url: string) => Promise<string | null>;
-  /** Injected in tests: the OpenAI-compatible call a routed stage makes (plan cd0de70). */
-  callCompatible?: typeof callOpenAICompatible;
   reencoder?: () => { reencode: Reencoder; close: () => Promise<void> };
   /**
    * Where a capture's pictures go: worker two's files writer, writing
@@ -391,6 +369,7 @@ export class ModelRefusals {
   #billing: BillingAnswer | null = null;
   #quota: BillingAnswer | null = null;
   #tooMany = 0;
+  #out: string | null = null;
 
   /**
    * One refusal of a call of `stage`: its status when the model answered one, else what kind of nothing came back and
@@ -403,6 +382,7 @@ export class ModelRefusals {
     const key = `${stage} ${refusalClass(message)}`;
     this.#byStatus.set(key, (this.#byStatus.get(key) ?? 0) + 1);
     if (!this.#first.has(stage)) this.#first.set(stage, withoutKey(message, "").slice(0, 300));
+    if (error instanceof PlansOut) this.#out ??= message;
     const link = /https:\/\/[^\s"'<>)]+/.exec(message)?.[0]?.replace(/[.,;]+$/, "") ?? null;
     if (status === 402 || (status === 403 && /billing|prepay|credit|quota/i.test(message))) {
       this.#billing ??= { status, words: /prepay|credits?\b.*\bdepleted/i.test(message) ? "credits depleted" : status === 402 ? "payment required" : "billing", stage, link };
@@ -415,6 +395,11 @@ export class ModelRefusals {
   /** The first billing answer, else a 429 answered on SUSTAINED_429 calls or more; null when neither. */
   get billing(): BillingAnswer | null {
     return this.#billing ?? (this.#tooMany >= SUSTAINED_429 ? this.#quota : null);
+  }
+
+  /** Why no plan could answer a call, the first time none could; null when each was asked of one. */
+  get out(): string | null {
+    return this.#out;
   }
 
   /** The refusals as a run's counts say them, "check 402 175, ask 402 2": the most first; "" for none. */
@@ -438,7 +423,9 @@ export class ModelRefusals {
  * whose refused or thrown calls are over REFUSED_SHARE of its calls, from the run's counts; and any billing or quota
  * answer at all, by its status. "the model refused 88 of 90 checks (402, credits depleted)".
  */
-export function modelSetAside(counts: Record<string, unknown>, refusals: Pick<ModelRefusals, "billing" | "of">): string | undefined {
+export function modelSetAside(counts: Record<string, unknown>, refusals: Pick<ModelRefusals, "billing" | "of"> & { out?: string | null }): string | undefined {
+  // What the plans had left is the whole reason, and the one to act on.
+  if (refusals.out) return refusals.out;
   const over = MODEL_STAGES.map(({ plural, counted }) => ({ plural, ...counted(counts) })).filter(({ failed, calls }) => calls > 0 && failed > REFUSED_SHARE * calls);
   const billing = refusals.billing;
   if (over.length === 0 && !billing) return undefined;
@@ -532,55 +519,18 @@ export function draftFiles(files: BmoretgifFiles, friday: string, runId: number)
   });
 }
 
-/**
- * The card's image model (plan 0860600): the cheapest Gemini model that does
- * collation's plain edits and drawings. Not the block's model, which answers
- * in words.
- */
-export const IMAGE_MODEL = "gemini-2.5-flash-image";
-
-/** The image model a make draws and edits on (plan 8413cf9): the block's `models.image`, else IMAGE_MODEL. */
-export const imageModelOf = (models: BmoretgifConfig["models"] | undefined): string => models?.image?.model ?? IMAGE_MODEL;
-
-/** Collation's model calls think as the front page's do. */
-export const COLLATE_THINKING_BUDGET = 1_024;
-/** The check pass's model and thinking (plan 7664a3f): Flash, a card at a time, verified against its own material. */
-export const CHECK_MODEL = "gemini-2.5-flash";
-export const CHECK_THINKING_BUDGET = 1_024;
 /** A source's states that are no fault of the read: noted at info, not warned. */
 const QUIET_STATES: ReadonlySet<string> = new Set(["skipped", "empty"]);
-
-/** A model a structured stage is asked on (plan cd0de70): Gemini on the front page's key, or an OpenAI-compatible endpoint. */
-export type StageEndpoint = { provider: "gemini" | "openai-compatible"; model: string; baseUrl?: string; key?: string };
-
-/** The structured stages the config may route, and their Gemini model and thinking when it does not. */
-export type StructuredStage = "ask" | "check" | "describe";
-
-/** A stage's endpoints from the config, the first and its fallback; Gemini on `geminiModel` when the config names none. */
-export function stageEndpoints(config: BmoretgifStageModel | undefined, geminiModel: string): StageEndpoint[] {
-  if (!config) return [{ provider: "gemini", model: geminiModel }];
-  const of = (model: Omit<BmoretgifStageModel, "fallback">, from: StageEndpoint | null): StageEndpoint =>
-    model.provider === "gemini"
-      ? { provider: "gemini", model: model.model }
-      : {
-          provider: "openai-compatible",
-          model: model.model,
-          baseUrl: model.base_url ?? (from?.provider === "openai-compatible" ? from.baseUrl : undefined),
-          key: model.key ?? (from?.provider === "openai-compatible" ? from.key : undefined),
-        };
-  const first = of(config, null);
-  return config.fallback ? [first, of(config.fallback, first)] : [first];
-}
 
 /** What one stage on one model spent in a make (plan cd0de70): its calls, those that failed, tokens, latency. */
 export type ModelSpend = { calls: number; failed: number; fallbacks: number; promptTokens: number; outputTokens: number; thinkingTokens: number; latencyMs: number; schemaRetries: number };
 
-/** A make's model calls, per stage and model, "check openai-compatible openai/gpt-6-luna": the run's counts.modelUsage. */
+/** A make's model calls, per stage and model, "check codex gpt-6-luna": the run's counts.modelUsage. */
 export class ModelTally {
   readonly #by: Record<string, ModelSpend> = {};
 
-  add(stage: string, endpoint: Pick<StageEndpoint, "provider" | "model">, spent: { usage?: Partial<ModelUsage> | null; latencyMs: number; schemaRetries?: number; failed?: boolean; fallback?: boolean }): void {
-    const row = (this.#by[`${stage} ${endpoint.provider} ${endpoint.model}`] ??= { calls: 0, failed: 0, fallbacks: 0, promptTokens: 0, outputTokens: 0, thinkingTokens: 0, latencyMs: 0, schemaRetries: 0 });
+  add(stage: string, by: { program: string; model: string }, spent: { usage?: Partial<ModelUsage> | null; latencyMs: number; schemaRetries?: number; failed?: boolean; fallback?: boolean }): void {
+    const row = (this.#by[`${stage} ${by.program} ${by.model}`] ??= { calls: 0, failed: 0, fallbacks: 0, promptTokens: 0, outputTokens: 0, thinkingTokens: 0, latencyMs: 0, schemaRetries: 0 });
     row.calls += 1;
     if (spent.failed) row.failed += 1;
     if (spent.fallback) row.fallbacks += 1;
@@ -596,162 +546,51 @@ export class ModelTally {
   }
 }
 
-/** A refusal a fallback is tried for: billing, permission or quota, as ModelRefusals reads them. */
-export const isRefusal = (error: unknown): boolean => /\bHTTP (?:402|403|429)\b/.test((error as Error)?.message ?? "");
-
-/** No answer came back, a timeout or unreachable (run 50's blurb timeout): what a grounded call is asked once more for. */
-const isNetwork = (error: unknown): boolean => ["timeout", "unreachable"].includes(refusalClass((error as Error)?.message ?? ""));
-
-/**
- * A failure in passing a fallback is tried for too (the manager's rulings on run 50's collation 502): an HTTP 5xx
- * answer, or no answer at all, a timeout or unreachable, as refusalClass reads them; what describe retries on too.
- */
-export const isTransient = (error: unknown): boolean => /^5\d\d$/.test(refusalClass((error as Error)?.message ?? "")) || isNetwork(error);
-
 /** How much of a failed call's words its daemon line keeps (the manager's ruling, 2 November). */
 export const FAILED_WORDS = 120;
 
-type StructuredCall = { system: string; user: string; schema: object; images?: { mimeType: string; base64: string }[] };
-type StructuredAnswer = { json: unknown; usage: ModelUsage; latencyMs: number; schemaRetries: number };
+type Structured = Pick<PlanCall, "system" | "user" | "schema"> & { images?: PlanCall["images"] | undefined };
 
-/**
- * One structured call on one endpoint (plan cd0de70): Gemini with its thinking budget, or the OpenAI-compatible
- * endpoint with its key resolved by reference. What `bake` asks too.
- */
-export async function askEndpoint(
-  deps: Pick<CapturingDeps, "call" | "callCompatible">,
-  endpoint: StageEndpoint,
-  keys: { gemini: () => Promise<string>; resolve: (ref: string) => Promise<string> },
-  thinkingBudget: number,
-  call: StructuredCall,
-): Promise<StructuredAnswer> {
-  if (endpoint.provider === "openai-compatible") {
-    if (!endpoint.baseUrl || !endpoint.key) throw new Error(`${endpoint.model} names no base_url or key`);
-    return (deps.callCompatible ?? callOpenAICompatible)({ baseUrl: endpoint.baseUrl, apiKey: await keys.resolve(endpoint.key), model: endpoint.model, ...call });
-  }
-  const answer = await (deps.call ?? callGemini)({ apiKey: await keys.gemini(), model: endpoint.model, thinkingBudget, ...call });
-  return { json: answer.json, usage: answer.usage, latencyMs: answer.latencyMs ?? 0, schemaRetries: 0 };
-}
-
-/**
- * The models collation is given (and the editable stage's prompt edit, plan
- * 5e5fd44): the block's model for the checked call and the grounded one, the
- * image model for drawing and editing, all on the key `apiKey` resolves.
- *
- * Routed (plan cd0de70): `ask` and `check` go where `routing.models` sends
- * them, an OpenAI-compatible endpoint on its own key, with the fallback tried
- * once when the first is refused or fails in passing (isTransient); `describe`
- * (grounded, asked once more when no answer came) and `image` stay on Gemini.
- * Every call that is made is told to `routing.tally`, and each one that fails
- * to `routing.log` as one line. A grounded answer's cited redirects are resolved
- * before it is kept (citedPages), each one request through `locate`, and added up in `routing.pages`.
- */
+/** What a make asks of a model, each on a plan, each call told to `tally`, and each one that came to nothing to `log` as one line. */
 export function bmoretgifModels(
-  deps: Pick<CapturingDeps, "call" | "callImage" | "callGrounded" | "callCompatible" | "locate">,
-  model: string,
-  apiKey: () => Promise<string>,
-  routing: { models?: BmoretgifConfig["models"]; resolve?: (ref: string) => Promise<string>; tally?: ModelTally; pages?: CitedPages; log?: Pick<Logger, "warn"> } = {},
-): { ask: Ask; image: NonNullable<CollateDeps["image"]>; describe: NonNullable<CollateDeps["describe"]>; check: NonNullable<CollateDeps["check"]>; write?: Ask } {
-  const resolved = new Map<string, Promise<string>>();
-  const keys = {
-    gemini: apiKey,
-    resolve: (ref: string) => {
-      if (!routing.resolve) return Promise.reject(new Error(`no secrets to resolve ${ref} with`));
-      let key = resolved.get(ref);
-      if (!key) resolved.set(ref, (key = routing.resolve(ref)));
-      return key;
-    },
-  };
-  // One daemon line per failed call (run 50: two failures the log never named): the stage, the model, the class, the words' start.
-  const failed = (stage: string, model: string, error: unknown) => {
-    const said = (error as Error)?.message ?? String(error);
+  plan: PlanAsk,
+  told: { tally?: ModelTally; log?: Pick<Logger, "warn"> } = {},
+): { ask: Ask; write: Ask; check: NonNullable<CollateDeps["check"]>; hop: (call: PlanCall) => Promise<{ json: unknown }>; listings: (call: PlanCall) => ReturnType<PlanAsk> } {
+  const failed = (stage: PlanStage, by: { program: string; model: string }, said: string) => {
     const status = refusalClass(said);
-    routing.log?.warn({ stage, model, status, said: said.slice(0, FAILED_WORDS) }, `bmoreTGIF ${stage} call on ${model} failed: ${status}`);
+    told.log?.warn({ stage, model: by.model, status, said: said.slice(0, FAILED_WORDS) }, `bmoreTGIF ${stage} call on ${by.model} failed: ${status}`);
   };
-  const structured = async (stage: StructuredStage, endpoints: StageEndpoint[], thinkingBudget: number, call: StructuredCall): Promise<StructuredAnswer> => {
-    const [first, fallback] = endpoints as [StageEndpoint, StageEndpoint | undefined];
-    const timed = async (endpoint: StageEndpoint, isFallback: boolean) => {
-      const started = Date.now();
-      try {
-        const answer = await askEndpoint(deps, endpoint, keys, thinkingBudget, call);
-        routing.tally?.add(stage, endpoint, { usage: answer.usage, latencyMs: answer.latencyMs, schemaRetries: answer.schemaRetries, fallback: isFallback });
-        return answer;
-      } catch (error) {
-        const spent = error as { usage?: ModelUsage; latencyMs?: number };
-        routing.tally?.add(stage, endpoint, { usage: spent.usage ?? null, latencyMs: spent.latencyMs ?? Date.now() - started, failed: true, fallback: isFallback });
-        failed(stage, endpoint.model, error);
-        throw error;
-      }
-    };
-    try {
-      return await timed(first, false);
-    } catch (error) {
-      if (!fallback || !(isRefusal(error) || isTransient(error))) throw error;
-      try {
-        return await timed(fallback, true);
-      } catch (again) {
-        // The fallback's own words first, which ModelRefusals reads; then why it was asked.
-        throw new ModelError(`${(again as Error).message}; asked after ${first.model} was refused: ${(error as Error).message}`, again instanceof ModelError && again.network);
-      }
-    }
-  };
-  const askOn = stageEndpoints(routing.models?.ask, model);
-  const imageOn = imageModelOf(routing.models);
-  const checkOn = stageEndpoints(routing.models?.check, CHECK_MODEL);
-  const writeOn = routing.models?.describe ? stageEndpoints(routing.models.describe, model) : null;
-  const gemini = async <T>(stage: string, on: string, run: () => Promise<T & { usage?: Partial<ModelUsage> }>): Promise<T> => {
+  const on = async (stage: PlanStage, { system, user, schema, images }: Structured) => {
     const started = Date.now();
     try {
-      const answer = await run();
-      routing.tally?.add(stage, { provider: "gemini", model: on }, { usage: answer?.usage ?? null, latencyMs: Date.now() - started });
+      const answer = await plan(stage, { system, user, schema, ...(images ? { images } : {}) });
+      for (const { program, model, error, latencyMs } of answer.tried) {
+        told.tally?.add(stage, { program, model }, { latencyMs, failed: true });
+        failed(stage, { program, model }, error);
+      }
+      told.tally?.add(stage, answer.by, { usage: answer.usage, latencyMs: answer.latencyMs, fallback: answer.tried.length > 0 });
       return answer;
     } catch (error) {
-      routing.tally?.add(stage, { provider: "gemini", model: on }, { latencyMs: Date.now() - started, failed: true });
-      failed(stage, on, error);
+      const none = { program: "plans", model: "none" };
+      told.tally?.add(stage, none, { latencyMs: Date.now() - started, failed: true });
+      failed(stage, none, (error as Error).message);
       throw error;
     }
   };
   return {
-    ask: async ({ system, user, schema, images }) => (await structured("ask", askOn, COLLATE_THINKING_BUDGET, { system, user, schema, ...(images ? { images } : {}) })).json,
-    ...(writeOn ? { write: (async ({ system, user, schema, images }) => (await structured("describe", writeOn, COLLATE_THINKING_BUDGET, { system, user, schema, ...(images ? { images } : {}) })).json) as Ask } : {}),
-    image: async (call) => gemini("image", imageOn, async () => (deps.callImage ?? callGeminiImage)({ apiKey: await apiKey(), model: imageOn, ...call })),
-    describe: async (call) => {
-      const grounded = () => gemini("describe", model, async () => (deps.callGrounded ?? callGeminiGrounded)({ apiKey: await apiKey(), model, ...call }));
-      // Asked once more when no answer came (the manager's ruling on run 50's blurb timeout); a refusal or an answer is not.
-      const answer = await grounded().catch((error: unknown) => {
-        if (!isNetwork(error)) throw error;
-        return grounded().catch((again: unknown) => {
-          throw again instanceof ModelError ? new ModelError(`${again.message}, after one retry`, again.network) : again;
-        });
-      });
-      const placed = await citedPages(answer, deps.locate ?? trackerDestination);
-      if (routing.pages) {
-        routing.pages.resolved += placed.pages.resolved;
-        routing.pages.unresolved += placed.pages.unresolved;
-        routing.pages.skipped += placed.pages.skipped;
-      }
-      return placed;
+    ask: async (call) => (await on("ask", call)).json,
+    write: async (call) => (await on("describe", call)).json,
+    check: async (call) => {
+      const { json, usage } = await on("check", call);
+      return { json, usage: { promptTokens: usage.promptTokens, outputTokens: usage.outputTokens, thinkingTokens: usage.thinkingTokens } };
     },
-    /**
-     * The check pass's call (plan 7664a3f, worker two's 0863f6e): structured,
-     * on CHECK_MODEL with a 1024-token thinking budget unless the config
-     * routes it, its usage answered so the pass's cost is counted.
-     */
-    check: async ({ system, user, schema, images }) => {
-      const answer = await structured("check", checkOn, CHECK_THINKING_BUDGET, { system, user, schema, ...(images ? { images } : {}) });
-      return { json: answer.json, usage: { promptTokens: answer.usage.promptTokens, outputTokens: answer.usage.outputTokens, thinkingTokens: answer.usage.thinkingTokens } };
-    },
+    hop: (call) => on("hop", call),
+    listings: (call) => on("listings", call),
   };
 }
 
-/** The checked call alone, on the block's model and a key resolved once: what distilling the notes asks (plan d6a7a5f). */
-export function bmoretgifAsk(deps: Pick<CapturingDeps, "config" | "secrets" | "call" | "callCompatible">): Ask {
-  const config = deps.config();
-  const block = config.bmoretgif;
-  if (!block) throw new Error("there is no bmoretgif block in the config");
-  let key: Promise<string> | null = null;
-  return bmoretgifModels(deps, block.model, () => (key ??= geminiKey(config, deps.secrets)), { models: block.models, resolve: (ref) => deps.secrets.resolve(ref) }).ask;
-}
+/** The checked call alone: what distilling the notes and the standing seed ask (plan d6a7a5f). */
+export const bmoretgifAsk = (plan: PlanAsk): Ask => bmoretgifModels(plan).ask;
 
 /**
  * What one prompt edit of a card is given (worker two's applyCardPrompt): the
@@ -760,18 +599,13 @@ export function bmoretgifAsk(deps: Pick<CapturingDeps, "config" | "secrets" | "c
  * releases the re-encoder; call it when done.
  */
 export function cardPromptDeps(
-  deps: Pick<CapturingDeps, "registry" | "files" | "config" | "secrets" | "call" | "callImage" | "callGrounded" | "callCompatible" | "reencoder">,
+  deps: Pick<CapturingDeps, "registry" | "files" | "plan" | "reencoder">,
   friday: string,
 ): { deps: CardPromptDeps; check: NonNullable<CollateDeps["check"]>; close: () => Promise<void> } {
-  const config = deps.config();
-  const block = config.bmoretgif;
-  if (!block) throw new Error("there is no bmoretgif block in the config");
-  let key: Promise<string> | null = null;
-  const apiKey = () => (key ??= geminiKey(config, deps.secrets));
-  const { ask, image, check } = bmoretgifModels(deps, block.model, apiKey, { models: block.models, resolve: (ref) => deps.secrets.resolve(ref) });
+  const { ask, check } = bmoretgifModels(deps.plan);
   const reencoder = (deps.reencoder ?? (() => chromeReencoder(deps.registry, "anon")))();
   // `check` beside the prompt edit's deps: finishing pictures re-checks the cards it changed (ab33d9b); a prompt edit is not checked.
-  return { deps: { ask, image, reencode: reencoder.reencode, files: deps.files, friday }, check, close: () => reencoder.close() };
+  return { deps: { ask, reencode: reencoder.reencode, files: deps.files, friday }, check, close: () => reencoder.close() };
 }
 
 export function capturingAssemble(deps: CapturingDeps): Assemble {
@@ -791,19 +625,24 @@ export function capturingAssemble(deps: CapturingDeps): Assemble {
      * runner), the weekend's own files, as before.
      */
     const stage = options?.runId ?? draft;
-    // Resolved once, at the first call that needs it: a hop, or a page's extraction.
-    let key: Promise<string> | null = null;
-    const apiKey = () => (key ??= geminiKey(config, deps.secrets));
+    // Each model call watched (plan 2f92b11): a stage refused, or no plan left to ask, sets the make aside.
+    const refusals = new ModelRefusals();
+    // What each program and its model were asked (plan cd0de70).
+    const tally = new ModelTally();
+    const { ask, write, check, hop, listings: listingsAsk } = watchedModels(
+      bmoretgifModels(deps.plan, { tally, ...(deps.logger ? { log: deps.logger } : {}) }),
+      { ask: "collation", write: "blurb", check: "check", hop: "hop", listings: "listings" },
+      refusals,
+    );
     /**
      * A recording make (plan ae7e658): no model call without a kept answer. No hop is chosen and no page extracted
      * (a source whose listings are not kept is carried, as one not re-read is); collation answers from kept answers
      * only; and the make is set aside, never the issue.
      */
     const keptOnly = options?.kept === "only";
-    let chooser: HopChooser | null = null;
+    const chooser = deps.chooser ?? planHopChooser(hop);
     const chooseHop: HopChooser = async (input) => {
       if (keptOnly) throw new Error("a kept-only make chooses no hop");
-      chooser ??= (deps.chooser ?? geminiHopChooser)({ apiKey: await apiKey(), model: block.model });
       return chooser(input);
     };
     const capture = deps.capture ?? captureTgifSource;
@@ -912,9 +751,8 @@ export function capturingAssemble(deps: CapturingDeps): Assemble {
             throw new Error("a kept-only make extracts nothing");
           } else {
             listings = await extract(captured, weekend, {
-              // A calendar's listings need no model, and so no key; a JSON feed's are a calendar's.
-              apiKey: captured.kind === "gcal" || captured.kind === "json" ? "" : await apiKey(),
-              model: block.model,
+              // A calendar's listings need no model, nor do a JSON feed's.
+              ask: listingsAsk,
               ...(source.pictures === "under" ? { picturesUnder: true } : {}),
               ...(source.lists === "own" ? { listsOwn: true } : {}),
             });
@@ -962,13 +800,6 @@ export function capturingAssemble(deps: CapturingDeps): Assemble {
         ? `read ${counts.read}, ${counts.empty} empty and ${counts.carried} carried${carried.length > 0 ? ` (${carried.join(", ")})` : ""} of ${counts.sources} sources, fewer than run ${lastOk!.id}'s ${lastCovered}`
         : undefined;
 
-    // Each model call watched (plan 2f92b11): a stage refused, or a billing answer, sets the make aside.
-    const refusals = new ModelRefusals();
-    // Where each stage is asked, and what each model spent (plan cd0de70).
-    const tally = new ModelTally();
-    const pages: CitedPages = { resolved: 0, unresolved: 0, skipped: 0 };
-    const routed = bmoretgifModels(deps, block.model, apiKey, { models: block.models, resolve: (ref) => deps.secrets.resolve(ref), tally, pages, ...(deps.logger ? { log: deps.logger } : {}) });
-    const { ask, image, describe, check } = watchedModels(routed, { ask: "collation", image: "picture", describe: "blurb", check: "check" }, refusals);
     counts.pagePictures = [...pictured.values()].reduce((sum, n) => sum + n, 0);
     const reencoder = (deps.reencoder ?? (() => chromeReencoder(deps.registry, "anon")))();
     try {
@@ -1008,18 +839,9 @@ export function capturingAssemble(deps: CapturingDeps): Assemble {
         // What the registry has seen from a site: de-duplication's and the standing judgment's history.
         history: historyFromStore(deps.registry.store),
         venueHistory: venueHistoryFromStore(deps.registry.store),
-        /**
-         * The image model and the grounded description (plan a73f502: never
-         * passed until now, so issue 9 drew, edited and grounded nothing), on
-         * the front page's key, resolved once.
-         */
-        image,
-        // Whose declines collation's memory honours (plan 8413cf9).
-        imageModel: imageModelOf(block.models),
-        describe,
-        // The writer, unwatched: refused, the grounded call writes instead (card 9), so no make is set aside by it.
-        ...(routed.write ? { write: routed.write } : {}),
-        // The check pass on its own model, its tokens counted (0863f6e).
+        // The words of a card, from what the searches and its pages say. No `describe` and no `image`: no plan's program is wired to either.
+        write,
+        // The check pass, its tokens counted (0863f6e).
         check,
         // Each happening's place: its Maps link and the city test, through the block's Places key (null without it).
         place: (name, address) => (deps.placeLookup ?? placeLookup)(name, address, { store: deps.registry.store, config: deps.config, secrets: deps.secrets }),
@@ -1036,7 +858,7 @@ export function capturingAssemble(deps: CapturingDeps): Assemble {
         },
         // The own-page, performer and start-time searches on the subscription (5 November): the runner's search mode,
         // its answer in the grounded call's shape (web-search.ts), each call a read of the day's 5,000 as a browse
-        // call is; none without a browse block, or once they are spent, and then the grounded call answers.
+        // call is; none without a browse block, or once they are spent.
         search: (call) => {
           const runner = deps.registry.browse;
           if (!runner) return null;
@@ -1074,21 +896,13 @@ export function capturingAssemble(deps: CapturingDeps): Assemble {
     counts.modelRefusals = refusals.tally;
     if (Object.keys(refusals.first).length > 0) counts.modelRefusalFirst = refusals.first;
     counts.modelUsage = tally.counts;
-    // Each grounded answer's cited redirects, resolved to the page once (one request each), and those that would not.
-    counts.citedPagesResolved = pages.resolved;
-    counts.citedPagesUnresolved = pages.unresolved;
-    counts.citedNotPages = pages.skipped;
     // A recording make's unanswered calls were not refused, only not made: its own reason says so.
     const refused = keptOnly ? undefined : modelSetAside(counts, refusals);
     if (refused) {
-      // The key as resolved, if it was: a link that holds it is never said.
-      const asked = key as Promise<string> | null;
-      const resolved = asked ? await asked.catch(() => null) : null;
-      const link = refusals.billing?.link && !(resolved && refusals.billing.link.includes(resolved)) ? refusals.billing.link : null;
       deps.registry.record({
         level: "warn",
         type: "bmoretgif.model_refused",
-        msg: `${weekend.fri}${options?.runId ? ` (run ${options.runId})` : ""}: ${refused}; refused: ${refusals.tally || "none thrown"}${link ? `; the project: ${link}` : ""}`,
+        msg: `${weekend.fri}${options?.runId ? ` (run ${options.runId})` : ""}: ${refused}; refused: ${refusals.tally || "none thrown"}`,
       });
     }
     if (draft !== null) return { counts };

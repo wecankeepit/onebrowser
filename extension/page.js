@@ -99,6 +99,30 @@
       };
     },
 
+    /**
+     * Which account the site is signed in to, as a mark that says nothing to anyone else: what the page shows of the account (its address, or where the recipe
+     * allows a name, the name) is hashed here with the daemon's key, and the words themselves go nowhere.
+     */
+    async who(page, order) {
+      let by = null;
+      let words = "";
+      for (const el of all(page.account.controls)) {
+        const address = /[^\s()<>@,;:"]+@[^\s()<>@,;:"]+\.[^\s()<>@,;:"]+/.exec(`${el.getAttribute("aria-label") ?? ""} ${textOf(el)}`);
+        if (address) {
+          [by, words] = ["address", address[0]];
+          break;
+        }
+        // The first line that is longer than initials: under it stands the plan.
+        const name = page.account.names && !by ? textOf(el).split("\n").map((line) => line.trim()).find((line) => line.length > 2) : null;
+        if (name) [by, words] = ["name", name];
+      }
+      if (!by) return { by };
+      const bytes = (text) => new TextEncoder().encode(text);
+      const key = await crypto.subtle.importKey("raw", bytes(order.key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const sum = new Uint8Array(await crypto.subtle.sign("HMAC", key, bytes(`${by}:${words.normalize("NFKC").toLowerCase()}`)));
+      return { by, mark: [...sum.slice(0, 6)].map((b) => b.toString(16).padStart(2, "0")).join("") };
+    },
+
     temporary(page) {
       const want = page.temporary.toLowerCase();
       const buttons = all('button,[role="button"],[role="switch"]');
@@ -181,7 +205,10 @@
     if (!heard) setInterval(orphaned, 60_000);
     heard = Date.now();
     try {
-      answer(orders[order.do](order.page, order));
+      const said = orders[order.do](order.page, order);
+      if (!(said instanceof Promise)) return void answer(said);
+      said.then(answer, (error) => answer({ broke: error.name }));
+      return true;
     } catch (error) {
       answer({ broke: error.name });
     }

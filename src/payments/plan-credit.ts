@@ -3,7 +3,8 @@
  * "subscription credits"; the owner's own top-up is never spent by onebrowser. The Nous billing page states the two apart, and this
  * is the one place that turns the last such reading into whether hermes may run. Pure: a reading and a clock in, a verdict and its words out.
  */
-import type { PlanCreditRow } from "../store/index.ts";
+import type { PlanCreditRow, Store } from "../store/index.ts";
+import type { PlanSplit } from "./carried.ts";
 
 export const PLAN_CREDIT_FLOOR_USD = 3;
 /** A reading older than this is no reading: hermes waits for a fresh one. */
@@ -95,6 +96,26 @@ export function planCreditMonth(credit: Pick<PlanCreditRow, "subscriptionUsd" | 
   if (ofUsd === null) return spent! > 0 ? { ofUsd, usedPercent: 100 } : null;
   if (ofUsd === 0) return null;
   return { ofUsd, usedPercent: Math.round((100 * (ofUsd - left)) / ofUsd) };
+}
+
+export type TakesPlanCredit = Pick<Store, "latestPlanCredit" | "addPlanCreditReading" | "paygPlanReadings">;
+
+/** Shorter than any month: two readings this close before one renewal day are of the same period. */
+const SAME_PERIOD_MS = 28 * 24 * 3_600_000;
+
+/**
+ * Another node's reading of the Nous page, put in this node's store; whether it was. An older one never replaces a newer, and of one visit only a copy that says
+ * more is taken. One that doesn't say what the plan gave (an older version left it out) keeps what is known for the same period, the renewal day telling which.
+ */
+export function takePlanCredit(store: TakesPlanCredit, split: PlanSplit): boolean {
+  const last = store.latestPlanCredit(split.plan);
+  if (last && (split.at < last.at || (split.at === last.at && (split.granted === undefined || last.grantedUsd != null)))) return false;
+  const renewsOn = store.paygPlanReadings({ pageId: "nous:billing", okOnly: true, limit: 10 }).findLast((r) => r.renewsOn !== null)?.renewsOn;
+  const ends = renewsOn ? Date.parse(renewsOn) : Number.NaN;
+  const inPeriod = (at: string): boolean => Date.parse(at) < ends && Date.parse(at) >= ends - SAME_PERIOD_MS;
+  const known = last && inPeriod(last.at) && inPeriod(split.at) ? (last.grantedUsd ?? null) : null;
+  store.addPlanCreditReading({ provider: split.plan, at: split.at, subscriptionUsd: split.planCredit, topupUsd: split.topUp, spentPeriodUsd: split.spent ?? null, grantedUsd: split.granted ?? known });
+  return true;
 }
 
 /** The Payments row's words: "plan credit $28.40 left, top-up $4.25 untouched". */

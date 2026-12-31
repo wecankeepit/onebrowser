@@ -123,6 +123,8 @@ export function opencodeArgs(settings: TurnSettings): string[] {
   else if (settings.permission === "plan") args.push("--agent", "plan");
   else if (settings.permission === "build") args.push("--agent", "build");
   if (settings.permission === "auto" && !settings.webOnly && !settings.sealed) args.push("--auto");
+  // No tool opens a picture in such a turn, and none is needed: the program itself puts the file into the message.
+  if (settings.sealed) for (const image of settings.images ?? []) args.push(`--file=${image}`);
   if (settings.model) args.push("-m", settings.effort ? `${settings.model}#${settings.effort}` : settings.model);
   return args;
 }

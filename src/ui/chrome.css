@@ -1,0 +1,36 @@
+/* The guide that adds onebrowser to Chrome, beside payments.css, whose colours and cards these are. */
+.guide { max-width: 40rem; }
+.top { max-width: 40rem; justify-content: space-between; }
+.lead { font-size: 1.1rem; }
+.walk { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.walk > li { counter-increment: step; position: relative; padding-left: 58px; }
+.walk > li::before { content: counter(step); position: absolute; left: 14px; top: 12px; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--bg); font-weight: 700; display: grid; place-items: center; }
+.guide p { margin: 6px 0 10px; overflow-wrap: anywhere; }
+.copy { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.copy code { font: 1.05rem ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; user-select: all; }
+.guide button { border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--fg); }
+.guide button.go, a.big { background: var(--accent); color: var(--bg); border: 0; border-radius: 8px; font-weight: 600; }
+a.big { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; text-decoration: none; }
+summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--accent); }
+.look { display: block; width: 100%; height: auto; font: 14px system-ui, sans-serif; }
+.look text { fill: var(--fg); }
+.look .title { font-size: 19px; }
+.look .mid { text-anchor: middle; font-size: 13px; }
+.look .bar { fill: var(--bg); stroke: var(--line); }
+.look .field { fill: var(--card); }
+.look .pill { fill: none; stroke: var(--muted); }
+.look .on { fill: var(--accent); }
+.look .knob { fill: var(--bg); }
+.look .ring { fill: none; stroke: var(--warn); stroke-width: 3; }
+.waiting { display: flex; gap: 10px; align-items: center; color: var(--muted); min-height: 44px; }
+.waiting .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: beat 1.6s ease-in-out infinite; }
+@keyframes beat { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .waiting .dot { animation: none; } }
+.guide .primary { background: var(--accent); color: var(--bg); border: 0; font-weight: 600; margin: 8px 0; }
+#ask-question { display: block; width: 100%; box-sizing: border-box; margin: 6px 0 10px; padding: 10px; font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+#ask-answer { white-space: pre-wrap; }
+#ask-who:empty, #ask-by { color: var(--muted); }
+#ai-h { outline: none; }
+#done { border-color: var(--ok); }
+#done h2 { color: var(--ok); outline: none; }
+@media (max-width: 26rem) { .walk > li { padding-left: 14px; } .walk > li::before { position: static; margin-bottom: 8px; } }

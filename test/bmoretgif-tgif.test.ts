@@ -86,8 +86,8 @@ describe("bmoreTGIF's public page (plan 359c0b6)", () => {
     expect(said.querySelector(".quote")!.textContent).toBe("Happiness rhymes with happening.");
     expect(said.querySelector(".sources")!.textContent).toBe("from bmoreart, the baltimore banner, balt show place");
     expect([...doc.querySelectorAll("#latest-pages img")].map((img) => [(img as HTMLImageElement).src, img.getAttribute("alt")])).toEqual([
-      [`${ORIGIN}/pages/20260327/page-001.jpg`, "Page 1 of the issue of Friday, March 27, 2026"],
-      [`${ORIGIN}/pages/20260327/page-002.jpg`, "Page 2 of the issue of Friday, March 27, 2026"],
+      [`${ORIGIN}/pages/20260327/page-001.jpg`, "Page 1 of the edition of Friday, March 27, 2026"],
+      [`${ORIGIN}/pages/20260327/page-002.jpg`, "Page 2 of the edition of Friday, March 27, 2026"],
     ]);
     // One read, the index beside it: nothing sent anywhere.
     expect(asked).toEqual(["index.json"]);
@@ -116,12 +116,12 @@ describe("bmoreTGIF's public page (plan 359c0b6)", () => {
   it("lists every issue before the latest, newest first, each its first page, its date and what it carried, linked to its PDF", async () => {
     const doc = await open({ status: 200, body: INDEX() });
     // The latest is the hero above: the grid starts at the second.
-    expect(text(doc, "archive-state")).toBe("2 issues before it, newest first.");
+    expect(text(doc, "archive-state")).toBe("2 editions before it, newest first.");
     const items = [...doc.querySelectorAll("#issues > li")];
     expect(items.map((li) => li.getAttribute("data-friday"))).toEqual(["2026-03-20", "2026-03-13"]);
     const [unsafe, older] = items as [Element, Element];
     expect(older.querySelector("a")!.getAttribute("href")).toBe("https://drive.google.com/file/d/m13");
-    expect(older.querySelector("a")!.getAttribute("aria-label")).toBe("The issue of Friday, March 13, 2026, its PDF");
+    expect(older.querySelector("a")!.getAttribute("aria-label")).toBe("The edition of Friday, March 13, 2026, its PDF");
     const img = older.querySelector("img.thumb") as HTMLImageElement;
     expect([img.src, img.getAttribute("width"), img.getAttribute("height")]).toEqual([`${ORIGIN}/thumbs/20260313.jpg`, "400", "518"]);
     expect(older.querySelector(".when")!.textContent).toBe("Mar 13, 2026");
@@ -141,7 +141,7 @@ describe("bmoreTGIF's public page (plan 359c0b6)", () => {
     const doc = await open({ status: 200, body: { issues: [{ friday: "2026-03-27", pdf: "https://drive.google.com/file/d/m27", thumb: thumb("20260327"), pages: null, counts: null, quote: null, sources: null }] } });
     const cover = doc.querySelector("#latest-pages a")!;
     expect(cover.getAttribute("href")).toBe("https://drive.google.com/file/d/m27");
-    expect(cover.querySelector("img")!.getAttribute("alt")).toBe("The first page of the issue of Friday, March 27, 2026");
+    expect(cover.querySelector("img")!.getAttribute("alt")).toBe("The first page of the edition of Friday, March 27, 2026");
     expect(doc.getElementById("latest-overview")!.hidden).toBe(true);
     // No PDF: no PDF link anywhere.
     const bare = await open({ status: 200, body: { issues: [{ friday: "2026-03-27" }] } });
@@ -149,7 +149,7 @@ describe("bmoreTGIF's public page (plan 359c0b6)", () => {
     expect(bare.getElementById("no-account-pdf")!.hidden).toBe(true);
     expect(bare.querySelector("#issues a")).toBeNull();
     // Its only issue the latest: none before it.
-    expect(text(bare, "archive-state")).toBe("No issue before it yet.");
+    expect(text(bare, "archive-state")).toBe("No edition before it yet.");
     expect(bare.querySelectorAll("#issues > li")).toHaveLength(0);
   });
 
@@ -198,10 +198,10 @@ describe("bmoreTGIF's public page (plan 359c0b6)", () => {
     (index.issues[2] as Record<string, unknown>).page = "javascript:alert(1)";
     const doc = await open({ status: 200, body: index });
     const page = doc.getElementById("latest-page")!;
-    expect([page.hidden, page.getAttribute("href"), page.textContent]).toEqual([false, "/2026-03-27", "this issue's page"]);
+    expect([page.hidden, page.getAttribute("href"), page.textContent]).toEqual([false, "/2026-03-27", "this edition's page"]);
     expect(doc.getElementById("latest-pdf")!.getAttribute("href")).toBe("https://drive.google.com/file/d/m27");
     const older = doc.querySelector('#issues > li[data-friday="2026-03-13"] a')!;
-    expect([older.getAttribute("href"), older.getAttribute("aria-label")]).toEqual(["/2026-03-13", "The issue of Friday, March 13, 2026, its page"]);
+    expect([older.getAttribute("href"), older.getAttribute("aria-label")]).toEqual(["/2026-03-13", "The edition of Friday, March 13, 2026, its page"]);
     // An address that is no issue's page is none.
     expect(doc.querySelector('#issues > li[data-friday="2026-03-20"] a')).toBeNull();
     // Without one, as before: the PDF, and the page's link hidden.
@@ -218,11 +218,11 @@ describe("bmoreTGIF's public page (plan 359c0b6)", () => {
     for (const answer of [{ status: 404, body: {} }, "throws" as const]) {
       const doc = await open(answer);
       expect(doc.getElementById("latest")!.hidden).toBe(true);
-      expect(text(doc, "archive-state")).toBe("The archive could not be read just now; the feed has every issue.");
+      expect(text(doc, "archive-state")).toBe("The archive could not be read just now; the feed has every edition.");
       expect(doc.getElementById("feed")!.getAttribute("href")).toBe("feed.xml");
     }
     const empty = await open({ status: 200, body: { issues: [] } });
-    expect(text(empty, "archive-state")).toBe("No issue before it yet.");
+    expect(text(empty, "archive-state")).toBe("No edition before it yet.");
     expect(empty.getElementById("latest")!.hidden).toBe(true);
   });
 });

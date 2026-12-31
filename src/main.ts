@@ -41,12 +41,13 @@ import { ConfigError } from "./config/errors.ts";
 import { firstConfigText, lostConfig } from "./config/first.ts";
 import { ProgramSorter, SORT_ROWS, sorterBy } from "./front-page/sorter.ts";
 import { leftOut } from "./config/left-out.ts";
+import { AskInChrome } from "./ask/in-chrome.ts";
 import { answersCatalog, AskService } from "./ask/index.ts";
 import { ASK_ORDER } from "./ask/order.ts";
 import { HomeService } from "./home/service.ts";
 import { Devices } from "./tailscale/devices.ts";
 import { TailscaleSetup } from "./tailscale/setup.ts";
-import { writeOwner } from "./config/set-owner.ts";
+import { writeAskSite, writeOwner } from "./config/set-owner.ts";
 import { ProgramSetUp, runStep } from "./ask/set-up.ts";
 import { exitCode, SignInLook } from "./ask/sign-in.ts";
 import { ClaudeGateCheck, readClaudeGate } from "./programs/claude-gate-look.ts";
@@ -101,6 +102,9 @@ import { hostPasteboard } from "./seats/pasteboard.ts";
 import { Handoffs } from "./seats/handoff.ts";
 import { PageTrust, visitByCode } from "./payments/page-code.ts";
 import { PageLine } from "./seats/page-line.ts";
+import { ChromeAccounts } from "./seats/chrome-accounts.ts";
+import { ExtensionFolder } from "./extension-folder.ts";
+import { AccountsWatch } from "./seats/accounts-watch.ts";
 import { promptFolder, PromptReads } from "./seats/prompt-reads.ts";
 import { PROGRAM_MEDIA_MAX_BYTES } from "./programs/folder.ts";
 import { Bridge, hasWebSeats } from "./seats/bridge/index.ts";
@@ -185,12 +189,12 @@ import { BRIDGE_AUTH_FILE, CONFIG_DIR, CONFIG_FILE, DAEMON_ERROR_LOG, DAEMON_LOG
 import { BmoretgifRunner } from "./bmoretgif/runner.ts";
 import { enabledSources, listedSources, starredSources } from "./bmoretgif/source-settings.ts";
 import { BMORETGIF_DIR, BmoretgifFiles } from "./bmoretgif/files.ts";
-import { bmoretgifAsk, budgetRefusal, capturingAssemble, cardPromptDeps, elsewhereSource, geminiKey, readForAssembly, restingSource } from "./bmoretgif/assemble.ts";
+import { bmoretgifAsk, budgetRefusal, capturingAssemble, cardPromptDeps, elsewhereSource, readForAssembly, restingSource } from "./bmoretgif/assemble.ts";
 import { recordFile, seedStandingRecord } from "./bmoretgif/record.ts";
 import { placeLookup } from "./bmoretgif/places.ts";
 import { PRIMARY_SETTLE } from "./bmoretgif/collate.ts";
 import { keptTitles } from "./api/bmoretgif.ts";
-import { bake, bakeEndpoint } from "./bmoretgif/bake.ts";
+import { PLAN_REQUEST_PREFIX, PlanModels, type PlanAsk } from "./bmoretgif/plans.ts";
 import { distilNotes } from "./bmoretgif/guidance.ts";
 import { archivePdfs, ISSUE_IMAGE_MAX_SIDE, newsletters, previewDocs, previewIssue, publishPreview, trashPreviews, type Cropper, type PayloadImage, type Reencode } from "./bmoretgif/google.ts";
 import { chromeReencoder } from "./bmoretgif/reencode.ts";
@@ -493,6 +497,7 @@ async function main(): Promise<void> {
   let chromeSignIns: ChromeSignIns | null = null;
   const sawSignIn = (site: SeatSite, sight: "signed_out" | "good", source: "reading" | "turn"): void => {
     signedOutWatch?.sight(site, sight, source);
+    if (sight === "good") chromeAccounts.answered(site);
     chromeSignIns?.sawSeat(site, sight);
   };
   // Card QF1: what hasn't worked for days. A job's things are its holder's to speak of, a web seat's and a profile's theirs.
@@ -654,6 +659,9 @@ async function main(): Promise<void> {
     labels: () => new Map((configStore.current.config.bmoretgif?.sources ?? []).map((source) => [source.id, source.label])),
     archivePdfs: (wanted, take) => archivePdfs(bmoretgifGoogle, wanted, take),
   });
+  // Made below, once the programs and Ask are: no make starts before then.
+  let bmoretgifPlans: PlanModels | null = null;
+  const bmoretgifPlan: PlanAsk = (stage, call) => (bmoretgifPlans ? bmoretgifPlans.ask(stage, call) : Promise.reject(new Error("onebrowser is still starting")));
   const bmoretgif = new BmoretgifRunner({
     registry,
     schedule: () => configStore.current.config.bmoretgif,
@@ -663,6 +671,7 @@ async function main(): Promise<void> {
       nav: store.bmoretgifNav(),
       config: () => configStore.current.config,
       secrets: frontPageSecrets,
+      plan: bmoretgifPlan,
       writePictures: (friday, source, pictures) => bmoretgifFiles.writePictures(friday, source, pictures),
       logger,
     }),
@@ -752,7 +761,7 @@ async function main(): Promise<void> {
     // Plan 0f0eabd: a reading the driver refused sets the same state.
     driverSaid: (text) => seatRunner.driverSaid(text),
     // Card k5: a switch an earlier turn left off on the site, put back before its reading.
-    beforeReading: (site): Promise<boolean> => seatRunner.restoreSwitches(site),
+    beforeReading: async (site): Promise<boolean> => (await seatRunner.laneFree(site), seatRunner.restoreSwitches(site)),
     config: () => configStore.current.config.seats,
     browse: (request) => browse.run(request),
     makeRunning: () => bmoretgif.status.running,
@@ -941,8 +950,8 @@ async function main(): Promise<void> {
     // Contract §20: a program turn's file may be up to the media cap (the request was checked against its surface's own cap first).
     fetchFile: (requestId, claim) => bridge.download(requestId, claim, PROGRAM_MEDIA_MAX_BYTES),
     // Streamed to the turn's inbox file on the data disk, never held whole in memory.
-    // A battery turn's sheets are the daemon's own, under battery-work; anything else comes from the bridge.
-    fetchFileTo: async (requestId, claim, dest) => (requestId.startsWith(BATTERY_REQUEST_PREFIX) ? batteryFetchFileTo(join(DATA_DIR, "battery-work"), claim, dest) : bridge.downloadTo(requestId, claim, dest, PROGRAM_MEDIA_MAX_BYTES)),
+    // A battery turn's sheets are the daemon's own, under battery-work, and so are the pictures bmoreTGIF asks about; anything else comes from the bridge.
+    fetchFileTo: async (requestId, claim, dest) => (requestId.startsWith(BATTERY_REQUEST_PREFIX) ? batteryFetchFileTo(join(DATA_DIR, "battery-work"), claim, dest) : requestId.startsWith(PLAN_REQUEST_PREFIX) && bmoretgifPlans ? bmoretgifPlans.fileTo(requestId, claim, dest) : bridge.downloadTo(requestId, claim, dest, PROGRAM_MEDIA_MAX_BYTES)),
   });
   // Card PU3: the programs this machine keeps current by itself, only the ones `programs.update_rounds` names (read live; empty means none), each on its own hour; state is the events table.
   startUpdateRounds({
@@ -1265,7 +1274,7 @@ async function main(): Promise<void> {
     // Card P4: each node says when hermes was last used on it, so `job-payments`' holder reads the billing page for any node's use.
     heartbeatExtra: () => {
       const used = configStore.current.config.holds.enabled && programs.surfaces().includes("hermes") ? programs.usedAt("hermes") : null;
-      return { ...holdsHeartbeat(), ...dashboardField(configStore.current.config.daemon), ...nodeKeys.heartbeat(), ...programs.shareFields(), ...programRequests?.heartbeat(), ...quietField(store.quietPress(), configStore.current.config.node), ...(used === null ? {} : { [HERMES_BEAT_FIELD]: new Date(used).toISOString() }) };
+      return { ...holdsHeartbeat(), ...dashboardField(configStore.current.config.daemon), ...nodeKeys.heartbeat(), ...programs.shareFields(), ...programRequests?.heartbeat(), ...chromeAccounts.heartbeat(), ...quietField(store.quietPress(), configStore.current.config.node), ...(used === null ? {} : { [HERMES_BEAT_FIELD]: new Date(used).toISOString() }) };
     },
     heartbeatPushed: (written) => {
       unchecked?.beaten();
@@ -1446,7 +1455,7 @@ async function main(): Promise<void> {
   // Card x1: the references the handoff extension in the owner's Chrome fetches a turn's files by.
   const handoffs = new Handoffs();
   // The same extension's line for the turns it works itself (config `seats.page_driver`).
-  const pageLine = new PageLine(() => Boolean(configStore.current.config.seats?.page_driver.length) || configStore.current.config.seats?.speech !== undefined || configStore.current.config.payments?.pages_code === true);
+  const pageLine: PageLine = new PageLine(() => Boolean(configStore.current.config.seats?.page_driver.length) || configStore.current.config.seats?.speech !== undefined || configStore.current.config.payments?.pages_code === true || Boolean(configStore.current.config.ask?.in_chrome?.length) || chromeAccounts.asking);
   // A text read aloud on Google AI Studio's page (config `seats.speech`, off by default), in the same queue as every other use of the owner's Chrome.
   const speechRunner = new SpeechRunner({ line: pageLine, store, config: () => configStore.current.config.seats?.speech ?? null, exclusive: (job) => browse.exclusive(job), chromeRunning, record: (event) => registry.record(event) });
   // The owner's own prompts, three trial days, once they start it on this computer; it waits its turn at the browser as a seat's turn does.
@@ -1458,7 +1467,35 @@ async function main(): Promise<void> {
     record: (event) => registry.record(event),
   });
   setInterval(() => void promptReads.tick().catch((error: Error) => registry.record({ level: "warn", type: "seat.prompt_read", msg: `the reading of the owner's prompts failed: ${error.name}` })), 60_000).unref();
-  const seatRunner = new SeatRunner({
+  // Which accounts the owner's Chromes here are signed in to (contract proposals/chrome-accounts.md).
+  const chromeAccounts: ChromeAccounts = new ChromeAccounts({ file: join(DATA_DIR, "chrome-accounts.json"), node: () => configStore.current.config.node, owner: () => bridge.session()?.owner ?? null, present: () => (pageLine.unnamed ? [] : pageLine.chromes), record: (event) => registry.record(event) });
+  // The extension's folder, where a person had one made: it gets this version's files, and the extension there loads itself again. None is made here.
+  const extensionFolder = new ExtensionFolder({ port: () => configStore.current.config.daemon.port, connected: () => pageLine.present });
+  try {
+    extensionFolder.refresh();
+  } catch (error) {
+    registry.record({ level: "warn", type: "extension.not_refreshed", msg: `the extension's folder ${extensionFolder.folder} couldn't be brought up to date: ${(error as Error).name}` });
+  }
+  const accountsWatch = new AccountsWatch({
+    accounts: chromeAccounts,
+    line: pageLine,
+    store,
+    looks: (site) => hasWebSeats(nodeName, configStore.current.config.seats) && !store.seatSiteHolds().some((hold) => hold.site === site && hold.kind !== "signed_out"),
+    // A question for a site comes by the pairing alone. A new installation has none, and opens nobody's AI sites unasked.
+    used: () => bridge.session() !== null,
+    takeLane: (site, until) => seatRunner.takeLane(site, until),
+    // One look alone counts as a reading's: a second one agrees before the owner is told.
+    sawSignIn: (site, sight) => sawSignIn(site, sight, "reading"),
+    note: (site, row) => registry.noteSeatSignedOut(`account:${site}`, row),
+    peers: async () => new Map(await Promise.all(peerNodes(configStore.current.config.holds.peers).filter((peer) => peer !== configStore.current.config.node).map(async (peer) => [peer, await peerHeartbeats.heartbeat(peer)] as const))),
+    node: () => configStore.current.config.node,
+    record: (event) => registry.record(event),
+  });
+  pageLine.watch = { looks: (chrome) => accountsWatch.looks(chrome), takes: (id, lane) => chromeAccounts.takes(id, lane) };
+  setInterval(() => void accountsWatch.tick().catch(() => undefined), 60_000).unref();
+  const seatRunner: SeatRunner = new SeatRunner({
+    accounts: chromeAccounts,
+    reading: () => seatReader.busy,
     underWay: (label) => registry.underWay(label),
     lines: seatLines,
     elsewhere: seatElsewhere,
@@ -1590,6 +1627,9 @@ async function main(): Promise<void> {
     turn: (request) => (request.candidates ? seatPlacement.place(request) : seatRunner.turn(request)),
     // Card EA1: the page is put back after an answer that has gone out; nothing more is taken until the runner is free.
     puttingBack: () => seatRunner.puttingBack,
+    lanes: () => pageLine.lanes,
+    laneOf: (request) => seatRunner.laneOf(request),
+    siteBusy: (site) => seatRunner.siteBusy(site),
     upload: (requestId, n, file) => bridge.upload(requestId, n, file),
     refresh: () => bridge.refreshToken(),
     record: (event) => registry.record(event),
@@ -1664,7 +1704,7 @@ async function main(): Promise<void> {
   const codexSorts = new CodexToolCheck({
     turn: "sealed",
     binary: () => {
-      if (!programs.surfaces().includes("codex") || !configStore.current.config.front_page) return null;
+      if (!programs.surfaces().includes("codex") || !(configStore.current.config.front_page || configStore.current.config.bmoretgif)) return null;
       const binary = programs.binary("codex");
       return existsSync(binary) ? binary : null;
     },
@@ -1724,7 +1764,19 @@ async function main(): Promise<void> {
     },
     record: (event) => registry.record(event),
   });
-  const ask = new AskService({ config: () => configStore.current.config.ask, programs, codexTools, claudeGate, opencodeLook, signIn, setUp });
+  // The AI sites of the owner's own Chrome that a question typed here may go to, once they turned one on.
+  const inChrome = new AskInChrome({
+    config: () => configStore.current.config.ask,
+    line: pageLine,
+    accounts: chromeAccounts,
+    store,
+    runner: seatRunner,
+    elsewhere: seatElsewhere,
+    write: (site, on) => writeAskSite(configStore, site, on),
+    noteTabsLeft: (site, count, why) => registry.noteTabsLeft(site, count, why),
+    record: (event) => registry.record(event),
+  });
+  const ask = new AskService({ config: () => configStore.current.config.ask, programs, codexTools, claudeGate, opencodeLook, signIn, setUp, inChrome });
   asker = ask;
   const sorter = new ProgramSorter({
     ask: () => configStore.current.config.ask,
@@ -1737,6 +1789,7 @@ async function main(): Promise<void> {
     waiting: () => ask.waiting,
     file: join(DATA_DIR, "front-page-sorting.json"),
   });
+  bmoretgifPlans = new PlanModels({ ask: () => configStore.current.config.ask, programs, codexTools: codexSorts, claudeGate, signIn, asking: () => ask.asking });
   // Card NU5: the shared page's codes. Signs in nowhere and calls nothing until somebody has typed one on this computer.
   const home = new HomeService({ page: () => configStore.current.config.home?.page ?? null, ask, dir: CONFIG_DIR, record: (event) => registry.record(event), notify: (title, body) => void registry.notify(null, { title, body, url: registry.dashboardUrl }), leaving: () => programs.turns.giveBack() });
   homeTurns = home.turns;
@@ -1824,6 +1877,8 @@ async function main(): Promise<void> {
       });
     },
     peerNodes: peerLine,
+    accounts: accountsWatch,
+    extension: extensionFolder,
     archiveLook: makeOneLook({
       archive: registry.homeArchive,
       worker: () => !!configStore.current.config.home_archive?.job,
@@ -1899,14 +1954,14 @@ async function main(): Promise<void> {
       edited: (why = "edit") => bmoretgifMirror.publishSoon(why),
       sources: () => configStore.current.config.bmoretgif?.sources ?? [],
       mirror: (why) => void bmoretgifMirror.publish(why),
-      distil: async () => distilNotes({ store, ask: bmoretgifAsk({ config: () => configStore.current.config, secrets: frontPageSecrets }) }),
+      distil: async () => distilNotes({ store, ask: bmoretgifAsk(bmoretgifPlan) }),
       /**
        * The standing seed (plan 4cb5e7e): the titles on the daemon's models, each venue link read once through anon
        * at the assembly's pace, places as a make looks them up, its titles and its rows as read kept beside the record.
        */
       seedStanding: (pdf, { write }) =>
         seedStandingRecord(pdf, { write }, {
-          ask: bmoretgifAsk({ config: () => configStore.current.config, secrets: frontPageSecrets }),
+          ask: bmoretgifAsk(bmoretgifPlan),
           read: (url) => readForAssembly(registry, "anon", url, PRIMARY_SETTLE),
           place: (name, address) => placeLookup(name, address, { store, config: () => configStore.current.config, secrets: frontPageSecrets }),
           store,
@@ -1914,20 +1969,7 @@ async function main(): Promise<void> {
           // Every row as read, its drop with it (plan 1858926): written on each run, the dry run's too.
           record: recordFile(join(BMORETGIF_DIR, "standing", "record.json")),
         }),
-      promptDeps: (friday) => cardPromptDeps({ registry, files: bmoretgifFiles, config: () => configStore.current.config, secrets: frontPageSecrets }, friday),
-      /** A bake (plan cd0de70): only where the config already sends a key, on the keys a make resolves. */
-      bake: {
-        endpoint: (stage, provider, model) => bakeEndpoint(configStore.current.config.bmoretgif?.models, stage, provider, model),
-        run: (options, progress) =>
-          bake(
-            {
-              files: bmoretgifFiles,
-              keys: { gemini: () => geminiKey(configStore.current.config, frontPageSecrets), resolve: (ref) => frontPageSecrets.resolve(ref) },
-              progress,
-            },
-            options,
-          ),
-      },
+      promptDeps: (friday) => cardPromptDeps({ registry, files: bmoretgifFiles, plan: bmoretgifPlan }, friday),
     },
     /**
      * M27's asset fetch, wired here because **the daemon is the only thing that

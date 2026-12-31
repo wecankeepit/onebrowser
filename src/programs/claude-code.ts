@@ -12,7 +12,8 @@
  * (Parsed.stop) and the turn answers `allowance`: usage credits are money. The until is the rejected plan window's.
  */
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { extname, join } from "node:path";
 import { gateIn } from "./gate.ts";
 import { MENTIONS_STAY_TEXT } from "../claude-env.ts";
 import { brief } from "./redact.ts";
@@ -99,6 +100,8 @@ export const PLAN_WORDS =
  */
 const NO_COMMANDS = "--disable-slash-commands";
 
+const PICTURE_TYPES: Readonly<Record<string, string>> = { png: "image/png", webp: "image/webp", gif: "image/gif" };
+
 /** The name the program gives a tool of a claude.ai connector: every character but a letter, a digit, `_` or `-` becomes `_`. */
 export const connectorTool = (connector: string, tool: string): string => `mcp__${`claude.ai ${connector}`.replace(/[^A-Za-z0-9_-]/g, "_")}__${tool}`;
 
@@ -149,7 +152,7 @@ export function claudeArgs(settings: TurnSettings): string[] {
   // is left for --disallowedTools to switch off.
   if (settings.tools.length === 1 && settings.tools[0] === NONE_TOOL) {
     args.push("--tools=", NO_COMMANDS);
-    if (settings.sealed) args.push("--system-prompt", SEALED_PROMPT);
+    if (settings.sealed) args.push("--system-prompt", SEALED_PROMPT, ...(settings.images?.length ? ["--input-format", "stream-json"] : []));
     return args;
   }
   const named = new Set(settings.tools);
@@ -409,5 +412,11 @@ export const claudeAdapter: Adapter = {
   permissions: CLAUDE_PERMISSIONS,
   efforts: CLAUDE_EFFORTS,
   argv: claudeArgs,
+  // No tool opens a picture in a turn without tools, so it is given in the message itself.
+  stdin: ({ sealed, images }, prompt) => {
+    if (!sealed || !images?.length) return undefined;
+    const pictures = images.map((path) => ({ type: "image", source: { type: "base64", media_type: PICTURE_TYPES[extname(path).slice(1).toLowerCase()] ?? "image/jpeg", data: readFileSync(path).toString("base64") } }));
+    return `${JSON.stringify({ type: "user", message: { role: "user", content: [...pictures, { type: "text", text: prompt }] } })}\n`;
+  },
   parser: claudeParser,
 };

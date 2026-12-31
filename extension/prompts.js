@@ -1,15 +1,13 @@
 // onebrowser: the owner's own prompts, read from Google's activity pages and from chatgpt.com (src/seats/prompt-reads.ts), with no AI model.
 //
 // It answers only this extension's own worker, one order at a time, in the tab the worker opened, and what it reads goes to the daemon on this computer alone.
-// It says no reply and no chat's title. Its one click opens a chat from the list by its id; it never scrolls, sends, types, deletes or changes anything.
+// It says no chat's title, and no reply on chatgpt.com; an activity entry goes whole, and the daemon keeps the prompt of it alone. Its one click opens a chat
+// from the list by its id; it never scrolls, sends, types, deletes or changes anything.
 (() => {
   const GOOGLE = location.hostname === "myactivity.google.com";
   if (!GOOGLE && location.hostname !== "chatgpt.com") return;
   const { chats, own, timeShape, CHAT } = globalThis.onebrowserHistory;
   const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-  const SAID = /^(?:Said|Prompted|Asked|Searched for|Sent|Told|Requested|Typed)\b[\s:]*/;
-  /** An entry that tells of something else. */
-  const OTHER = /^(?:Used|Listened|Watched|Visited|Viewed|Created|Played|Gave|Turned|Started|Stopped|Set|Interacted|Selected|Uploaded|Shared)\b/;
   const CUT = /(?:…|\.\.\.)$/;
   /** The most characters of one prompt, and of all in one answer, which is one post to the daemon. */
   const ONE = 200_000;
@@ -24,35 +22,21 @@
     return { text: kept, tooLong: kept.length < text.length };
   };
 
-  const partsOf = (card) => [...card.querySelectorAll("*")].filter((el) => own(el) && !el.closest("button,script,style,noscript,[role=button]") && el.getClientRects().length > 0);
-
   /**
-   * One activity entry; the words beside the prompt (the reply) are only counted. Where the page's own word before a prompt isn't one of those above, the
-   * first words that aren't a time or on many entries (`common`: the product's name) are taken, as "unsure".
+   * One activity entry as its texts stand on it, in the page's order, and the labels of its controls, one of which holds a long prompt whole where the page
+   * cuts it. Which of them is the prompt the daemon decides (`entriesOf`, src/seats/prompt-reads.ts), so that learning more of the page needs no new extension;
+   * it lets the rest go. Past the first few only the length is said.
    */
-  const entry = ({ card, parts }, common) => {
-    const clock = parts.map((el) => (timeShape(own(el)) ? /\b(\d{1,2}:\d\d)\s*([AP]M)?/i.exec(own(el).replace(/[\u202f\u00a0]/g, " ")) : null)).find(Boolean);
-    const said = parts.find((el) => SAID.test(own(el)));
-    const other = parts.find((el) => OTHER.test(own(el)));
-    const guess = said || other ? undefined : parts.find((el) => !common.has(own(el)) && !timeShape(own(el)));
-    const first = said && other ? (said.compareDocumentPosition(other) & 4 ? said : other) : (said ?? other ?? null);
-    const kind = first === null ? (guess ? "unsure" : "unknown") : first === said ? "prompt" : "other";
-    const full = kind === "prompt" ? textOf(said).replace(SAID, "") : guess ? textOf(guess) : "";
-    const { text, tooLong } = take(full);
-    const cut = CUT.test(full);
-    const start = full.replace(CUT, "").trim();
+  const entry = (card) => {
+    const parts = [...card.querySelectorAll("*")].filter((el) => own(el) && !el.closest("button,script,style,noscript") && el.getClientRects().length > 0);
     return {
       id: (card.getAttribute("data-token") ?? "").slice(0, 200) || null,
       date: card.getAttribute("data-date"),
-      time: clock ? `${clock[1]}${clock[2] ? ` ${clock[2].toUpperCase()}` : ""}` : null,
-      kind,
-      verb: kind === "prompt" ? SAID.exec(own(said))[0].replace(/[\s:]+$/, "") : null,
-      text,
-      cut: cut || tooLong,
-      // Whether a control's label on this entry holds more of a cut text than the page shows.
-      labelLonger: cut && start.length > 20 && [...card.querySelectorAll("[aria-label]")].some((el) => { const l = el.getAttribute("aria-label"); const at = l.indexOf(start); return at >= 0 && l.length > at + start.length + 3; }),
-      parts: parts.length,
-      rest: Math.max(0, textOf(card).length - full.length),
+      parts: parts.slice(0, 40).map((el, n) => {
+        const all = textOf(el);
+        return { tag: el.localName, own: own(el).slice(0, 200), time: timeShape(own(el)) !== null, button: el.closest("[role=button]") !== null, chars: all.length, ...(n < 8 ? take(all) : {}) };
+      }),
+      labels: [...new Set([...card.querySelectorAll("[aria-label]")].map((el) => el.getAttribute("aria-label").trim()).filter(Boolean))].slice(0, 12).map((label) => take(label).text),
     };
   };
 
@@ -62,11 +46,7 @@
     entries() {
       if (!GOOGLE) return { refused: true };
       left = ALL;
-      const cards = [...document.querySelectorAll("c-wiz[data-date]")].filter((el) => /^20\d{6}$/.test(el.getAttribute("data-date"))).map((card) => ({ card, parts: partsOf(card) }));
-      const on = new Map();
-      for (const { parts } of cards) for (const words of new Set(parts.map(own))) on.set(words, (on.get(words) ?? 0) + 1);
-      const common = new Set([...on].filter(([, n]) => n >= 3 && n >= cards.length / 4).map(([words]) => words));
-      return { zone: Intl.DateTimeFormat().resolvedOptions().timeZone, entries: cards.map((c) => entry(c, common)) };
+      return { zone: Intl.DateTimeFormat().resolvedOptions().timeZone, cards: [...document.querySelectorAll("c-wiz[data-date]")].filter((el) => /^20\d{6}$/.test(el.getAttribute("data-date"))).map(entry) };
     },
 
     /** The list's chats by id alone, newest first; `pinned` counts those whose place says nothing. */

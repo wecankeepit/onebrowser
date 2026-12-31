@@ -74,3 +74,13 @@ p { margin: 0.4em 0; }
 .filter input[type="number"] { width: 5em; }
 .filter input[type="text"] { flex: 1 1 12em; min-width: 0; }
 .filter button { min-height: 44px; padding: 6px 14px; border: 1px solid var(--text); border-radius: 22px; background: var(--bg); color: var(--text); }
+
+/* A page with its links over it: the picture at its own shape, one to a screen. */
+.sheet { position: relative; width: min(100%, calc((100svh - 16px) * 1000 / 1359)); margin: 0 auto 12px; scroll-margin-top: 8px; }
+.issue-pages .sheet .page { width: 100%; max-height: none; aspect-ratio: auto; margin: 0; background: #000000; }
+/* The home page's cover of a black, phone-shaped edition: no white bars. */
+.pages .cover { aspect-ratio: auto; background: #000000; }
+.over { position: absolute; border-radius: 3px; }
+/* a finger's room round a happening's links */
+[data-card] .over::after { content: ""; position: absolute; inset: -11px -4px; }
+.over:hover, .over:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }

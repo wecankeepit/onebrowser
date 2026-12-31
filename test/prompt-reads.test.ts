@@ -6,7 +6,7 @@ import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it } from "vitest";
 import { PageLine } from "../src/seats/page-line.ts";
 import { LOOKS } from "../src/seats/prompt-look.ts";
-import { changedChats, momentOf, promptFolder, PromptReads, READ_PAGES, registerReadsRoutes, type OwnTurn } from "../src/seats/prompt-reads.ts";
+import { changedChats, entriesOf, momentOf, promptFolder, PromptReads, READ_PAGES, registerReadsRoutes, type OwnTurn } from "../src/seats/prompt-reads.ts";
 import { fnv1a } from "../src/seats/snippets.ts";
 
 const read = (name: string) => readFileSync(new URL(`../extension/${name}`, import.meta.url), "utf8");
@@ -41,16 +41,24 @@ const turn = (n: number, text: string, more = "") => `<div data-turn-key="${id(1
 
 describe("prompts.js", () => {
   it("reads the owner's words of each activity entry, never the reply, and says what it doesn't know", () => {
-    const said = open(ACTIVITY, LOOKS.gemini).order("entries");
-    const e = said["entries"] as Said[];
-    expect(e.map((x) => [x["id"], x["kind"], x["text"], x["time"], x["cut"], x["labelLonger"]])).toEqual([
+    const entries = entriesOf(open(ACTIVITY, LOOKS.gemini).order("entries")["cards"] as Said[]);
+    expect(entries.map((e) => [e.id, e.kind, e.text, e.time, e.cut, e.fromLabel])).toEqual([
       ["t1", "prompt", "what is a quokka?", "8:09 PM", false, false],
       ["t2", "prompt", "turn on the lamp", "10:15 AM", false, false],
       ["t3", "other", "", "8:09 PM", false, false],
-      ["t4", "prompt", "a long question that goes on and…", "8:09 PM", true, true],
+      ["t4", "prompt", "a long question that goes on and on and ends", "8:09 PM", false, true],
       ["t5", "unsure", "Something else", "8:09 PM", false, false],
     ]);
-    expect(JSON.stringify(said)).not.toMatch(/reply about/);
+    expect(JSON.stringify(entries)).not.toMatch(/reply about/);
+  });
+
+  it("takes a cut text whole from a label, across line breaks and without the end all labels share; else it stays cut", () => {
+    const words = ["one long question about lamps", "two long questions about cats", "three long questions about tea"];
+    const cards = words.map((w, n) => card(`c${n}`, `<div>Prompted ${w}\nand…</div><span aria-label="Delete activity item Prompted ${w} and the rest of ${n}, 8:09 PM Gemini Apps"></span>`));
+    const entries = entriesOf(open([...cards, card("c9", "<div>Prompted a question no label holds…</div>")].join(""), LOOKS.gemini).order("entries")["cards"] as Said[]);
+    expect(entries.map((e) => [e.text, e.cut])).toEqual([...words.map((w, n) => [`${w} and the rest of ${n}`, false]), ["a question no label holds…", true]]);
+    // The shapes say places, tags and lengths, and no word of the page.
+    for (const e of entries) expect(e.shape).toMatch(/^prompt (?:label|cut) at 1 of \d+; (?:[a-z]+\*?[@=]?\d+ ?)+; labels (?:=?\d+…? ?)*$/);
   });
 
   it("lists chats by id alone, opens one by its id, and reads the owner's messages with id and place", () => {
@@ -142,13 +150,13 @@ describe("the trial", () => {
     return (o: Said): Said => {
       if (o["do"] === "openPrompts") return (chat = null), { opened: true };
       if (o["do"] === "history") return { at: chat ? "chat" : "list", nodes: 5, chats: state.ids.length, ask: false, chk: false, ...state.look };
-      if (o["what"] === "entries") return { zone: "America/New_York", entries: state.entries };
+      if (o["what"] === "entries") return { zone: "America/New_York", cards: state.entries };
       if (o["what"] === "list") return { zone: "America/New_York", ids: state.ids, pinned: 0 };
       if (o["what"] === "open") return (chat = String(o["id"])), { clicked: true };
       return { chat, turns: 1, empty: 0, messages: [{ id: chat!.replace(/^0/, "a"), position: 1, text: `${SECRET} of ${chat}`, cut: false, beside: 0 }] };
     };
   };
-  const entry = (n: number, more: Said = {}): Said => ({ id: `t${n}`, date: "20261230", time: `${n}:09 PM`, kind: "prompt", text: `${SECRET} ${n}`, cut: false, rest: 9, ...more });
+  const entry = (n: number, more: Said = {}): Said => ({ id: `t${n}`, date: "20261230", parts: [{ tag: "div", own: `Said ${more["text"] ?? `${SECRET} ${n}`}`, chars: 12 }, { tag: "div", own: `${n}:09 PM •`, time: true, chars: 9 }], labels: [], ...more });
 
   it("does nothing until it is started, once ever", async () => {
     const s = setUp(site({ entries: [entry(1)], ids: [id(1)] }));
@@ -209,6 +217,19 @@ describe("the trial", () => {
     const before = s.opened().length;
     await expect(s.reads.tick()).rejects.toThrow(/another account/);
     expect(s.opened()).toHaveLength(before);
+  });
+
+  it("knows a prompt again that was cut at the last read, by its place alone, and that is no gap", async () => {
+    const long = (text: string) => entry(1, { text });
+    const state = { entries: [long(`${SECRET} and more…`)], ids: [id(1)] };
+    const s = setUp(site(state));
+    s.reads.start();
+    await s.reads.tick();
+    s.at(new Date(2027, 0, 1, 3, 0));
+    state.entries = [entry(2), { ...long(`${SECRET} and more words`), id: "other" }];
+    await s.reads.tick();
+    expect(s.files("gemini")[1]).toMatchObject({ reachedLast: true, counts: { new: 1, both: 1, sameId: 0 } });
+    expect(JSON.stringify(s.reads.status())).not.toContain(SECRET);
   });
 
   it("knows the daemon's own turn by its checksum, or by time and length", async () => {

@@ -1,10 +1,11 @@
 /**
  * The settings a press on this computer writes, one at a time, with the rest of the file left as it is: `daemon.ui_identity.tailscale_user` (card TS1),
- * `only_computer: false` (card lw-third-computer) and `seats.bridge` ("Connect" and "Disconnect", src/seats/bridge/connect.ts).
+ * `only_computer: false` (card lw-third-computer), `ask.in_chrome` (src/ask/in-chrome.ts) and `seats.bridge` ("Connect" and "Disconnect", src/seats/bridge/connect.ts).
  */
 import { chmod, mkdir, readFile, realpath, rename, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { isMap, isScalar, parseDocument } from "yaml";
+import { isMap, isScalar, isSeq, parseDocument } from "yaml";
+import type { AskSite } from "../ask/order.ts";
 import { parseConfig } from "./load.ts";
 import type { ServiceConfig } from "../seats/bridge/connect.ts";
 import type { ConfigStore } from "./store.ts";
@@ -48,6 +49,20 @@ export function withoutService(text: string): string {
   return doc.toString({ lineWidth: 0 });
 }
 
+/** `ask.in_chrome` with the site, or without it. */
+export function withAskSite(text: string, site: AskSite, on: boolean): string {
+  const doc = parseDocument(text);
+  if (doc.errors.length > 0) throw new Error("the settings file can't be read as it is");
+  const at = doc.getIn(["ask", "in_chrome"]);
+  const now = isSeq(at) ? at.items.map((item) => String(isScalar(item) ? item.value : item)) : [];
+  const next = [...now.filter((one) => one !== site), ...(on ? [site] : [])];
+  if (!isMap(doc.getIn(["ask"]))) doc.setIn(["ask"], doc.createNode({}));
+  if (next.length) doc.setIn(["ask", "in_chrome"], doc.createNode(next));
+  else doc.deleteIn(["ask", "in_chrome"]);
+  return doc.toString({ lineWidth: 0 });
+}
+
+export const writeAskSite = (store: ConfigStore, site: AskSite, on: boolean): Promise<void> => write(store, (text) => withAskSite(text, site, on));
 export const writeService = (store: ConfigStore, service: ServiceConfig): Promise<void> => write(store, (text) => withService(text, service), true);
 export const writeWithoutService = (store: ConfigStore): Promise<void> => write(store, withoutService, true);
 export const writeOwner = (store: ConfigStore, login: string): Promise<void> => write(store, (text) => withOwner(text, login));

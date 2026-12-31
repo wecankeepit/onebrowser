@@ -76,6 +76,10 @@ export interface SeatRequestDeps {
   puttingBack?: () => boolean;
   /** The runner is held, or something waits for it: a request that only onebrowser's code may work is then left untaken. Absent, never. */
   busy?: () => boolean;
+  /** Contract chrome-accounts §2: whether sites can have lines of their own now; the site whose line a request goes in; whether a turn is on a site. Absent, one request at a time. */
+  lanes?: () => boolean;
+  laneOf?: (request: SeatTurnRequest) => SeatSite | null;
+  siteBusy?: (site: SeatSite) => boolean;
   /** Card P1d: the site of an open run (`running`, or `timeout` with its late visit owed) this node has in its store, else null. */
   runSite?: (run: string) => SeatSite | null;
 }
@@ -151,6 +155,9 @@ export class SeatRequests {
   /** Card P1c: when this node first looked at each open request that names a site it does not hold first (the 20 s wait runs from there). */
   readonly #firstSeen = new Map<string, number>();
   #running = false;
+  /** The sites whose own line works a request now, beside the runner's (contract chrome-accounts §2). */
+  readonly #lanes = new Set<SeatSite>();
+  #looking = false;
   #started = false;
   /** Card P1d: each node's last answer of "gone", with when it was read. */
   readonly #gone = new Map<string, { at: number; gone: boolean }>();
@@ -162,7 +169,7 @@ export class SeatRequests {
   }
 
   get running(): boolean {
-    return this.#running;
+    return this.#running || this.#lanes.size > 0;
   }
 
   /** The poll's loop, from now. */
@@ -171,7 +178,11 @@ export class SeatRequests {
     this.#started = true;
     const loop = async () => {
       // A turn that breaks must neither end the process nor the loop; the request's lease lapses and the sweep answers it.
-      await this.poll().catch((error: unknown) => this.#error(`the request poll broke: ${error instanceof Error ? error.name : "unknown"}`));
+      const broke = (error: unknown) => this.#error(`the request poll broke: ${error instanceof Error ? error.name : "unknown"}`);
+      const job = await this.#look().catch(broke);
+      // Where a site has a line of its own, the next request is looked for while this one is worked.
+      const done = job?.work.catch(broke);
+      if (this.#deps.lanes?.() !== true) await done;
       this.#schedule(() => void loop(), this.#now() < this.#hotUntil ? POLL_HOT_MS : POLL_IDLE_MS);
     };
     this.#schedule(() => void loop(), POLL_IDLE_MS);
@@ -230,13 +241,43 @@ export class SeatRequests {
 
   /** One look for an open request, and the turn if there is one. */
   async poll(): Promise<void> {
-    // Card V4: with every site another node's, nothing is asked at all, whatever Chrome runs here.
-    if (this.#running || !this.#deps.taking() || SEAT_SITES.every((site) => this.#elsewhere(site))) return;
+    await (await this.#look())?.work;
+  }
+
+  /** The site whose own line works a document's request, or null for the runner's: read as it is when it is taken. */
+  #laneOf(doc: FirestoreDocument): SeatSite | null {
+    if (!this.#deps.laneOf || this.#deps.lanes?.() !== true || doc.data["route"] !== "seat" || isCheck(doc.data)) return null;
+    const request = seatRequestFrom({ ...(doc.data["body"] as Record<string, unknown>), request_id: "looked at" }, this.#now());
+    return typeof request === "string" ? null : this.#deps.laneOf(request);
+  }
+
+  /** Whether the line a document's request goes in is free. */
+  #free(doc: FirestoreDocument): boolean {
+    const lane = this.#laneOf(doc);
+    if (lane) return !this.#lanes.has(lane) && this.#deps.siteBusy?.(lane) !== true;
     // Card EA1: the answer of the last turn went out as soon as it was read; the page is still being put back, and nothing is taken until it is.
-    if (this.#deps.puttingBack?.() === true) return;
+    if (this.#running || this.#deps.puttingBack?.() === true) return false;
+    const named = sitesInOrder(doc.data);
+    if (named.length > 0 && named.every((site) => this.#lanes.has(site))) return false;
+    return !(codeOnly(doc.data) && this.#deps.busy?.() === true);
+  }
+
+  async #look(): Promise<{ work: Promise<void> } | null> {
+    // Card V4: with every site another node's, nothing is asked at all, whatever Chrome runs here.
+    if (this.#looking || !this.#deps.taking() || SEAT_SITES.every((site) => this.#elsewhere(site))) return null;
+    if ((this.#running || this.#deps.puttingBack?.() === true) && this.#deps.lanes?.() !== true) return null;
+    this.#looking = true;
+    try {
+      return await this.#find();
+    } finally {
+      this.#looking = false;
+    }
+  }
+
+  async #find(): Promise<{ work: Promise<void> } | null> {
     const session = this.#deps.session();
-    if (!session) return;
-    if (!(await this.#deps.chromeRunning().catch(() => false))) return;
+    if (!session) return null;
+    if (!(await this.#deps.chromeRunning().catch(() => false))) return null;
     let open: FirestoreDocument[];
     try {
       const looked = (await session.store.where(`users/${session.owner}/bridge/v1`, "requests", "status", "open", POLL_LOOK)).filter((d) => !isProgramDocument(d.data) && d.data["route"] !== "video" && d.data["route"] !== "speech");
@@ -244,21 +285,25 @@ export class SeatRequests {
       for (const d of looked) if ((this.#deps.leases?.mine(d.data) ?? true) || (await this.#goneCheck(d))) open.push(d);
     } catch (error) {
       this.#error(error instanceof BridgeError ? error.message : "the request query failed");
-      return;
+      return null;
     }
     // Asked after the query too: a hold may have gone while it ran.
-    open = open.filter((d) => this.#ours(d) && !(codeOnly(d.data) && this.#deps.busy?.() === true));
-    if (!open.length) return;
+    open = open.filter((d) => this.#ours(d) && this.#free(d));
+    const next = open[0];
+    if (!next) return null;
     for (const path of this.#claimed) if (!open.some((d) => d.path === path)) this.#claimed.delete(path);
-    this.#running = true;
+    const lane = this.#laneOf(next);
+    if (lane) this.#lanes.add(lane);
+    else this.#running = true;
     const ended = this.#deps.underWay?.("seat request");
-    try {
-      await this.#take(session.store, open[0]!);
-    } finally {
-      ended?.();
-      this.#claimed.delete(open[0]!.path);
-      this.#running = false;
-    }
+    return {
+      work: this.#take(session.store, next).finally(() => {
+        ended?.();
+        this.#claimed.delete(next.path);
+        if (lane) this.#lanes.delete(lane);
+        else this.#running = false;
+      }),
+    };
   }
 
   async #take(store: BridgeFirestore, doc: FirestoreDocument): Promise<void> {

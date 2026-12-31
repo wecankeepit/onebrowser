@@ -144,6 +144,7 @@ describe("every route there is", () => {
     "GET /ui/feed.html",
     "GET /ui/bmoretgif.html",
     "GET /ui/keys.html",
+    "GET /ui/chrome.html",
     "GET /ui/idle",
     "GET /ui/live/:profile",
     "GET /ui/reading/:session",

@@ -17,6 +17,7 @@
  */
 import { CLOSE_WAIT_MS, type PageLine, type PageAnswer, type PageOrder, type PageRecipe, type PageSaid, type PageTab } from "./page-line.ts";
 import type { SeatSite } from "./catalog.ts";
+import { OTHER_ACCOUNT, readWho, type Look } from "./chrome-accounts.ts";
 import type { SeatSelection } from "./resolve.ts";
 import { canon, compose, fnv1a, gateForm, stripWrapper } from "./snippets.ts";
 import { SITE_DRIVERS, type SiteDriver } from "./sites.ts";
@@ -25,6 +26,11 @@ import { buttonReads, LIMIT_WORDS, shows, siteErrorIn, stripStepLines, wordsOf, 
 /** The sites this driver knows; config (`seats.page_driver`) switches each on. */
 export const PAGE_SITES = ["gemini.google.com", "chatgpt.com", "claude.ai"] as const satisfies readonly SeatSite[];
 export const PAGE_MODES = ["chat"] as const;
+/**
+ * The sites whose turns by code run beside Claude's driver on other sites, each in a line of its own (contract chrome-accounts §2). Not claude.ai: a turn there
+ * sets a switch of the whole account first, which has to be put back by Claude's driver where that fails.
+ */
+export const LANE_SITES: readonly SeatSite[] = ["gemini.google.com", "chatgpt.com"];
 /** Whether a site's button names its model, so that a request naming one can be judged by it. ChatGPT's shows the effort alone. */
 export const NAMES_ITS_MODEL: Readonly<Record<SeatSite, boolean>> = { "gemini.google.com": true, "chatgpt.com": false, "claude.ai": true };
 
@@ -59,11 +65,13 @@ export const KNOWN_CONTROLS = ["Open input menu", "Dictate"] as const;
  * What this driver needs of a page beyond the site's recipe (sites.ts). Gemini's was measured. On the other two, `known` is the interface's usual labels, not
  * yet seen from here: a control under any other name ends the try before anything is typed, and its label is said in the event, for this list.
  */
-const PAGE_OF: Readonly<Record<SeatSite, Pick<PageRecipe, "bar" | "writing" | "temporaryOn" | "temporaryMore" | "temporaryQuery" | "menu"> & { known: readonly string[] }>> = {
+const PAGE_OF: Readonly<Record<SeatSite, Pick<PageRecipe, "account" | "bar" | "writing" | "temporaryOn" | "temporaryMore" | "temporaryQuery" | "menu"> & { known: readonly string[] }>> = {
   // The site's `streaming` rule asks for this same bar, which is also what its `clutter` leaves out of the text.
-  "gemini.google.com": { bar: SITE_DRIVERS["gemini.google.com"].clutter, writing: null, temporaryOn: TEMPORARY_ON, known: KNOWN_CONTROLS },
-  "chatgpt.com": { bar: null, writing: null, temporaryOn: "Temporary chat", temporaryQuery: "temporary-chat=true", known: ["Add files", "Add photos", "Attach", "Dictate", "Start dictation", "Start voice", "Use voice", "Voice"] },
+  // Google's own bar names the account by its address, on every page. The other two are guesses until seen: a profile button that shows a name.
+  "gemini.google.com": { account: { controls: 'a[href*="accounts.google.com"][aria-label*="@"],[aria-label^="Google Account"]', names: false }, bar: SITE_DRIVERS["gemini.google.com"].clutter, writing: null, temporaryOn: TEMPORARY_ON, known: KNOWN_CONTROLS },
+  "chatgpt.com": { account: { controls: '[data-testid="accounts-profile-button"],[data-testid="profile-button"]', names: true }, bar: null, writing: null, temporaryOn: "Temporary chat", temporaryQuery: "temporary-chat=true", known: ["Add files", "Add photos", "Attach", "Dictate", "Start dictation", "Start voice", "Use voice", "Voice"] },
   "claude.ai": {
+    account: { controls: '[data-testid="user-menu-button"]', names: true },
     bar: null,
     writing: '[data-is-streaming="true"]',
     temporaryOn: "You’re incognito",
@@ -78,6 +86,7 @@ export function recipeOf(d: SiteDriver): PageRecipe {
   const of = PAGE_OF[d.site];
   return {
     home: new URL(d.home).pathname,
+    account: of.account,
     box: d.box,
     send: d.send,
     stop: d.stop,
@@ -139,6 +148,8 @@ export interface PageJob {
   siblings?: readonly Sibling[];
   /** Where the site has a switch of the whole account that a turn needs off (sites.ts, `actingOffForAccount`): its mark kept before it is clicked, and cleared once it reads on again. */
   ownSwitch?: { mark: () => Promise<void>; clear: () => void };
+  /** Which account the page is in to, looked at before anything is typed: the key for its mark, whether one was read there before, and what is said of it (src/seats/chrome-accounts.ts). */
+  accounts?: { key: string; reads: (chrome: string | null) => boolean; saw: (chrome: string | null, look: Look) => "out" | "other" | null };
   /** The request's chat is an ordinary one; else a temporary one is turned on. */
   ordinary: boolean;
   deadline: number;
@@ -279,6 +290,23 @@ export async function pageTurn(job: PageJob): Promise<{ outcome: SessionOutcome;
     if ((!flag(said, "form") && d.site === "gemini.google.com") || count(said, "other") > 0) throw stop("failed", `the controls beside ${d.site}'s prompt box are not the ones onebrowser knows, so whether one of its tools is on is not known`);
   };
 
+  /** Signed in to another account than the owner's own, the page is left before anything is typed. What can't be read stops nothing. */
+  const itsAccount = async () => {
+    const { accounts } = job;
+    // An extension from before 0.7.0 doesn't know the order, and its Chrome has no name.
+    if (!accounts || tab!.chrome === null) return;
+    for (let looks = accounts.reads(tab!.chrome) ? STILL_LOOKS : 1; looks > 0; looks--) {
+      const who = readWho((await ask({ do: "who", page, key: accounts.key })).said, accounts.key);
+      counts["pageAccount"] = who.mark ? 1 : 0;
+      if (who.mark || looks === 1) {
+        if (accounts.saw(tab!.chrome, { is: "in", ...who }) !== "other") return;
+        counts["pageOtherAccount"] = 1;
+        throw stop("auth_required", `the owner's Chrome here is signed in to ${OTHER_ACCOUNT} on ${d.site}`, false);
+      }
+      await wait(READ_EVERY_MS);
+    }
+  };
+
   /** The account's own switch: read in the tools menu, set where it isn't as wanted, read again, the menu closed. What it was, or null where it couldn't be told or set. */
   let switched = false;
   /** Another tool or connector seen on in that menu which may not be: what it would let the answer reach isn't known, so the other driver judges it. */
@@ -341,7 +369,7 @@ export async function pageTurn(job: PageJob): Promise<{ outcome: SessionOutcome;
       started = now();
     };
     if (!line.present) throw stop("unavailable", "the owner's Chrome is not open, or onebrowser's extension is not loaded in it");
-    tab = line.offer();
+    tab = line.offer(d.site);
     const opened = await ask({ do: "open", url: d.home }, TAKE_MS);
     if (!opened.said) throw stop("unavailable", "the owner's Chrome is not open, or onebrowser's extension there did not take the turn");
     if (!flag(opened.said, "opened")) throw stop("unavailable", "the owner's Chrome is not open with a window a tab could be opened in");
@@ -351,6 +379,7 @@ export async function pageTurn(job: PageJob): Promise<{ outcome: SessionOutcome;
     let said = await read(READY_MS, (r) => flag(r, "box") && button(r) !== "");
     if (!said) throw stop("failed", `${d.site}'s page did not show its prompt box and its model button`);
     asExpected(said);
+    await itsAccount();
     status("opened");
     lap("pageReady");
     if (!job.ordinary && !flag(said, "temp")) {

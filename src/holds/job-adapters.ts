@@ -14,6 +14,7 @@ import { exportChat, startCarrying, takeChat } from "../payments/chat-carry.ts";
 import { allPages } from "../payments/providers.ts";
 import { PaygReadings } from "../payments/readings.ts";
 import { spendDay } from "../payments/spend.ts";
+import { takePlanCredit } from "../payments/plan-credit.ts";
 import { exportBattery, takeBattery, type BatteryCarryStore } from "../programs/battery/carried.ts";
 import { CARRIED_MAX_BYTES, carriedOf, takeCarried, type CarriedCatalog, type TakeTables } from "../seats/carried.ts";
 import { SEAT_SITES, type SeatSite } from "../seats/catalog.ts";
@@ -201,7 +202,7 @@ export function bmoretgifAdapter(deps: { store: Store }): JobAdapter {
 
 type PaymentsStore = Pick<
   Store,
-  "paymentsChat" | "paymentsChatItems" | "cutChat" | "takePaymentsChat" | "takeChatItem" | "paygAccounts" | "paygAccount" | "insertPaygAccount" | "updatePaygAccount" | "deletePaygAccount" | "setPaygCheck" | "paygSubscriptions" | "paygSubscription" | "insertPaygSubscription" | "updatePaygSubscription" | "deletePaygSubscription" | "paygMonthCaps" | "paymentsScheme" | "savePaymentsScheme" | "paygSpentOn" | "paygSpentSince" | "paygSpentFrom" | "paygSpendCursor" | "paygSealed" | "markPaygUnsealed" | "paygPageStates" | "paygPageState" | "notePaygPageVisit" | "paygChoices" | "setPaygChoice" | "latestPaygReading" | "addPaygReading" | "paygReadings" | "latestPlanCredit" | "addPlanCreditReading"
+  "paymentsChat" | "paymentsChatItems" | "cutChat" | "takePaymentsChat" | "takeChatItem" | "paygAccounts" | "paygAccount" | "insertPaygAccount" | "updatePaygAccount" | "deletePaygAccount" | "setPaygCheck" | "paygSubscriptions" | "paygSubscription" | "insertPaygSubscription" | "updatePaygSubscription" | "deletePaygSubscription" | "paygMonthCaps" | "paymentsScheme" | "savePaymentsScheme" | "paygSpentOn" | "paygSpentSince" | "paygSpentFrom" | "paygSpendCursor" | "paygSealed" | "markPaygUnsealed" | "paygPageStates" | "paygPageState" | "notePaygPageVisit" | "paygChoices" | "setPaygChoice" | "latestPaygReading" | "addPaygReading" | "paygReadings" | "latestPlanCredit" | "paygPlanReadings" | "addPlanCreditReading"
 >;
 
 /** Card PC1: per store, the count of texts left out for looking like a key that was last said (said again only when it changes; never a text). */
@@ -283,7 +284,7 @@ export function paymentsAdapter(deps: PaymentsAdapterDeps): JobAdapter {
     return cleanState(
       {
         cursor: store.paygSpendCursor(),
-        planCredit: split ? { plan: "nous", at: split.at, planCredit: split.subscriptionUsd, topUp: split.topupUsd } : null,
+        planCredit: split ? { plan: "nous", at: split.at, planCredit: split.subscriptionUsd, topUp: split.topupUsd, ...(split.spentPeriodUsd !== null ? { spent: split.spentPeriodUsd } : {}), ...(split.grantedUsd != null ? { granted: split.grantedUsd } : {}) } : null,
         accounts,
         subscriptions: Object.fromEntries(spread(store.paygSubscriptions()).map((r) => [r.id, r])),
         scheme: scheme ? { ...scheme, caps: store.paygMonthCaps() } : null,
@@ -407,11 +408,7 @@ export function paymentsAdapter(deps: PaymentsAdapterDeps): JobAdapter {
         applied += 1;
       }
       for (const [id, facts] of Object.entries(theirs.env)) applied += applyReading(id, facts.reading);
-      if (theirs.planCredit && theirs.planCredit.at > (store.latestPlanCredit("nous")?.at ?? "")) {
-        const { at, planCredit, topUp } = theirs.planCredit;
-        store.addPlanCreditReading({ provider: "nous", at, subscriptionUsd: planCredit, topupUsd: topUp, spentPeriodUsd: null });
-        applied += 1;
-      }
+      if (theirs.planCredit && takePlanCredit(store, theirs.planCredit)) applied += 1;
       // A copy an earlier holder deleted after this node wrote it is gone: this node's record says so, and writes it again only if the
       // account, as now applied, is still shared and usable.
       for (const row of store.paygSealed()) {

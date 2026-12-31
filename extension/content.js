@@ -1,4 +1,4 @@
-// onebrowser handoff: the content script, on the three seat sites only.
+// onebrowser: the content script, on the three seat sites only.
 //
 // The seat driver's page code posts {onebrowser: "attach", ref, n} to this window. The ref is one the daemon issued for
 // this turn's file; it is passed to the extension's own frame (bridge.html), which fetches the bytes from the daemon, and
@@ -12,7 +12,7 @@
 // page removes, or a stream that breaks after bytes arrived, is followed by a new frame asking the daemon for the rest from the
 // offset held here (at most 12 frames a file, each having to advance but for two forgiven); data-onebrowser-cuts holds "<frames removed>,<streams broken>".
 (() => {
-  const VERSION = "0.6.0";
+  const VERSION = "0.7.2";
   const ROOT = document.documentElement;
   const REF = /^[0-9a-f]{32}$/;
   const BRIDGE = chrome.runtime.getURL("bridge.html");

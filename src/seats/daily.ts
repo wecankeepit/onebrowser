@@ -54,6 +54,11 @@ export async function dailyTest(deps: DailyTestDeps, site: SeatSite, stored: boo
     const part = catalog ? levelFailure(catalog, choice) : "mode";
     if (part) return skip(`level 1 does not hold against its catalog (${part})`);
   }
+  // The test's temporary chat is refused there on every day a connector of the account is on: that says nothing of whether the site can be asked.
+  if ((asFound ? mode0! : catalog!.modes.find((m) => m.id === choice!.mode))?.refusing?.unless === "acting") {
+    deps.note(site, null);
+    return skip("a connector of the owner's account is on, which this test's temporary chat can't have; questions there run in an ordinary chat");
+  }
   // Peers first: a turn running or waiting, or a make, holds the test back; after DAILY_WAIT_MS it is skipped.
   const until = now().getTime() + DAILY_WAIT_MS;
   while (deps.busy()) {

@@ -48,6 +48,8 @@ interface Key {
   /** Google: date and time. ChatGPT: chat and position. */
   at: string;
   fnv: number;
+  /** Not whole; absent in what a read before 0.7.2 left. */
+  cut?: boolean;
 }
 
 /** What a site's last good read left for the next one. */
@@ -95,6 +97,8 @@ export interface ReadReport {
   finished: boolean;
   why: string | null;
   counts: Record<string, number>;
+  /** Google: how the entries are built that weren't surely known, or were cut: places, tags and lengths, and on how many entries. */
+  shapes?: [string, number][];
   /** Whether the newest prompt of the last read was found again; null where there was none. False is a gap. */
   reachedLast: boolean | null;
 }
@@ -149,6 +153,71 @@ export function momentOf(date: string | null, time: string | null): number | nul
   if (!d || !t) return null;
   const hour = t[3] ? (Number(t[1]) % 12) + (t[3] === "P" ? 12 : 0) : Number(t[1]);
   return new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), hour, Number(t[2])).getTime();
+}
+
+const SAID = /^(?:Said|Prompted|Asked|Searched for|Sent|Told|Requested|Typed)\b[\s:]*/;
+/** An entry that tells of something else. */
+const OTHER = /^(?:Used|Listened|Watched|Visited|Viewed|Created|Played|Gave|Turned|Started|Stopped|Set|Interacted|Selected|Uploaded|Shared)\b/;
+const CUT = /\s*(?:…|\.\.\.)$/;
+const flat = (t: string) => t.replace(/[\s\u00a0\u202f]+/g, " ").trim();
+const ten = (n: number) => Math.round(n / 10) * 10;
+
+export interface Entry {
+  id: string | null;
+  date: string | null;
+  time: string | null;
+  kind: "prompt" | "unsure" | "other" | "unknown";
+  text: string;
+  cut: boolean;
+  /** The text was whole in a control's label alone. */
+  fromLabel: boolean;
+  shape: string;
+}
+
+/**
+ * The page's entries, each with the owner's words alone; everything else on it (the reply) ends here. The prompt is what follows the page's own word for one.
+ * Where none of those words is known, it's the first text that isn't a time or on many entries, and `unsure`. A text the page cuts is taken from the label
+ * that begins with the same words, without the end that all such labels share.
+ */
+export function entriesOf(cards: readonly PageSaid[]): Entry[] {
+  const all = cards.map((card) => {
+    const parts = rows(card["parts"]).map((p) => ({ tag: /^[a-z][a-z0-9-]{0,20}$/.test(text(p["tag"])) ? text(p["tag"]) : "x", own: text(p["own"]), text: text(p["text"]) || text(p["own"]), time: p["time"] === true, button: p["button"] === true, chars: count(p["chars"]), tooLong: p["tooLong"] === true }));
+    return { card, parts, labels: (Array.isArray(card["labels"]) ? card["labels"] : []).map(text).map(flat).filter(Boolean) };
+  });
+  const on = new Map<string, number>();
+  for (const { parts } of all) for (const words of new Set(parts.map((p) => p.own))) on.set(words, (on.get(words) ?? 0) + 1);
+  const common = (words: string) => (on.get(words) ?? 0) >= Math.max(3, all.length / 4);
+  const read = all.map(({ card, parts, labels }) => {
+    const said = parts.findIndex((p) => SAID.test(p.own));
+    const other = parts.findIndex((p) => OTHER.test(p.own) && !p.button);
+    const guess = parts.findIndex((p) => !p.time && !common(p.own));
+    const kind: Entry["kind"] = said >= 0 && (other < 0 || said < other) ? "prompt" : other >= 0 ? "other" : guess >= 0 ? "unsure" : "unknown";
+    const at = kind === "prompt" ? said : kind === "unsure" ? guess : -1;
+    const words = at < 0 ? "" : kind === "prompt" ? parts[at]!.text.replace(SAID, "") : parts[at]!.text;
+    const cut = CUT.test(words) || parts[at]?.tooLong === true;
+    const start = flat(words.replace(CUT, ""));
+    const label = cut && start.length >= 12 ? labels.filter((l) => l.includes(start)).map((l) => l.slice(l.indexOf(start))).sort((a, b) => b.length - a.length)[0] : undefined;
+    const clock = parts.filter((p) => p.time).map((p) => /\b(\d{1,2}:\d\d)\s*([AP]M)?/i.exec(p.own.replace(/[\u202f\u00a0]/g, " "))).find((m) => m !== null);
+    return { card, parts, labels, kind, at, words, cut, start, label: label !== undefined && label.length > start.length + 3 ? label : undefined, time: clock ? `${clock[1]}${clock[2] ? ` ${clock[2].toUpperCase()}` : ""}` : null };
+  });
+  // What all labels end with is the page's own; three at least, or it could be the owner's.
+  const long = [...new Set(read.flatMap((r) => (r.label ? [r.label] : [])))];
+  let tail = long.length >= 3 ? long[0]! : "";
+  for (const l of long) while (tail && !l.endsWith(tail)) tail = tail.slice(1);
+  if (tail.length < 3) tail = "";
+  return read.map((r) => {
+    const whole = r.label?.slice(0, r.label.length - tail.length).trim();
+    return {
+      id: some(r.card["id"]),
+      date: some(r.card["date"]),
+      time: r.time,
+      kind: r.kind,
+      text: whole ?? r.words,
+      cut: whole === undefined ? r.cut : CUT.test(whole),
+      fromLabel: whole !== undefined,
+      shape: `${r.kind}${r.cut ? (whole === undefined ? " cut" : CUT.test(whole) ? " label-cut" : " label") : ""} at ${r.at} of ${r.parts.length}; ${r.parts.slice(0, 6).map((p) => `${p.tag}${p.button ? "*" : ""}${p.time ? "@" : common(p.own) ? "=" : ""}${ten(p.chars)}`).join(" ")}; labels ${r.labels.slice(0, 5).map((l) => `${common(l) ? "=" : ""}${ten(l.length)}${CUT.test(l) ? "…" : ""}`).join(" ")}`,
+    };
+  });
 }
 
 export class PromptReads {
@@ -272,22 +341,18 @@ export class PromptReads {
     found.why = await settled(() => true);
     if (found.why) return;
     const said = await ask({ do: "prompts", what: "entries" });
-    if (!Array.isArray(said?.["entries"])) return void (found.why = "the page's entries could not be read");
+    if (!Array.isArray(said?.["cards"])) return void (found.why = "the page's entries could not be read (an extension before 0.7.2, perhaps)");
     found.zone = some(said["zone"]);
-    const entries = rows(said["entries"]);
-    const own = entries.filter((e) => e["kind"] === "prompt" || e["kind"] === "unsure");
+    const entries = entriesOf(rows(said["cards"]));
+    const own = entries.filter((e) => e.kind === "prompt" || e.kind === "unsure");
     for (const e of own) {
-      const prompt = { id: some(e["id"]), chat: null, position: null, text: text(e["text"]), cut: e["cut"] === true, date: some(e["date"]), time: some(e["time"]), beside: 0, sure: e["kind"] === "prompt" };
-      found.prompts.push({ ...prompt, between: [last?.at ?? null, started.toISOString()], seen: false, turn: null });
+      found.prompts.push({ id: e.id, chat: null, position: null, text: e.text, cut: e.cut, date: e.date, time: e.time, beside: 0, sure: e.kind === "prompt", between: [last?.at ?? null, started.toISOString()], seen: false, turn: null });
     }
-    found.counts = {
-      entries: entries.length,
-      other: entries.filter((e) => e["kind"] === "other").length,
-      unsure: own.filter((e) => e["kind"] === "unsure").length,
-      unknown: entries.filter((e) => e["kind"] === "unknown").length,
-      labelLonger: own.filter((e) => e["labelLonger"] === true).length,
-      withoutWordsBeside: own.filter((e) => count(e["rest"]) < 12).length,
-    };
+    const kinds = (kind: Entry["kind"]) => entries.filter((e) => e.kind === kind).length;
+    found.counts = { entries: entries.length, other: kinds("other"), unsure: kinds("unsure"), unknown: kinds("unknown"), fromLabel: own.filter((e) => e.fromLabel).length };
+    const shapes = new Map<string, number>();
+    for (const e of entries) if (e.kind !== "prompt" || e.cut || e.fromLabel) shapes.set(e.shape, (shapes.get(e.shape) ?? 0) + 1);
+    found.shapes = [...shapes].sort((x, y) => y[1] - x[1]).slice(0, 25);
     if (!entries.length) found.why = "the page showed no entry";
     else if (!own.length) found.why = "no entry was known as a prompt";
   }
@@ -343,8 +408,9 @@ export class PromptReads {
   /** The read's file, its report, and what the next read needs of it. */
   #keep(site: ReadSite, found: Found, trial: Trial, started: Date): void {
     const last = trial.kept[site] ?? null;
-    const keyOf = (p: Prompt): Key => ({ id: p.id, at: p.chat ? `${p.chat} ${p.position}` : `${p.date} ${p.time}`, fnv: fnv1a(p.text) });
-    const same = (a: Key, b: Key) => a.at === b.at && a.fnv === b.fnv;
+    const keyOf = (p: Prompt): Key => ({ id: p.id, at: p.chat ? `${p.chat} ${p.position}` : `${p.date} ${p.time}`, fnv: fnv1a(p.text), cut: p.cut });
+    // One that was cut at either read may stand whole at the other: then its place alone tells.
+    const same = (a: Key, b: Key) => a.at === b.at && (a.fnv === b.fnv || (site !== "chatgpt" && ((a.id !== null && a.id === b.id) || a.cut !== false || b.cut !== false)));
     const keys = found.prompts.map(keyOf);
     const before = last?.keys ?? [];
     const turns = this.#deps.ownTurns(new Date(started.getTime() - 40 * 24 * 3_600_000)).filter((t) => t.site === (site === "chatgpt" ? "chatgpt.com" : "gemini.google.com"));
@@ -376,6 +442,7 @@ export class PromptReads {
         both: both.length,
         sameId: both.filter(([b, k]) => b.id !== null && b.id === k.id).length,
       },
+      ...(found.shapes ? { shapes: found.shapes } : {}),
       reachedLast: found.reachedLast,
     };
     const stamp = started.toISOString().replace(/[-:]|\.\d+/g, "");
@@ -399,6 +466,7 @@ interface Found {
   reachedLast: boolean | null;
   why: string | null;
   zone?: string | null;
+  shapes?: [string, number][];
   order?: string[];
 }
 

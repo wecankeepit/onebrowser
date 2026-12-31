@@ -1378,8 +1378,8 @@ const partsStamp = document.querySelector('meta[name="onebrowser-parts"]');
 const seatsHas = (part) => !partsStamp || partsStamp.content.split(" ").includes(part);
 /** A part that is not set up is not asked for; it reads as the daemon's own 503 would. */
 const seatsPart = (part, path) => (seatsHas(part) ? seatsCall(path) : Promise.resolve({ status: 503, body: null }));
-/** A link at the top is there only where what it opens is set up here. */
-for (const [id, part] of [["link-front", "front"], ["link-payments", "payments"], ["link-keys", "bridge"]]) {
+/** A line that opens a page of its own is there only where what it opens is set up here. */
+for (const [id, part] of [["link-front", "front"], ["link-payments", "payments"], ["link-keys", "bridge"], ["link-bmoretgif", "bmoretgif"]]) {
   const link = el(id);
   if (link) link.hidden = !seatsHas(part);
 }

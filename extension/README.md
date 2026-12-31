@@ -1,7 +1,9 @@
-# onebrowser handoff (card x1)
+# onebrowser, the extension (card x1; called "onebrowser handoff" before 0.7.0)
 
-A Manifest V3 extension for your Chrome, with four jobs: handing a turn's files to the page, working a plain question on
+A Manifest V3 extension for your Chrome. A press on its toolbar button opens onebrowser's page on this computer, signed in; where onebrowser doesn't answer, it says so. Beside that it has four jobs: handing a turn's files to the page, working a plain question on
 Gemini, ChatGPT or claude.ai by itself, reading the figures on your AI account pages, and having a text read aloud on Google AI Studio. A fifth is done once at most: a look at how your history pages are built. A sixth is a trial of three days: reading your own prompts.
+
+On onebrowser's own page on this computer (`here.js`) it looks for work as the page opens and when the page says that something waits, so that a question typed there doesn't wait for the next alarm.
 
 ## Files
 
@@ -33,6 +35,15 @@ each step; the extension carries it out.
 
 - On claude.ai it also switches "Claude in Chrome" off in the tools menu before it types, and on again after, so that the answer can't drive your Chrome.
 
+- With `seats.page_driver` naming Gemini and ChatGPT, a question on each can be worked at the same time, each in a tab of its own.
+
+## Which account this Chrome is in to
+
+On a computer that is paired (so that questions for these sites can come), about once a day for each AI site, before every plain question, and at your press on "Look again now", `page.js` looks at the account control the page shows anyway. The address or name there
+stays in the page: what leaves it is a mark, 12 characters made from it with your own key, so that the daemon can tell "the same account as before" from
+"another one" and can't tell whose it is. Nothing is clicked. The worker also tells the daemon a random name it made for this Chrome, kept in the extension's own
+storage, and the extension's version. The dashboard shows it all under "Accounts in Chrome".
+
 ## Your AI account pages, with no AI model
 
 Off unless the daemon's config says `payments.pages_code`. `account.js` runs on the hosts of the account pages in `src/payments/providers.ts` (OpenAI,
@@ -61,9 +72,9 @@ click, scrolls a Google page once, and has no way to send, type or delete.
 (`POST /api/prompt-reads`; `docs/api.md`). It gives your own prompts to the daemon on this computer, which keeps them in a folder only your account can
 open. It leaves out replies and chat titles. Its one click opens a chat that is new or changed since the last read; it can't scroll, send, type or delete.
 
-## Its permission
+## Its permissions
 
-Its one permission is `alarms`, for which Chrome shows no warning. Chrome ends a service worker after half a minute with nothing to do, and an
+`alarms` and `storage`; Chrome shows a warning for neither. `storage` keeps the random name of this Chrome (above). Chrome ends a service worker after half a minute with nothing to do, and an
 alarm is the least that wakes it again: twice a minute while the driver is on, every five minutes while it's off. So a turn
 waits up to half a minute to begin. What was weighed instead:
 
@@ -78,9 +89,12 @@ waits up to half a minute to begin. What was weighed instead:
 
 ## Install
 
-Once: `chrome://extensions`, Developer mode on, Load unpacked, choose this `extension/` folder. In one Chrome profile only, the one signed in to
-the account whose plan the turns should use: with two, the one that asks first takes the turn, and the daemon can't tell them apart.
-After a change to these files, reload the extension there.
+A person who installed onebrowser from a download is walked through it by a page of its own (`docs/chrome-guide.md`): onebrowser puts these files, without the two trials, into a folder
+in their home folder, and keeps them up to date. The answer to a look names the version there, and the extension loads itself again, once for each version. From the source:
+
+Once: `chrome://extensions`, Developer mode on, Load unpacked, choose this `extension/` folder. In the Chrome profile signed in to
+the account whose plan the turns should use. A second one signed in to another account takes no question: the daemon tells them apart by the marks.
+After a change to these files the extension loads itself again, once onebrowser runs from the changed folder (from 0.7.1 on); before that, or if the version is the same, reload it there.
 
 `scripts/handoff-measure.mjs` runs the extension in a throwaway Chrome for Testing profile against a fixture page and the
 route's own code on test ports (never the live daemon, your Chrome or a real site). `scripts/page-driver-trial.mjs` does

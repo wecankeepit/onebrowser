@@ -853,6 +853,8 @@ if [ "$OPEN" -eq 1 ]; then
   ' "$TOKEN" "$PORT" 2>/dev/null || true)"
   case "$CODE" in *[!A-Za-z0-9_-]*) CODE="" ;; esac
   ADDRESS="http://127.0.0.1:$PORT/ui/"
+  # The first time, the guide that adds onebrowser to Chrome (docs/chrome-guide.md); it leads on to the page itself, and can be passed over.
+  if [ "$FIRST" -eq 1 ]; then ADDRESS="${ADDRESS}chrome.html"; fi
   BY_HAND="The page asks for a key. It is the one line in this file, to paste into the page: $TOKEN"
   if [ "$OS" = Darwin ]; then
     if [ -n "$CODE" ] && printf 'open location "%s#code=%s"\n' "$ADDRESS" "$CODE" | "${ONEBROWSER_SETUP_OPENER:-/usr/bin/osascript}" >/dev/null 2>&1; then

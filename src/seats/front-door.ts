@@ -6,6 +6,7 @@
  *
  * What it keeps is names and times: the site, the kind of hold and when it ends. Never text, never a page.
  */
+import { OTHER_ACCOUNT } from "./chrome-accounts.ts";
 import type { EventLevel } from "../api/status.ts";
 import { Placement, takesFiles, type Over, type PlacementDeps, type PlacementKind, type PlacementStore, type SurfaceState } from "../programs/placement.ts";
 import type { HeartbeatWindow } from "../programs/windows.ts";
@@ -148,14 +149,16 @@ export interface CodeState {
   maxChars: number;
   /** It takes a request that names a model the page's button already shows; false where that button names none. */
   named: boolean;
+  /** Contract chrome-accounts §2: what the code can take there is worked beside Claude's driver on other sites. */
+  lane?: true;
 }
 
 /**
  * The heartbeat's `code`: each site the page driver knows, listed also where it is switched off. `ok` is the runner's own word, and false besides where no
  * request is looked for: the owner's Chrome closed, or seat requests not taken here.
  */
-export function codeHeartbeat(runner: { codeOk(site: SeatSite): boolean }, looks: boolean): Record<string, CodeState> {
-  return Object.fromEntries(PAGE_SITES.map((site) => [site, { ok: looks && runner.codeOk(site), modes: [...PAGE_MODES], maxChars: SITE_DRIVERS[site].pasteLimit, named: NAMES_ITS_MODEL[site] }]));
+export function codeHeartbeat(runner: { codeOk(site: SeatSite): boolean; laneOk?(site: SeatSite): boolean }, looks: boolean): Record<string, CodeState> {
+  return Object.fromEntries(PAGE_SITES.map((site) => [site, { ok: looks && runner.codeOk(site), modes: [...PAGE_MODES], maxChars: SITE_DRIVERS[site].pasteLimit, named: NAMES_ITS_MODEL[site], ...(looks && runner.laneOk?.(site) ? { lane: true as const } : {}) }]));
 }
 
 /** The runner's own lane, shared by the three sites: a turn, a waiting request or a make holds it. */
@@ -208,7 +211,7 @@ export function noteSeatEnding(
   }
   const kind = answer.kind ?? null;
   const hold: { kind: HoldKind; words: string } | null =
-    answer.error === "auth_required" ? { kind: "signed_out", words: "asked to sign in" } : answer.error === "challenge" ? { kind: "challenge", words: "showed a check" } : answer.error === "rate_limited" && kind === "site" ? { kind: "allowance", words: "showed its usage limit" } : null;
+    answer.error === "auth_required" ? { kind: "signed_out", words: answer.detail.includes(OTHER_ACCOUNT) ? `is signed in to ${OTHER_ACCOUNT}` : "asked to sign in" } : answer.error === "challenge" ? { kind: "challenge", words: "showed a check" } : answer.error === "rate_limited" && kind === "site" ? { kind: "allowance", words: "showed its usage limit" } : null;
   if (!hold) return;
   store.holdSeatSite(site, hold.kind, hold.kind === "challenge" ? null : new Date(at.getTime() + SITE_HOLD_MS), at);
   record({ level: "warn", type: "seat.held", msg: `${site} ${hold.words}; placement passes it over${hold.kind === "challenge" ? " until the owner has looked" : " for the next hour"}` });

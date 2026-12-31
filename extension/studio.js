@@ -28,7 +28,16 @@
     for (const el of all("ms-music-player")) for (const [, h, m, s] of (el.innerText ?? el.textContent).matchAll(/(?:(\d+):)?(\d{1,2}):(\d{2})/g)) most = Math.max(most ?? 0, Number(h ?? 0) * 3600 + Number(m) * 60 + Number(s));
     return most;
   };
-  const noKey = () => button((l) => l.startsWith(NO_KEY)).length === 1;
+  /** The page has one place that names a key, or two once a dialog is open. Each of them has to hold a button, and every button in it has to say that none is selected. */
+  const noKey = () => {
+    const places = all("ms-paid-api-key-button");
+    return places.length > 0 && places.every((place) => {
+      const says = [...place.querySelectorAll("button")].filter(shown).map(labelOf);
+      return says.length > 0 && says.every((l) => l.startsWith(NO_KEY));
+    });
+  };
+  /** "Create new dialog" is a card with a button's role, not a button. */
+  const openers = () => all('button,[role="button"]', (el) => /\bCreate new dialog\b/i.test(labelOf(el)));
 
   const listen = () => {
     if (port) return;
@@ -50,7 +59,7 @@
       const [run] = runs();
       return {
         noKey: noKey(),
-        starts: button((l) => /\bCreate new dialog\b/i.test(l)).length,
+        starts: openers().length,
         boxes: boxes().length,
         chars: box ? box.value.length : null,
         run: Boolean(run) && !run.disabled && run.getAttribute("aria-disabled") !== "true",
@@ -70,7 +79,7 @@
       };
     },
     start() {
-      const [el, more] = button((l) => /\bCreate new dialog\b/i.test(l));
+      const [el, more] = openers();
       if (!el || more) return { did: false };
       el.click();
       return { did: true };

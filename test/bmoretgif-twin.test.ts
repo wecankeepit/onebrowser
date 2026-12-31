@@ -262,15 +262,15 @@ describe("the page on the copy", () => {
   it("says a later run was set aside, naming the issue shown by when it was assembled", async () => {
     const latestRun = { id: 8, friday: "2026-10-23", state: "degraded", finished: "2026-10-23T19:47:04.000Z", read: 5, sources: 13, reason: "read 5 of 13 sources" };
     const { window } = await openTwin({}, { ...META, latestRun });
-    expect(window.document.getElementById("assembled")!.textContent).toMatch(/^A copy of the issue assembled .+: 2 happenings\. The last run \(.+\) read 5 of 13 sources and was set aside; this is the issue assembled .+\.$/);
+    expect(window.document.getElementById("assembled")!.textContent).toMatch(/^A copy of the edition assembled .+: 2 happenings\. The last run \(.+\) read 5 of 13 sources and was set aside; this is the edition assembled .+\.$/);
     // Plan 2f92b11: one the model refused says so.
     const refused = await openTwin({}, { ...META, latestRun: { ...latestRun, read: 13, reason: "the model refused 87 of 91 checks (402, credits depleted)" } });
-    expect(refused.window.document.getElementById("assembled")!.textContent).toMatch(/The last run \(.+\) was set aside: the model refused 87 of 91 checks \(402, credits depleted\); this is the issue assembled .+\.$/);
+    expect(refused.window.document.getElementById("assembled")!.textContent).toMatch(/The last run \(.+\) was set aside: the model refused 87 of 91 checks \(402, credits depleted\); this is the edition assembled .+\.$/);
   });
 
   it("says who started the make when the weekend's document says it (ab27e3b), and nothing when it does not", async () => {
     const { window } = await openTwin({}, META, { ...WEEKEND_DOC, startedBy: "operator:twin" } as typeof WEEKEND_DOC);
-    expect(window.document.getElementById("assembled")!.textContent).toMatch(/^A copy of the issue assembled .+ by you \(twin\): 2 happenings\.$/);
+    expect(window.document.getElementById("assembled")!.textContent).toMatch(/^A copy of the edition assembled .+ by you \(twin\): 2 happenings\.$/);
     expect(stateFrom(META, { ...WEEKEND_DOC, startedBy: 7 } as never).latest!.startedBy).toBeNull();
     expect(stateFrom(META, WEEKEND_DOC).latest!.startedBy).toBeNull();
   });
@@ -299,7 +299,7 @@ describe("the page on the copy", () => {
     expect(asked).toEqual(["GET /api/bmoretgif"]);
     expect(doc.getElementById("actions")!.hidden).toBe(true);
     expect(doc.getElementById("shell")!.hidden).toBe(true);
-    expect(doc.getElementById("assembled")!.textContent).toMatch(/^A copy of the issue assembled .+: 2 happenings\.$/);
+    expect(doc.getElementById("assembled")!.textContent).toMatch(/^A copy of the edition assembled .+: 2 happenings\.$/);
     expect(doc.getElementById("left-out")!.hidden).toBe(false);
     expect(doc.querySelector("#excluded li")!.textContent).toBe("Meetup night — no curated source highlighted it (via Code Cards)");
     // Where the city test was decided, linked to its page and its Maps place, for the owner to judge.
@@ -425,7 +425,7 @@ describe("Publish on the copy", () => {
     // The publishes are the daemon's: not asked here, and not shown.
     expect(asked.filter((a) => a.includes("publishes"))).toEqual([]);
     expect(doc.getElementById("history-block")!.hidden).toBe(true);
-    expect(doc.getElementById("preview-state")!.textContent).toMatch(/^Preview 3, made .+: 2 pages\. The issue has changed since/);
+    expect(doc.getElementById("preview-state")!.textContent).toMatch(/^Preview 3, made .+: 2 pages\. The edition has changed since/);
     expect((doc.querySelector("#pages img") as HTMLImageElement).getAttribute("src")).toBe(`data:image/jpeg;base64,${JPEG}`);
     expect(doc.querySelector("#pages .page.none")!.textContent).toBe("Page 2 was not copied here.");
   });

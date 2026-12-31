@@ -173,8 +173,13 @@ export const CHROME_WORDS = [
   `select:${CHROME_TOOLS.map((tool) => `mcp__claude-in-chrome__${tool}`).join(",")}`,
   "Work only in tabs of your own tab group, never in a tab that was already open. Do nothing that opens a JavaScript alert, confirm or prompt box: it stops the extension.",
 ].join("\n");
+/** What would have Claude Code bill somebody's API or cloud account in place of the plan it is signed in to: never handed on. */
+const PAID_BY = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"] as const;
+
 export function browseEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return { ...base, [CLAUDE_MDS_OFF]: "1", ...MENTIONS_STAY_TEXT };
+  const env: NodeJS.ProcessEnv = { ...base, [CLAUDE_MDS_OFF]: "1", ...MENTIONS_STAY_TEXT };
+  for (const name of PAID_BY) delete env[name];
+  return env;
 }
 
 const SEARCH_TOOLS = "WebSearch,WebFetch";

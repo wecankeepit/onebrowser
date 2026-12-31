@@ -177,6 +177,7 @@ describe("a make that names no sources", () => {
       nav: store.bmoretgifNav(),
       config: () => registry.config as never,
       secrets: { resolve: async () => "k" },
+      plan: async () => Promise.reject(new Error("no model is asked here")),
       capture: async () => ({ state: "ok", reason: null, capture: null, woke: false }),
       collate: async () => ({ issue: {} as never, counts: { listings: 0, happenings: 0, primaries: 0, images: 0, blurbsMissing: 0, matchFailed: false } }),
       reencoder: () => ({ reencode: async () => null, close: async () => undefined }),

@@ -182,12 +182,12 @@ describe("the link to the front page", () => {
    * Nothing else links to it and nobody types a URL on a tablet. Without this
    * the page the owner asked for by name is unreachable.
    */
-  it("is on the dashboard, using a class that already existed", async () => {
+  it("is on the dashboard, a line of the overview", async () => {
     const window = await open({ status: 404 });
     // M30 (4 October 2026): the front page is the landing pages read by a model; the feed page is unlinked.
     const link = window.document.querySelector('a[href="./front.html"]') as HTMLAnchorElement;
     expect(link, "the front page is reachable from the dashboard").not.toBeNull();
-    expect(link.className, "styled as the button beside it, no new CSS").toBe("button");
+    expect(link.className, "styled as the lines beside it").toBe("part-line");
     expect(window.document.querySelector('a[href="./feed.html"]'), "the feed page is reachable but unlinked").toBeNull();
   });
 });

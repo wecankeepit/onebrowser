@@ -1,20 +1,19 @@
 /**
  * The runner's assembly, wired, M40 (23 October 2026): each source captured
  * for the weekend through worker two's captureTgifSource (stood in for here),
- * the locator's memory the store's, and the hop chooser on the front page's
- * key, resolved only when a hop is asked for.
+ * the locator's memory the store's, and every model call on a plan.
  */
 import { describe, expect, it } from "vitest";
 import { parseConfig } from "../src/config/load.ts";
 import { Registry } from "../src/registry/index.ts";
 import { Store } from "../src/store/index.ts";
 import { SecretResolver } from "../src/secrets/index.ts";
-import { ASSEMBLY_PATIENCE_MS, BMORETGIF_CADENCE, CAPTURE_PICTURES, captureHash, capturingAssemble, IMAGE_MODEL, readForAssembly, waitForSlot, type CapturingDeps, CHECK_MODEL, CHECK_THINKING_BUDGET } from "../src/bmoretgif/assemble.ts";
+import { ASSEMBLY_PATIENCE_MS, BMORETGIF_CADENCE, CAPTURE_PICTURES, captureHash, capturingAssemble, readForAssembly, waitForSlot, type CapturingDeps } from "../src/bmoretgif/assemble.ts";
 import { BmoretgifFiles } from "../src/bmoretgif/files.ts";
-import type { captureTgifSource, HopChooser } from "../src/bmoretgif/capture.ts";
+import { planHopChooser, type captureTgifSource, type HopChooser } from "../src/bmoretgif/capture.ts";
 import type { extractListings, ListingsFile } from "../src/bmoretgif/listings.ts";
 import type { Ask, collate, CollateDeps } from "../src/bmoretgif/collate.ts";
-import type { callGemini } from "../src/front-page/model.ts";
+import type { PlanAsk, PlanCall } from "../src/bmoretgif/plans.ts";
 import { configYaml, TEST_QUIET_FILE } from "./helpers.ts";
 
 const WEEKEND = { fri: "2026-10-23", sat: "2026-10-24", sun: "2026-10-25" };
@@ -26,34 +25,27 @@ const SOURCES: Record<string, unknown>[] = [
 
 function harness(
   over: {
-    frontPageKey?: string | null;
     capture?: typeof captureTgifSource;
     extract?: typeof extractListings;
     collate?: typeof collate;
     newsletters?: CapturingDeps["newsletters"];
-    callImage?: CapturingDeps["callImage"];
-    callGrounded?: CapturingDeps["callGrounded"];
     sources?: Record<string, unknown>[];
-    models?: Record<string, unknown>;
     kept?: (source: string) => (ListingsFile & { captureHash?: string }) | null;
   } = {},
 ) {
   const config = parseConfig(
-    configYaml((doc: any) => (doc.bmoretgif = { model: "gemini-2.5-pro", timezone: "America/New_York", sources: over.sources ?? SOURCES, ...(over.models ? { models: over.models } : {}) })),
+    configYaml((doc: any) => (doc.bmoretgif = { model: "gemini-2.5-pro", timezone: "America/New_York", sources: over.sources ?? SOURCES, })),
   );
-  // Only the key's reference matters here; the rest of a front page block is beside the point.
-  config.front_page = over.frontPageKey === null ? null : ({ api_key: over.frontPageKey ?? "env:GEMINI_API_KEY" } as never);
   const store = new Store(":memory:");
   const registry = new Registry({ config, store, version: "0.1.0", startedAt: new Date(), bindAddress: "127.0.0.1", port: 7700, quietFile: TEST_QUIET_FILE });
   const resolved: string[] = [];
-  const choosers: { apiKey: string; model: string }[] = [];
   const nav = store.bmoretgifNav();
   const seen: { source: string; timeZone: string; weekend: string; navIsStore: boolean }[] = [];
   const written: { friday: string; source: string; listings: number }[] = [];
   const keptHashes: { source: string; hash: string }[] = [];
-  const extracted: { source: string; apiKey: string; model: string; picturesUnder?: boolean; listsOwn?: boolean }[] = [];
+  const extracted: { source: string; picturesUnder?: boolean; listsOwn?: boolean }[] = [];
   const collated: { inputs: { source: string; state: string; listings: number | null }[]; ask: Ask; check: CollateDeps["check"]; write: CollateDeps["write"]; reencodeIs: unknown }[] = [];
-  const calls: Parameters<typeof callGemini>[0][] = [];
+  const calls: { stage: string; call: PlanCall }[] = [];
   let closed = 0;
   const reencode = async () => null;
   const assemble = capturingAssemble({
@@ -69,15 +61,12 @@ function harness(
         return "fixture-key";
       },
     },
-    chooser: (options) => {
-      choosers.push(options);
-      return async () => 3;
-    },
+    chooser: async () => 3,
     extract:
       over.extract ??
       (async (capture, _weekend, deps) => {
-        extracted.push({ source: capture.source, apiKey: deps.apiKey, model: deps.model, ...(deps.picturesUnder ? { picturesUnder: true } : {}), ...(deps.listsOwn ? { listsOwn: true } : {}) });
-        return { source: capture.source, kind: capture.kind, extractedAt: "x", model: deps.model, usage: null, listings: [{}, {}] as never, dropped: {} as never };
+        extracted.push({ source: capture.source, ...(deps.picturesUnder ? { picturesUnder: true } : {}), ...(deps.listsOwn ? { listsOwn: true } : {}) });
+        return { source: capture.source, kind: capture.kind, extractedAt: "x", model: "m", usage: null, listings: [{}, {}] as never, dropped: {} as never };
       }),
     collate:
       over.collate ??
@@ -91,14 +80,12 @@ function harness(
         });
         return { issue: {} as never, counts: { listings: 4, happenings: 3, primaries: 2, images: 2, blurbsMissing: 0, matchFailed: false } };
       }),
-    call: async (call) => {
-      calls.push(call);
-      return { json: { answer: true }, usage: { promptTokens: 120, outputTokens: 30, thinkingTokens: 400 }, latencyMs: 1 };
-    },
+    plan: (async (stage, call) => {
+      calls.push({ stage, call });
+      return { json: { answer: true }, usage: { promptTokens: 120, outputTokens: 30, thinkingTokens: 400 }, latencyMs: 1, by: { program: "codex", model: "m" }, tried: [] };
+    }) satisfies PlanAsk,
     reencoder: () => ({ reencode, close: async () => void (closed += 1) }),
     ...(over.newsletters ? { newsletters: over.newsletters } : {}),
-    ...(over.callImage ? { callImage: over.callImage } : {}),
-    ...(over.callGrounded ? { callGrounded: over.callGrounded } : {}),
     capture:
       over.capture ??
       (async (deps, source, weekend) => {
@@ -108,7 +95,7 @@ function harness(
         return { state: "ok", reason: null, capture: null, woke: false };
       }),
   });
-  return { assemble, store, registry, resolved, choosers, seen, config, written, keptHashes, extracted, collated, calls, closed: () => closed, reencode };
+  return { assemble, store, registry, resolved, seen, config, written, keptHashes, extracted, collated, calls, closed: () => closed, reencode };
 }
 
 describe("an assembly", () => {
@@ -151,22 +138,13 @@ describe("the listings, after each source read", () => {
     woke: false,
   });
 
-  it("are extracted with the block's model and written beside the capture, for collation", async () => {
-    const h = harness({ frontPageKey: "env:FRONT_PAGE_GEMINI", capture: read({}) });
+  it("are extracted and written beside the capture, for collation", async () => {
+    const h = harness({ capture: read({}) });
     const result = await h.assemble(WEEKEND);
-    expect(h.extracted).toEqual(SOURCES.map((s) => ({ source: s.id, apiKey: "fixture-key", model: "gemini-2.5-pro" })));
+    expect(h.extracted).toEqual(SOURCES.map((s) => ({ source: s.id })));
     expect(h.written).toEqual(SOURCES.map((s) => ({ friday: "2026-10-23", source: s.id, listings: 2 })));
     expect(result.counts).toMatchObject({ read: 3, extracted: 3, listed: 6 });
-    expect(h.resolved).toEqual(["env:FRONT_PAGE_GEMINI"]);
-  });
-
-  it("give collation the card descriptions' writer only when the block names its stage (card 9)", async () => {
-    const unnamed = harness({ capture: read({}) });
-    await unnamed.assemble(WEEKEND);
-    expect(unnamed.collated[0]!.write).toBeUndefined();
-    const named = harness({ capture: read({}), models: { describe: { provider: "gemini", model: "gemini-3.5-flash" } } });
-    await named.assemble(WEEKEND);
-    expect(typeof named.collated[0]!.write).toBe("function");
+    expect(h.resolved).toEqual([]);
   });
 
   it("tell the extraction a source whose pictures sit under their listings (pictures: under, run 38's SoBo Post)", async () => {
@@ -244,7 +222,7 @@ describe("the listings, after each source read", () => {
     expect(pictures).toEqual([[1]]);
   });
 
-  it("give a JSON feed's capture the hosts the block's other sources read, and no key", async () => {
+  it("give a JSON feed's capture the hosts the block's other sources read", async () => {
     const seen: (ReadonlySet<string> | undefined)[] = [];
     const sources = [...SOURCES, { id: "codecollective", label: "Code Collective", profile: "anon", url: "https://codecollective.test/city/upcoming_events.json", kind: "json", curated: "questionable" }];
     const h = harness({
@@ -257,14 +235,6 @@ describe("the listings, after each source read", () => {
     await h.assemble(WEEKEND);
     // The page and the article list by their sites; the newsletter, which has no home here, by none (its url is its mail's).
     expect([...seen[0]!].sort()).toEqual(["bmoreart.com", "thebanner.com"]);
-    expect(h.extracted.find((e) => e.source === "codecollective")).toMatchObject({ apiKey: "" });
-  });
-
-  it("need no key for a calendar", async () => {
-    const h = harness({ capture: read({ bmoreart: "gcal", banner: "gcal", odette: "gcal" }) });
-    await h.assemble(WEEKEND);
-    expect(h.extracted.every((e) => e.apiKey === "")).toBe(true);
-    expect(h.resolved).toEqual([]);
   });
 
   it("failing for one source, say so and go on to the next", async () => {
@@ -297,22 +267,15 @@ describe("the collation, after every source", () => {
     expect(h.closed()).toBe(1);
   });
 
-  it("checks each card on Flash with a 1024-token thinking budget, and answers its usage (plan 7664a3f)", async () => {
-    const h = harness({ frontPageKey: "env:FRONT_PAGE_GEMINI" });
+  it("asks each question on a plan, pictures included, by its stage, and answers a check's usage; no key is ever asked for", async () => {
+    const h = harness();
     await h.assemble(WEEKEND);
-    const answer = await h.collated[0]!.check!({ system: "s", user: "u", schema: { type: "object" }, images: [{ mimeType: "image/jpeg", base64: "AAAA" }] });
-    expect(answer).toEqual({ json: { answer: true }, usage: { promptTokens: 120, outputTokens: 30, thinkingTokens: 400 } });
-    expect(h.calls.at(-1)).toMatchObject({ apiKey: "fixture-key", model: CHECK_MODEL, thinkingBudget: CHECK_THINKING_BUDGET, system: "s", user: "u", images: [{ mimeType: "image/jpeg", base64: "AAAA" }] });
-    expect([CHECK_MODEL, CHECK_THINKING_BUDGET]).toEqual(["gemini-2.5-flash", 1024]);
-  });
-
-  it("asks the model with the front page's key and the block's model, pictures included", async () => {
-    const h = harness({ frontPageKey: "env:FRONT_PAGE_GEMINI" });
-    await h.assemble(WEEKEND);
-    const answer = await h.collated[0]!.ask({ system: "s", user: "u", schema: { type: "object" }, images: [{ mimeType: "image/jpeg", base64: "AAAA" }] });
-    expect(answer).toEqual({ answer: true });
-    expect(h.calls[0]).toMatchObject({ apiKey: "fixture-key", model: "gemini-2.5-pro", system: "s", user: "u", schema: { type: "object" }, images: [{ mimeType: "image/jpeg", base64: "AAAA" }] });
-    expect(h.resolved).toEqual(["env:FRONT_PAGE_GEMINI"]);
+    const call = { system: "s", user: "u", schema: { type: "object" }, images: [{ mimeType: "image/jpeg", base64: "AAAA" }] };
+    expect(await h.collated[0]!.ask(call)).toEqual({ answer: true });
+    expect(await h.collated[0]!.write!(call)).toEqual({ answer: true });
+    expect(await h.collated[0]!.check!(call)).toEqual({ json: { answer: true }, usage: { promptTokens: 120, outputTokens: 30, thinkingTokens: 400 } });
+    expect(h.calls).toEqual(["ask", "describe", "check"].map((stage) => ({ stage, call })));
+    expect(h.resolved).toEqual([]);
   });
 
   it("failing, fails the run with its message, and still closes the re-encoder's page", async () => {
@@ -326,35 +289,18 @@ describe("the collation, after every source", () => {
   });
 });
 
-describe("the image model and the grounded description collation is given", () => {
-  it("are passed, on the front page's key: the image model for pictures, the block's model for words; the unwired counts reach the run", async () => {
-    const images: { apiKey: string; model: string; prompt: string }[] = [];
-    const grounded: { apiKey: string; model: string; system: string; user: string }[] = [];
+describe("the paid calls a make had", () => {
+  it("are given to collation no more: no image model and no grounded description, and its unwired counts reach the run", async () => {
     const h = harness({
-      frontPageKey: "env:FRONT_KEY",
       capture: async () => ({ state: "skipped", reason: null, capture: null, woke: false }),
-      callImage: async (call) => {
-        images.push({ apiKey: call.apiKey, model: call.model, prompt: call.prompt });
-        return { mimeType: "image/png", base64: "iVBO", usage: { promptTokens: 1, outputTokens: 2 } };
-      },
-      callGrounded: async (call) => {
-        grounded.push({ apiKey: call.apiKey, model: call.model, system: call.system, user: call.user });
-        return { text: "A night of songs.", grounded: true, usage: { promptTokens: 1, outputTokens: 2 } };
-      },
       collate: async (deps) => {
-        expect(deps.image).toBeTypeOf("function");
-        expect(deps.describe).toBeTypeOf("function");
-        expect((await deps.image!({ prompt: "draw it, no text" }))!.mimeType).toBe("image/png");
-        expect((await deps.describe!({ system: "s", user: "u" }))!.text).toBe("A night of songs.");
+        expect(deps.image).toBeUndefined();
+        expect(deps.describe).toBeUndefined();
         return { issue: {} as never, counts: { listings: 0, happenings: 0, primaries: 0, images: 0, blurbsMissing: 0, matchFailed: false, drawingsUnwired: 3, imageEditsUnwired: 1 } as never };
       },
     });
-    const result = await h.assemble(WEEKEND);
-    expect(images).toEqual([{ apiKey: "fixture-key", model: IMAGE_MODEL, prompt: "draw it, no text" }]);
-    expect(grounded).toEqual([{ apiKey: "fixture-key", model: "gemini-2.5-pro", system: "s", user: "u" }]);
-    // The key resolved once, by the front page's reference.
-    expect(h.resolved.filter((ref) => ref === "env:FRONT_KEY")).toEqual(["env:FRONT_KEY"]);
-    expect(result.counts).toMatchObject({ drawingsUnwired: 3, imageEditsUnwired: 1 });
+    expect((await h.assemble(WEEKEND)).counts).toMatchObject({ drawingsUnwired: 3, imageEditsUnwired: 1 });
+    expect(h.resolved).toEqual([]);
   });
 });
 
@@ -594,6 +540,7 @@ describe("the reads the assembly makes", () => {
       nav: store.bmoretgifNav(),
       config: () => config,
       secrets: { resolve: async () => "k" },
+      plan: async () => Promise.reject(new Error("no model is asked here")),
       read: (async (_registry: unknown, _profile: string, url: string, _settle: string, options: Record<string, unknown> = {}) => {
         asked.push({ url, options });
         // Its declared icon as picture 0, written with them but no page picture.
@@ -681,46 +628,20 @@ describe("waiting for a slot", () => {
   });
 });
 
-describe("the hop chooser's key", () => {
-  const asking = (answer: (choose: HopChooser) => Promise<unknown>): typeof captureTgifSource => async (deps) => {
-    try {
-      await answer(deps.chooseHop);
-      return { state: "ok", reason: null, capture: null, woke: false };
-    } catch (error) {
-      return { state: "failed", reason: (error as Error).message, capture: null, woke: false };
-    }
-  };
-  const input = {} as Parameters<HopChooser>[0];
-
-  it("is not resolved for an assembly that asks no hop", async () => {
-    const h = harness();
+describe("a hop's choice", () => {
+  it("is asked on a plan, never by key, and one no plan can make fails only the sources that ask it", async () => {
+    const seen: (number | null)[] = [];
+    const h = harness({
+      capture: async (deps) => {
+        seen.push(await deps.chooseHop({} as Parameters<HopChooser>[0]));
+        return { state: "ok", reason: null, capture: null, woke: false };
+      },
+    });
     await h.assemble(WEEKEND);
+    expect(seen).toEqual([3, 3, 3]);
     expect(h.resolved).toEqual([]);
-    expect(h.choosers).toEqual([]);
-  });
-
-  it("is the front page's, resolved once, with the block's model", async () => {
-    const h = harness({ frontPageKey: "env:FRONT_PAGE_GEMINI", capture: asking((choose) => choose(input)) });
-    await h.assemble(WEEKEND);
-    expect(h.resolved).toEqual(["env:FRONT_PAGE_GEMINI"]);
-    expect(h.choosers).toEqual([{ apiKey: "fixture-key", model: "gemini-2.5-pro" }]);
-  });
-
-  it("is none where the settings name none, whatever the environment holds: nothing is resolved and nothing asked", async () => {
-    const h = harness({ frontPageKey: null, capture: asking((choose) => choose(input)) });
-    const result = await h.assemble(WEEKEND);
-    expect(h.resolved).toEqual([]);
-    expect(h.choosers).toEqual([]);
-    expect(result.counts.failed).toBe(3);
-    expect(h.store.recentEvents(20).find((e) => e.type === "bmoretgif.source")!.msg).toContain("name no key for Gemini");
-  });
-
-  it("fails only the sources that ask a hop when it is missing, naming the key", async () => {
-    const h = harness({ frontPageKey: "env:MISSING", capture: asking((choose) => choose(input)) });
-    const result = await h.assemble(WEEKEND);
-    expect(result.counts.failed).toBe(3);
-    const line = h.store.recentEvents(20).find((e) => e.type === "bmoretgif.source")!;
-    expect(line.msg).toContain("MISSING");
-    expect(line.msg).not.toContain("fixture-key");
+    const page = { source: { id: "x" }, weekend: WEEKEND, question: "events", page: { title: "", finalUrl: "https://x.test/", text: "", links: [], images: [] } } as never;
+    expect(await planHopChooser(async () => ({ json: { n: 4 } }))(page)).toBe(4);
+    expect(await planHopChooser(async () => ({ json: { n: "4" } }))(page)).toBeNull();
   });
 });

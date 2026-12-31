@@ -22,7 +22,7 @@ import { opencodeAdapter } from "../src/programs/opencode.ts";
 import { ProgramService, type SurfaceHeartbeat } from "../src/programs/service.ts";
 import type { Adapter, ProgramRequest, Surface, TurnResult } from "../src/programs/types.ts";
 import { Store } from "../src/store/index.ts";
-import { byWords, failWords, pressWords, safeHref, whoWords } from "../src/ui/ask-view.js";
+import { byWords, chromeWords, failWords, plainWords, pressWords, safeHref, whoWords } from "../src/ui/ask-view.js";
 
 const ADAPTERS: Partial<Record<Surface, Adapter>> = { antigravity: antigravityAdapter, codex: codexAdapter, opencode: opencodeAdapter, "claude-code": claudeAdapter };
 const OK: SurfaceHeartbeat = { driver: { ok: true }, allowance: { out: false } } as SurfaceHeartbeat;
@@ -222,6 +222,13 @@ describe("nothing ready: one next step, in plain words", () => {
   });
 });
 
+describe("the words of an answer", () => {
+  it("are read without the marks of Markdown, and what only looks like one stays", () => {
+    expect(plainWords("## Today\n\nTake a **long walk**. See [the park](https://park.example/a).\n- 2**3**2 and # of steps")).toBe("Today\n\nTake a long walk. See the park.\n- 2**3**2 and # of steps");
+    expect(plainWords("[a file](file:///x) and <b>")).toBe("[a file](file:///x) and <b>");
+  });
+});
+
 describe("the links of an answer", () => {
   it("are its web addresses, each once, without the sentence around them", () => {
     expect(linksIn("See [A page](https://a.example/x) and https://b.example/y, (https://c.example/z_(1)). Again https://a.example/x.")).toEqual([
@@ -278,7 +285,7 @@ describe("the page", () => {
   async function open(answers: Record<string, { status: number; body: unknown }>) {
     dom = new JSDOM(html.replace(/<script[^>]*src=[^>]*><\/script>/g, ""), { url: "http://127.0.0.1:7700/ui/", runScripts: "outside-only", pretendToBeVisual: true });
     const window = dom.window as unknown as Record<string, unknown>;
-    Object.assign(window, { byWords, failWords, pressWords, safeHref, whoWords, fetch: async (_p: string, o: { method: string }) => ({ status: answers[o.method]!.status, json: async () => answers[o.method]!.body }) });
+    Object.assign(window, { byWords, chromeWords, failWords, plainWords, pressWords, safeHref, whoWords, fetch: async (_p: string, o: { method: string }) => ({ status: answers[o.method]!.status, json: async () => answers[o.method]!.body }) });
     dom.window.eval(`(() => {${script}})()`);
     await vi.waitFor(() => expect(dom.window.document.getElementById("ask-section")!.hidden).toBe(false));
     return dom.window.document;
@@ -300,6 +307,34 @@ describe("the page", () => {
     expect(document.getElementById("ask-answer")!.textContent).toContain("<img");
     expect([...document.querySelectorAll("#ask-links a")].map((a) => a.getAttribute("href"))).toEqual(["https://example.org/"]);
     expect(document.getElementById("ask-by")!.textContent).toBe("Answered by Codex in 2 seconds.");
+  });
+
+  it("offers the person's own ChatGPT where no program answers, and while it is asked keeps onebrowser in this Chrome looking for work", async () => {
+    const site = (state: string) => ({ ready: state === "ready" ? "ChatGPT" : null, looked: [], next: null, in_chrome: { here: true, sites: [{ site: "chatgpt.com", name: "ChatGPT", state, open: "https://chatgpt.com/" }] } });
+    const answers = { GET: { status: 200, body: site("off") }, POST: { status: 200, body: site("ready") as unknown } };
+    const document = await open(answers);
+    const sent: [string, unknown][] = [];
+    const before = (dom.window as unknown as { fetch: (p: string, o: { method: string; body?: string }) => Promise<unknown> }).fetch;
+    let asked = () => undefined as void;
+    Object.assign(dom.window, { fetch: async (path: string, o: { method: string; body?: string }) => {
+      if (o.body) sent.push([path, JSON.parse(o.body)]);
+      if (path === "/api/ask" && o.body) await new Promise<void>((done) => (asked = done));
+      return before(path, o);
+    } });
+    const button = document.querySelector("#ask-chrome button") as HTMLButtonElement;
+    expect(button.textContent).toBe("Use ChatGPT");
+    answers.GET.body = site("ready");
+    button.click();
+    await vi.waitFor(() => expect(document.getElementById("ask-who")!.textContent).toBe("ChatGPT answers, in a tab of this computer's Chrome."));
+    expect(sent).toEqual([["/api/ask/in-chrome", { site: "chatgpt.com", on: true }]]);
+    expect(document.querySelector("#ask-chrome button")!.textContent).toBe("Stop using ChatGPT");
+    const looks = vi.fn();
+    dom.window.addEventListener("onebrowser:look", looks);
+    submit(document);
+    await vi.waitFor(() => expect(looks).toHaveBeenCalled(), { timeout: 3_000 });
+    answers.POST.body = { ok: true, answer: "yes", links: [], by: { name: "ChatGPT" }, complete: true, ms: 2100 };
+    asked();
+    await vi.waitFor(() => expect(document.getElementById("ask-result")!.hidden).toBe(false));
   });
 
   it("does the next step on a press, says what it is doing, and keeps the line to type", async () => {

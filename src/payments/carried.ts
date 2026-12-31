@@ -109,6 +109,9 @@ export interface PlanSplit {
   at: string;
   planCredit: number;
   topUp: number;
+  /** What was spent this period and what the plan gave, where the page said so; absent otherwise, and from a version before they were sent. */
+  spent?: number;
+  granted?: number;
 }
 
 export interface PaymentsState {
@@ -279,7 +282,10 @@ function cleaners(now: number) {
     const at = time(v["at"]);
     const planCredit = money(v["planCredit"]);
     const topUp = money(v["topUp"]);
-    return at && Date.parse(at) <= now && planCredit !== null && topUp !== null ? { plan: "nous", at, planCredit, topUp } : null;
+    if (!at || Date.parse(at) > now || planCredit === null || topUp === null) return null;
+    const spent = money(v["spent"]);
+    const granted = money(v["granted"]);
+    return { plan: "nous", at, planCredit, topUp, ...(spent !== null && spent >= 0 ? { spent } : {}), ...(granted !== null && granted >= 0 ? { granted } : {}) };
   };
   return { time, facts, account, subscription, scheme, split };
 }
@@ -390,7 +396,7 @@ export function mergeState(a: PaymentsState, b: PaymentsState): PaymentsState {
   };
   return {
     cursor: later(b.cursor, a.cursor) ? b.cursor : a.cursor,
-    planCredit: later(b.planCredit?.at ?? null, a.planCredit?.at ?? null) ? b.planCredit : a.planCredit,
+    planCredit: later(b.planCredit?.at ?? null, a.planCredit?.at ?? null) || (b.planCredit?.at === a.planCredit?.at && a.planCredit?.granted === undefined) ? b.planCredit : a.planCredit,
     accounts: by(a.accounts, b.accounts, (p, q) => mergeRemovable(p, q, mergeRow)),
     subscriptions: by(a.subscriptions, b.subscriptions, (p, q) => mergeRemovable(p, q, mergeSubscription)),
     scheme: later(b.scheme?.setAt ?? null, a.scheme?.setAt ?? null) ? b.scheme : a.scheme,

@@ -72,6 +72,9 @@ import { registerIdleRoute, isIdlePageUrl, isLoopbackRequest } from "./idle.ts";
 import { registerAwarenessRoute } from "./awareness.ts";
 import { registerHoldsRoute } from "./holds.ts";
 import { registerNodesRoute } from "./nodes.ts";
+import { registerExtensionRoutes } from "./extension-folder.ts";
+import type { ExtensionFolder } from "../extension-folder.ts";
+import { registerAccountsRoutes, type AccountsPage } from "./accounts.ts";
 import { registerThisMachineRoute } from "./this-machine.ts";
 import type { ThisMachine } from "../this-machine/look.ts";
 import type { PeerNodes } from "../holds/peer-nodes.ts";
@@ -275,6 +278,9 @@ export interface ServerOptions {
   handoffs?: Handoffs;
   /** The page driver's line to the same extension (src/seats/page-line.ts); absent, its route is not registered. */
   pageLine?: PageLine;
+  accounts?: AccountsPage;
+  /** The extension's folder for a person who loads it by hand (src/extension-folder.ts); absent, the guide's routes are not registered. */
+  extension?: ExtensionFolder;
   /** The one look at how the history pages are built (src/seats/prompt-look.ts); absent, its route is not registered. */
   promptLook?: LookDeps;
   /** The three trial days of reading the owner's own prompts (src/seats/prompt-reads.ts). */
@@ -453,7 +459,7 @@ export function buildApp(options: ServerOptions) {
   const pageParts = (): string => {
     const config = options.configStore.current?.config;
     const home = config?.home?.page;
-    return [config?.seats?.bridge ? "bridge" : "", config?.seats ? "catalog" : "", config?.front_page ? "front" : "", config?.payments ? "payments" : "", home ? "home" : "", config?.programs?.cloud_may_use_tools === true ? "lends-tools" : ""].filter(Boolean).join(" ");
+    return [config?.seats?.bridge ? "bridge" : "", config?.seats ? "catalog" : "", config?.front_page ? "front" : "", config?.payments ? "payments" : "", config?.bmoretgif ? "bmoretgif" : "", home ? "home" : "", config?.programs?.cloud_may_use_tools === true ? "lends-tools" : ""].filter(Boolean).join(" ");
   };
 
   // The box that asks for the key names the way in that this copy has: the setup's command and menu entry, or the script in the source.
@@ -1769,11 +1775,14 @@ export function buildApp(options: ServerOptions) {
   if (options.home) registerHomeRoutes(app, options.home, operatorHere, pressHere);
   if (options.tailscale) registerTailscaleRoutes(app, options.tailscale);
   if (options.places) registerPlacesRoutes(app, options.places);
-  // Card NU3b: a setup on this computer opens the dashboard signed in. The codes are this run's alone.
-  registerSignInRoutes(app as unknown as Parameters<typeof registerSignInRoutes>[0], { token: options.token, codes: new SignInCodes(), record: (event) => options.registry.record(event) });
+  // Card NU3b: a setup on this computer opens the dashboard signed in, and so does the extension's button. The codes are this run's alone.
+  const signInCodes = new SignInCodes();
+  registerSignInRoutes(app as unknown as Parameters<typeof registerSignInRoutes>[0], { token: options.token, codes: signInCodes, record: (event) => options.registry.record(event) });
   if (options.seats) registerSeatRoutes(app, { ...options.seats, operatorHere });
   if (options.handoffs) registerHandoffRoute(app, options.handoffs, undefined, options.logger);
-  if (options.pageLine) registerPageRoute(app, options.pageLine, options.farEnd);
+  if (options.pageLine) registerPageRoute(app, options.pageLine, options.farEnd, () => signInCodes.issue(), () => options.extension?.offered ?? null);
+  if (options.extension) registerExtensionRoutes(app, { folder: options.extension, code: () => signInCodes.issue(), operatorHere });
+  if (options.accounts) registerAccountsRoutes(app, { page: options.accounts, nodes: async () => (await options.peerNodes?.list()) ?? [], operatorHere });
   if (options.promptLook) registerLookRoute(app, options.promptLook, operatorHere);
   if (options.promptReads) registerReadsRoutes(app, options.promptReads, operatorHere);
   if (options.bridge) registerBridgeRoutes(app, options.bridge, operatorHere, { counts: () => options.configStore.current.config.only_computer === true, another: () => writeAnotherComputer(options.configStore) }, options.role === "programs" ? undefined : pressHere, options.role === "programs" ? undefined : pairedService(options.configStore));
@@ -2478,7 +2487,7 @@ export function buildApp(options: ServerOptions) {
 
   app.get("/ui/front.html", async (_request, reply) => reply.type("text/html; charset=utf-8").send(stamp(readFileSync(join(UI_ROOT, "front.html"), "utf8"))));
   // The other pages that have a box asking for the key.
-  for (const page of ["payments.html", "feed.html", "bmoretgif.html", "keys.html"]) {
+  for (const page of ["payments.html", "feed.html", "bmoretgif.html", "keys.html", "chrome.html"]) {
     app.get(`/ui/${page}`, async (_request, reply) => reply.type("text/html; charset=utf-8").send(wayIn(readFileSync(join(UI_ROOT, page), "utf8"))));
   }
 

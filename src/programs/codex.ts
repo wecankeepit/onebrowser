@@ -100,19 +100,25 @@ export function searchOf(argv: readonly string[]): string | null {
   return named.length === 1 ? named[0]! : null;
 }
 
+const orNull = (one: Record<string, unknown>): Record<string, unknown> =>
+  Array.isArray(one["type"]) ? one : { ...one, type: [one["type"], "null"], ...(Array.isArray(one["enum"]) ? { enum: [...(one["enum"] as unknown[]), null] } : {}) };
+
 /**
  * A shape for `--output-schema`. OpenAI holds an answer to a schema only where every object names all its fields as required and allows no other, so a field that may be left out is
  * one that may be null (codex 0.179.0 hands it on as `text.format`, strict, together with every switch of a sealed turn; read with a stand-in server, 26 December 2026).
  */
 export function strictShape(shape: object): Record<string, unknown> {
-  const { type: named, items, properties, required, ...rest } = shape as { type: string; items?: object; properties?: Record<string, object>; required?: readonly string[] };
+  const { nullable, ...given } = shape as { type: string; nullable?: boolean };
+  // Gemini's `nullable`, which OpenAI doesn't know: a value that may be null whether or not its field is required.
+  if (nullable) return orNull(strictShape(given));
+  const { type: named, items, properties, required, ...rest } = given as { type: string; items?: object; properties?: Record<string, object>; required?: readonly string[] };
   const type = named.toLowerCase();
   if (type === "array") return { ...rest, type, items: strictShape(items!) };
   if (type !== "object") return { ...rest, type };
   const fields = Object.entries(properties ?? {}).map(([name, field]): [string, Record<string, unknown>] => {
     const one = strictShape(field);
     if (required?.includes(name)) return [name, one];
-    return [name, { ...one, type: [one["type"], "null"], ...(Array.isArray(one["enum"]) ? { enum: [...(one["enum"] as unknown[]), null] } : {}) }];
+    return [name, orNull(one)];
   });
   return { ...rest, type, properties: Object.fromEntries(fields), required: fields.map(([name]) => name), additionalProperties: false };
 }

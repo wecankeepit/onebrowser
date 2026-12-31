@@ -65,7 +65,15 @@ function open(body: string, url = "https://gemini.google.com/app") {
     for (const listener of listeners) listener(order, sender, (a) => (said = JSON.parse(JSON.stringify(a)) as Answer));
     return said;
   };
-  return { window, document: window.document, tell, order: (what: string, more: object = {}) => tell({ do: what, page: PAGE, ...more })!, heard, sentUp };
+  /** An order whose answer comes later: the listener says so by its `true`. The hash is the computer's own, which jsdom has not. */
+  Object.defineProperty(window, "crypto", { value: crypto });
+  Object.assign(window, { TextEncoder, Uint8Array });
+  const later = (order: object) =>
+    new Promise<Answer>((done) => {
+      const kept = listeners.map((listener) => (listener as (...a: unknown[]) => unknown)(order, { id: ID }, (a: Answer) => done(JSON.parse(JSON.stringify(a)) as Answer)));
+      expect(kept).toContain(true);
+    });
+  return { window, document: window.document, tell, later, order: (what: string, more: object = {}) => tell({ do: what, page: PAGE, ...more })!, heard, sentUp };
 }
 
 /** The page's editor: takes a paste as paragraphs, and shows Send once it holds text. */
@@ -277,6 +285,31 @@ describe("page.js on the other two sites", () => {
   });
 });
 
+describe("which account a page is in to", () => {
+  const KEY = `u:${"ab".repeat(32)}`;
+  const who = (site: "gemini.google.com" | "chatgpt.com" | "claude.ai", body: string) =>
+    open(body, SITE_DRIVERS[site].home).later({ do: "who", page: recipeOf(SITE_DRIVERS[site]), key: KEY });
+  const google = (address: string) => `<a href="https://accounts.google.com/SignOutOptions" aria-label="Google Account: A Name  \n(${address})">A</a>${composer()}`;
+
+  it("says a mark, the same for the same account, and none of its words", async () => {
+    const one = await who("gemini.google.com", google("someone@example.com"));
+    expect(one).toEqual({ by: "address", mark: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    expect(await who("gemini.google.com", google("Someone@Example.com"))).toEqual(one);
+    expect((await who("gemini.google.com", google("another@example.com"))).mark).not.toBe(one.mark);
+  });
+
+  it("takes a name only where the recipe allows one, past the initials and never the plan alone", async () => {
+    const button = (id: string, name: string) => `<button data-testid="${id}"><div>AN</div><div>${name}</div><div>Plus</div></button>`;
+    const one = await who("chatgpt.com", button("accounts-profile-button", "A Name"));
+    expect(one.by).toBe("name");
+    expect(await who("claude.ai", button("user-menu-button", "A Name"))).toEqual(one);
+    expect((await who("chatgpt.com", button("accounts-profile-button", "B Name"))).mark).not.toBe(one.mark);
+    expect(await who("chatgpt.com", '<button data-testid="accounts-profile-button">AN</button>')).toEqual({ by: null });
+    // Google's button with no address in it says nothing.
+    expect(await who("gemini.google.com", '<button aria-label="Google Account">A Name</button>')).toEqual({ by: null });
+  });
+});
+
 describe("markdown.js", () => {
   const md = (html: string) => {
     const p = open(`<main>${html}</main>`);
@@ -307,19 +340,25 @@ describe("markdown.js", () => {
 
 describe("worker.js", () => {
   /** The worker in a scope of its own, with a stand-in `chrome` and a daemon that gives the listed answers. */
-  function start(answers: object[], opts: { windows?: number; page?: "away" | "closed" } = {}) {
+  function start(answers: object[] | ((body: Record<string, unknown>) => object | undefined), opts: { windows?: number; dashboard?: { id: number }[]; page?: "away" | "closed" } = {}) {
     const posts: { url: string; init: { method: string; headers: Record<string, string>; body: string; credentials: string } }[] = [];
     const calls: unknown[][] = [];
     const on: Record<string, (...args: never[]) => unknown> = {};
     const event = (name: string) => ({ addListener: (f: (...args: never[]) => unknown) => void (on[name] = f) });
     let alarm: { periodInMinutes: number } | undefined;
     const open = new Set<number>();
+    const kept: Record<string, unknown> = {};
+    let tabs = 6;
     const chrome = {
-      runtime: { id: ID, onStartup: event("startup"), onInstalled: event("installed"), onMessage: event("message"), getPlatformInfo: async () => void calls.push(["awake"]) },
+      runtime: { id: ID, onStartup: event("startup"), onInstalled: event("installed"), onMessage: event("message"), getManifest: () => ({ version: "0.7.0" }), reload: () => void calls.push(["reload"]), getPlatformInfo: async () => void calls.push(["awake"]) },
+      storage: { local: { get: async (name: string) => ({ [name]: kept[name] }), set: async (more: object) => void Object.assign(kept, more) } },
       alarms: { get: async () => alarm, create: async (_name: string, a: { periodInMinutes: number }) => void ((alarm = a), calls.push(["alarm", a.periodInMinutes])), onAlarm: event("alarm") },
       windows: { getAll: async () => Array(opts.windows ?? 1).fill({}) },
+      action: { onClicked: event("pressed") },
       tabs: {
-        create: async (a: object) => (calls.push(["create", a]), open.add(7), { id: 7 }),
+        query: async () => opts.dashboard ?? [],
+        update: async (id: number, a: object) => void calls.push(["update", id, a]),
+        create: async (a: object) => (calls.push(["create", a]), open.add(++tabs), { id: tabs }),
         remove: async (id: number) => (calls.push(["remove", id]), void open.delete(id)),
         get: async (id: number) => {
           if (!open.has(id) || opts.page === "closed") throw new Error("no tab");
@@ -334,23 +373,66 @@ describe("worker.js", () => {
     };
     const fetch = async (url: string, init: (typeof posts)[0]["init"]) => {
       posts.push({ url, init });
-      const answer = answers.shift();
+      const answer = Array.isArray(answers) ? answers.shift() : answers(JSON.parse(init.body) as Record<string, unknown>);
       return { ok: answer !== undefined, status: answer ? 200 : 404, json: async () => answer };
     };
     new Function("chrome", "fetch", read("worker.js"))(chrome, fetch);
-    return { on, posts, calls, open, said: () => posts.map((p) => JSON.parse(p.init.body) as Record<string, unknown>), fire: (name: string, ...args: unknown[]) => (on[name] as (...a: unknown[]) => unknown)(...args) };
+    return { on, posts, calls, open, kept, said: () => posts.map((p) => JSON.parse(p.init.body) as Record<string, unknown>), fire: (name: string, ...args: unknown[]) => (on[name] as (...a: unknown[]) => unknown)(...args) };
   }
   const REF = "0123456789abcdef0123456789abcdef";
   const HOME = GEMINI.home;
+
+  it("opens onebrowser's page at a press of its button: signed in by a code, without one where it gets none, the open tab first, and words of its own where nobody answers", async () => {
+    const made = async (answers: Parameters<typeof start>[0], opts: Parameters<typeof start>[1] = {}) => {
+      const w = start(answers, opts);
+      await w.fire("pressed");
+      return [w.said(), w.calls.filter(([what]) => what === "create" || what === "update")];
+    };
+    const at = "http://127.0.0.1:7700/ui/";
+    expect(await made([{ code: "a-1_b" }])).toEqual([[{ page: true }], [["create", { url: `${at}#code=a-1_b` }]]]);
+    for (const answer of [{}, { code: 7 }, { code: "x&y" }]) expect((await made([answer]))[1]).toEqual([["create", { url: at }]]);
+    expect((await made([]))[1]).toEqual([["create", { url: "away.html" }]]);
+    expect(await made([], { dashboard: [{ id: 3 }] })).toEqual([[], [["update", 3, { active: true }]]]);
+  });
 
   it("only looks where nothing waits, and keeps the pace it is told", async () => {
     const w = start([{ every: 5 }, { every: 0.5 }, { every: 0.5 }]);
     await w.fire("installed");
     await w.fire("alarm");
     await w.fire("alarm");
-    expect(w.said()).toEqual([{ look: true }, { look: true }, { look: true }]);
+    // The name it gave itself at the first look, and the version the daemon shows.
+    expect(w.kept["id"]).toMatch(/^[0-9a-f]{32}$/);
+    expect(w.said()).toEqual(Array(3).fill({ look: true, id: w.kept["id"], v: "0.7.0" }));
     expect(w.calls).toEqual([["alarm", 5], ["alarm", 0.5]]);
     expect(w.posts[0]).toMatchObject({ url: "http://127.0.0.1:7700/api/seat-page", init: { method: "POST", credentials: "omit" } });
+  });
+
+  it("loads itself again for a newer version in its folder: once for each, and never while a turn is open", async () => {
+    const w = start([{ every: 5, version: "0.7.0" }, { every: 5, version: "0.8.0", ref: REF }, { n: 1, do: "open", url: HOME }]);
+    await w.fire("alarm");
+    await w.fire("alarm");
+    expect(w.calls).not.toContainEqual(["reload"]);
+    const again = start([{ every: 5, version: "0.8.0" }, { every: 5, version: "0.8.0" }]);
+    await again.fire("alarm");
+    await again.fire("alarm");
+    expect(again.calls.filter(([what]) => what === "reload")).toHaveLength(1);
+  });
+
+  it("looks at once when onebrowser's own page asks, and at no other page's word", async () => {
+    const w = start([{ every: 5 }]);
+    w.fire("message", { look: true }, { id: ID, url: "https://gemini.google.com/app" });
+    w.fire("message", { look: true }, { id: "another", url: "http://127.0.0.1:7700/ui/" });
+    expect(w.said()).toEqual([]);
+    w.fire("message", { look: true }, { id: ID, url: "http://127.0.0.1:7700/ui/chrome.html" });
+    await vi.waitFor(() => expect(w.said()).toMatchObject([{ look: true }]));
+  });
+
+  it("brings the guide back to the front as it's added, and at no update", async () => {
+    const w = start([{ every: 5 }, { every: 5 }], { dashboard: [{ id: 5 }] });
+    await w.fire("installed", { reason: "update" });
+    expect(w.calls).not.toContainEqual(["update", 5, { active: true }]);
+    await w.fire("installed", { reason: "install" });
+    expect(w.calls).toContainEqual(["update", 5, { active: true }]);
   });
 
   it("works a turn in a tab of its own, behind the others, and closes it", async () => {
@@ -382,6 +464,28 @@ describe("worker.js", () => {
     await w.fire("alarm");
     expect([...w.open]).toEqual([]);
     expect(w.calls.at(-1)).toEqual(["remove", 7]);
+  });
+
+  it("works two turns at once, each in its own tab, and goes on looking meanwhile", async () => {
+    const other = REF.replace("0", "f");
+    let looks = 0;
+    const w = start((body) => {
+      if (body["look"]) return looks++ === 0 ? { every: 0.5, refs: [REF, other] } : { every: 0.5 };
+      const { ref, n } = body;
+      if (n === 0) return { n: 1, do: "open", url: ref === REF ? HOME : "https://chatgpt.com/" };
+      return n === 1 ? { n: 2, do: "read", page: { of: ref === REF ? "one" : "two" } } : n === 2 ? { n: 3, do: "close" } : { n: 0, do: "close" };
+    });
+    const first = w.fire("alarm");
+    await w.fire("alarm");
+    expect(looks).toBeLessThanOrEqual(2);
+    await first;
+    const opened = w.calls.filter((c) => c[0] === "create").map((c) => (c[1] as { url: string }).url);
+    expect(opened.sort()).toEqual(["https://chatgpt.com/", HOME].sort());
+    // Each order went to its own turn's tab.
+    const tabOf = (of: string) => w.calls.find((c) => c[0] === "tell" && (c[2] as { page: { of: string } }).page.of === of)![1];
+    expect(new Set([tabOf("one"), tabOf("two")])).toEqual(new Set([7, 8]));
+    expect([...w.open]).toEqual([]);
+    expect(w.said().filter((s) => (s["said"] as { closed?: boolean } | undefined)?.closed)).toHaveLength(2);
   });
 
   it("closes a tab left by a worker that was ended, on that tab's own word alone", () => {

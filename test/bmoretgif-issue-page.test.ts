@@ -87,7 +87,7 @@ describe("an issue's own page (plan 5c7455f)", () => {
     expect(doc.title).toBe("bmoreTGIF Nov 6, 2026");
     // Its own folder's pictures only: another site's, a script's and another issue's are none.
     expect(pages(doc)).toEqual(["/2026-11-06/pages/page-001.jpg", "/2026-11-06/pages/page-002.jpg", "/2026-11-06/pages/page-003.jpg", "/2026-11-06/pages/page-004.jpg", "/2026-11-06/pages/page-005.jpg", "/2026-11-06/pages/page-006.jpg"]);
-    expect(doc.querySelector('#issue-pages img[data-card="fri-show"]')!.getAttribute("alt")).toBe("Nervous Verbs: page 3 of the issue of Friday, November 6, 2026");
+    expect(doc.querySelector('#issue-pages [data-card="fri-show"] img')!.getAttribute("alt")).toBe("Nervous Verbs: page 3 of the edition of Friday, November 6, 2026");
     expect(doc.getElementById("issue-pdf")!.getAttribute("href")).toBe("https://drive.google.com/file/d/n06");
     expect(doc.getElementById("issue-pdf")!.hidden).toBe(false);
     expect(doc.getElementById("join")!.getAttribute("href")).toBe("https://groups.google.com/g/example-tgif");
@@ -132,8 +132,8 @@ describe("an issue's own page (plan 5c7455f)", () => {
   it("links the issues before and after that have a page, by the archive's index", async () => {
     const window = await open("/2026-11-06");
     const [previous, next] = [window.document.getElementById("previous")!, window.document.getElementById("next")!];
-    expect([previous.hidden, previous.getAttribute("href"), previous.textContent]).toEqual([false, "/2026-10-23", "← the issue of Oct 23"]);
-    expect([next.hidden, next.getAttribute("href"), next.textContent]).toEqual([false, "/2026-11-13", "the issue of Nov 13 →"]);
+    expect([previous.hidden, previous.getAttribute("href"), previous.textContent]).toEqual([false, "/2026-10-23", "← the edition of Oct 23"]);
+    expect([next.hidden, next.getAttribute("href"), next.textContent]).toEqual([false, "/2026-11-13", "the edition of Nov 13 →"]);
     const first = await open("/2026-10-09", { "/2026-10-09/issue.json": { status: 200, body: { ...ISSUE(), friday: "2026-10-09", weekend: { fri: "2026-10-09", sat: "2026-10-10", sun: "2026-10-11" } } }, "/index.json": { status: 200, body: INDEX() } });
     expect(first.document.getElementById("previous")!.hidden).toBe(true);
     expect(first.document.getElementById("next")!.getAttribute("href")).toBe("/2026-10-23");
@@ -141,10 +141,10 @@ describe("an issue's own page (plan 5c7455f)", () => {
 
   it("says so when the address names no issue, or the issue cannot be read, and leaves the rest hidden", async () => {
     const nowhere = await open("/about");
-    expect(nowhere.document.getElementById("issue-state")!.textContent).toBe("This address names no issue; every issue is on the home page.");
+    expect(nowhere.document.getElementById("issue-state")!.textContent).toBe("This address names no edition; every edition is on the home page.");
     expect(asked).toEqual([]);
     const unread = await open("/2026-11-20", { "/index.json": { status: 200, body: INDEX() } });
-    expect(unread.document.getElementById("issue-state")!.textContent).toBe("This issue could not be read just now, or it is not on the web; the home page has every issue.");
+    expect(unread.document.getElementById("issue-state")!.textContent).toBe("This edition could not be read just now, or it is not on the web; the home page has every edition.");
     expect(unread.document.getElementById("filter")!.hidden).toBe(true);
     expect(unread.document.getElementById("issue-pdf")!.hidden).toBe(true);
     expect(pages(unread.document)).toEqual([]);

@@ -223,7 +223,7 @@ export interface TurnSettings {
   folder: string;
   /** A file for the turn's MCP servers, when the request names any (claude); outside the folder. */
   mcpFile?: string;
-  /** The turn's image files (png, jpeg, webp, gif), absolute paths in its inbox, for a program that takes images by a flag (codex). */
+  /** The turn's image files (png, jpeg, webp, gif), absolute paths in its inbox, for a program that is handed them with the prompt (codex; opencode and claude-code in a `sealed` turn, which has no tool to open one). */
   images?: string[];
   /** Card TN1: the request carries files (they lie in the turn's inbox); a program whose named tool list is exact reads them only where this is set (opencode's `read`, `glob`, `grep`). */
   files?: true;
@@ -272,6 +272,8 @@ export interface Adapter {
    * runner writes `parser.start()` and what `feed` returns, and closes stdin when the parser says it is done.
    */
   interactive?: boolean;
+  /** What the turn is given on stdin, where that isn't the prompt itself. */
+  stdin?(settings: TurnSettings, prompt: string): string | undefined;
   /**
    * Card NU9: an ordinary turn that is given the gate too (src/programs/gate.ts): it opens web pages, and nothing it names could go around the gate or would be hindered by it. A turn with
    * a shell gets none: the gate's variables would reach its commands, and a command needn't heed them.
@@ -399,6 +401,9 @@ export function renderFiles(files: readonly { path: string; mime: string; bytes:
   if (!files.length) return "";
   return `\n\nAttached files, in your working folder (read each with your file tools; images are pictures to look at):\n${files.map((f) => `- ${f.path} (${f.mime}, ${f.bytes} bytes)`).join("\n")}`;
 }
+
+/** A `sealed` turn has no tool to open a file with: its pictures are handed over with the prompt, in the order of the request, and it is told how many. */
+export const renderShown = (pictures: number): string => (pictures === 0 ? "" : `\n\n${pictures === 1 ? "One picture comes" : `${pictures} pictures come`} with this message${pictures === 1 ? "" : ", in their order"}.`);
 
 export const NO_STT_LINE = "Do not run any speech-to-text program or model on this machine; if the audio does not reach you directly, say so.";
 

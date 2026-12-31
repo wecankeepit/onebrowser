@@ -74,7 +74,7 @@ function issueOf(raw) {
     weekend,
     pdf: safeUrl(raw && raw.pdf),
     pages: list(raw && raw.pages)
-      .map((p) => p && { n: Number.isInteger(p.n) ? p.n : null, src: pagePicture(p.src), card: words(p.card) })
+      .map((p) => p && { n: Number.isInteger(p.n) ? p.n : null, src: pagePicture(p.src), card: words(p.card), text: words(p.text), links: list(p.links) })
       .filter((p) => p && p.src)
       .sort((a, b) => (a.n ?? 0) - (b.n ?? 0)),
     cards,
@@ -94,6 +94,17 @@ const readerFilter = globalThis.bmoretgifFilter
   ? globalThis.bmoretgifFilter.create({ root: ui.filter, onChange: () => render() })
   : { active: () => false, cardPasses: () => true, standingPasses: () => true, coordsOf: () => null, row: () => {} };
 
+/** A link of the printed page, laid over its picture where the PDF has it: the web's, or another page of this edition. */
+function overlay(link) {
+  const inside = link && /^#page-\d+$/.test(link.url) ? link.url : null;
+  const href = inside || safeUrl(link && link.url);
+  const box = list(link && link.box);
+  if (!href || box.length !== 4 || !box.every(Number.isFinite)) return null;
+  const a = el("a", { class: "over", href, "aria-label": words(link.label) || href, ...(inside ? {} : { target: "_blank", rel: "noopener" }) });
+  [a.style.left, a.style.top, a.style.width, a.style.height] = box.map((n) => `${n}%`);
+  return a;
+}
+
 /** The pages the filter leaves, one to a screen; the standing happenings it leaves under them. */
 function render() {
   if (!issue) return;
@@ -106,8 +117,9 @@ function render() {
   issue.pages.forEach((page, k) => {
     const card = page.card ? byId.get(page.card) : null;
     if (card && !passes(card)) return;
-    const alt = card && card.title ? `${card.title}: page ${page.n ?? k + 1} of the issue of ${of}` : `Page ${page.n ?? k + 1} of the issue of ${of}`;
-    ui.pages.append(el("img", { class: "page", src: page.src, alt, loading: k === 0 ? "eager" : "lazy", "data-card": card ? card.id : null }));
+    const alt = card && card.title ? `${card.title}: page ${page.n ?? k + 1} of the edition of ${of}` : `Page ${page.n ?? k + 1} of the edition of ${of}`;
+    const img = el("img", { class: "page", src: page.src, alt: page.text ? `${alt}. ${page.text}` : alt, loading: k === 0 ? "eager" : "lazy", width: 1000, height: 1359 });
+    ui.pages.append(el("div", { class: "sheet", id: `page-${page.n}`, "data-card": card ? card.id : null }, img, ...page.links.map(overlay)));
   });
   ui.standing.replaceChildren();
   const rows = issue.standing.filter((row) => readerFilter.standingPasses(row, issue.weekend));
@@ -128,8 +140,8 @@ function neighbours(index) {
   const before = pages.filter((p) => p.friday < friday).pop();
   const after = pages.find((p) => p.friday > friday);
   for (const [link, to, said] of [
-    [ui.previous, before, (d) => `← the issue of ${d}`],
-    [ui.next, after, (d) => `the issue of ${d} →`],
+    [ui.previous, before, (d) => `← the edition of ${d}`],
+    [ui.next, after, (d) => `the edition of ${d} →`],
   ]) {
     if (!to) continue;
     link.href = to.page;
@@ -156,7 +168,7 @@ function showJoin(index) {
 
 async function start() {
   if (!friday) {
-    ui.state.textContent = "This address names no issue; every issue is on the home page.";
+    ui.state.textContent = "This address names no edition; every edition is on the home page.";
     return;
   }
   ui.date.textContent = dateOf(friday);
@@ -165,7 +177,7 @@ async function start() {
   showJoin(index);
   neighbours(index);
   if (!raw) {
-    ui.state.textContent = "This issue could not be read just now, or it is not on the web; the home page has every issue.";
+    ui.state.textContent = "This edition could not be read just now, or it is not on the web; the home page has every edition.";
     return;
   }
   issue = issueOf(raw);

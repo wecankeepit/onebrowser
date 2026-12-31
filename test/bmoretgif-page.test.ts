@@ -428,7 +428,7 @@ describe("the operator's buttons", () => {
   it("says a later run was set aside and whose issue this is, and still offers it to publish", async () => {
     const degraded = { ...STATE().latest, id: 8, state: "degraded", reason: "read 5 of 13 sources, fewer than run 7's 13", counts: { read: 5, sources: 13 } };
     const window = await open({ "GET /api/bmoretgif": () => ({ status: 200, body: STATE({ operator: true, latest: degraded, issueRun: { id: 7, friday: "2026-10-23", finished: "x", read: 13, sources: 13 } }) }) });
-    expect(window.document.getElementById("assembled")!.textContent).toMatch(/^The last run \(.+\) read 5 of 13 sources and was set aside; this is run 7's issue\.$/);
+    expect(window.document.getElementById("assembled")!.textContent).toMatch(/^The last run \(.+\) read 5 of 13 sources and was set aside; this is run 7's edition\.$/);
     expect((window.document.getElementById("publish") as HTMLButtonElement).disabled).toBe(false);
     expect(window.document.querySelectorAll("#happenings .happening")).toHaveLength(2);
     // The model's refusal said is not the sources': none fewer, so none named.
@@ -441,7 +441,7 @@ describe("the operator's buttons", () => {
     const refused = { ...STATE().latest, id: 27, state: "degraded", reason, counts: { read: 13, sources: 13 } };
     const body = (operator: boolean) => STATE({ operator, latest: refused, issueRun: { id: 26, friday: "2026-10-23", finished: "x", read: 13, sources: 13 } });
     const window = await open({ "GET /api/bmoretgif": () => ({ status: 200, body: body(true) }) });
-    expect(window.document.getElementById("assembled")!.textContent).toMatch(/^The last run \(.+\) was set aside: the model refused 87 of 91 checks \(402, credits depleted\); this is run 26's issue\.$/);
+    expect(window.document.getElementById("assembled")!.textContent).toMatch(/^The last run \(.+\) was set aside: the model refused 87 of 91 checks \(402, credits depleted\); this is run 26's edition\.$/);
     expect(window.document.getElementById("run-chip")!.hidden).toBe(false);
     expect(window.document.getElementById("run-chip")!.textContent).toBe(`Set aside: ${reason}`);
     // Beside a paced reason too, only the model's part.
@@ -777,7 +777,7 @@ describe("start a run", () => {
       ["/api/bmoretgif/assemble", { friday: "2026-10-23", fresh: false, pictures: "now", by: "operator:page" }],
       ["/api/bmoretgif/assemble", { friday: "2026-10-30", sources: ["bmoreart"], fresh: false, pictures: "later", by: "operator:page" }],
     ]);
-    expect(doc.getElementById("run-status")!.textContent).toBe("Run 13 started, as a draft beside the issue.");
+    expect(doc.getElementById("run-status")!.textContent).toBe("Run 13 started, as a draft beside the edition.");
     // None ticked: nothing asked.
     const none = await open(answers, "#make");
     for (const box of none.document.querySelectorAll("#run-source-list input")) (box as HTMLInputElement).checked = false;
@@ -818,7 +818,7 @@ describe("start a run", () => {
     expect(nine!.firstChild!.textContent).toMatch(/^Run 9: BmoreArt, pictures later, /);
     // A trial version, to be made the issue (plan 40e2dc3).
     expect(nine!.querySelector(".promote")!.textContent).toBe("Use this one");
-    expect(eight!.textContent).toMatch(/^Run 8: Baltimore Beat, .+ \(the issue now\)$/);
+    expect(eight!.textContent).toMatch(/^Run 8: Baltimore Beat, .+ \(the edition now\)$/);
     expect(eight!.querySelector("button")).toBeNull();
     (nine!.querySelector(".finish") as HTMLButtonElement).click();
     await settle(window);
@@ -942,7 +942,7 @@ describe("the shell", () => {
     // A run set aside since: its sentence follows; no run named and no time: "A run", and no "assembled".
     const degraded = { ...STATE().latest, id: 52, state: "degraded", finished: "2026-10-23T19:47:04.000Z", reason: "read 5 of 13", counts: { read: 5, sources: 13 } };
     const aside = await open({ "GET /api/bmoretgif": () => ({ status: 200, body: STATE({ operator: true, issueRun, latest: degraded }) }) });
-    expect(aside.document.getElementById("review-version")!.textContent).toBe(`${said}. The last run (${when(degraded.finished)}) read 5 of 13 sources and was set aside; this is run 51's issue.`);
+    expect(aside.document.getElementById("review-version")!.textContent).toBe(`${said}. The last run (${when(degraded.finished)}) read 5 of 13 sources and was set aside; this is run 51's edition.`);
     const bare = await open({ "GET /api/bmoretgif": () => ({ status: 200, body: STATE({ issue: { ...ISSUE, assembledAt: undefined }, latest: { ...STATE().latest, finished: null } }) }) });
     expect(bare.document.getElementById("review-version")!.textContent).toBe("A run; 2 happenings");
     // No issue: no line.
@@ -1049,7 +1049,7 @@ describe("the shell", () => {
     await settle(window);
     expect(asked.map((a) => `${a.method} ${a.path}`)).toEqual(expect.arrayContaining(["GET /api/bmoretgif?friday=2026-10-30", "GET /api/bmoretgif/2026-10-30/drafts"]));
     // A daemon that answers another weekend's issue: none of it shown as this one's.
-    expect(doc.getElementById("state")!.textContent).toBe("No issue of the weekend of 2026-10-30 here yet.");
+    expect(doc.getElementById("state")!.textContent).toBe("No edition of the weekend of 2026-10-30 here yet.");
     expect(doc.getElementById("weekend")!.textContent).toBe("Friday, October 30 – Sunday, November 1, 2026");
     expect(doc.querySelectorAll("#happenings .happening")).toHaveLength(0);
     expect((doc.getElementById("publish") as HTMLButtonElement).disabled).toBe(true);
@@ -1064,7 +1064,7 @@ describe("the shell", () => {
     picker.value = "2026-10-30";
     picker.dispatchEvent(new nulls.Event("change"));
     await settle(nulls);
-    expect(nulls.document.getElementById("state")!.textContent).toBe("No issue of the weekend of 2026-10-30 here yet.");
+    expect(nulls.document.getElementById("state")!.textContent).toBe("No edition of the weekend of 2026-10-30 here yet.");
     expect(nulls.document.getElementById("needs-look")!.hidden).toBe(true);
     picker.value = "2026-10-23";
     picker.dispatchEvent(new nulls.Event("change"));
@@ -1107,7 +1107,7 @@ describe("the shell", () => {
     await new Promise((resolve) => window.setTimeout(resolve, 3100));
     await settle(window);
     const line = doc.getElementById("web-state")!;
-    expect(line.textContent).toMatch(/^On the web since .+: bmoretgif\.web\.app\/2026-10-23$/);
+    expect(line.textContent).toMatch(/^On the web since .+: tgif\.example\.org\/2026-10-23$/);
     expect(line.querySelector("a")!.getAttribute("href")).toBe("https://tgif.example.org/2026-10-23");
     expect(button.disabled).toBe(false);
   }, 10_000);
@@ -1125,15 +1125,15 @@ describe("the shell", () => {
     const changed = await at({ "GET /api/bmoretgif/2026-10-23/preview": preview(false), "GET /api/bmoretgif/publishes": publishes(3) });
     expect(why(changed.document)).toEqual([true, "after a current preview is published to Drive"]);
     // A failure newer than the last deploy: said first, the live one after it.
-    expect(changed.document.getElementById("web-state")!.textContent).toMatch(/^The last publish to the web, .+, failed: firebase deploy exited 2\. On the web since .+: bmoretgif\.web\.app\/2026-10-23$/);
+    expect(changed.document.getElementById("web-state")!.textContent).toMatch(/^The last publish to the web, .+, failed: firebase deploy exited 2\. On the web since .+: tgif\.example\.org\/2026-10-23$/);
     // A failure older than the live deploy: not said.
     const healed = await open(operator({ "GET /api/bmoretgif/2026-10-23/web": () => ({ status: 200, body: { at: "2026-10-26T19:00:00.000Z", url: "https://tgif.example.org/2026-10-23", version: "v2", running: false, failed: { at: "2026-10-26T09:00:00.000Z", msg: "firebase deploy exited 2." } } }) }), "#publish");
     expect(healed.document.getElementById("web-state")!.textContent).toMatch(/^On the web since /);
     // A refusal said as any other.
-    const refused = await at({ "GET /api/bmoretgif/2026-10-23/preview": preview(true), "GET /api/bmoretgif/publishes": publishes(3), "POST /api/bmoretgif/2026-10-23/web": () => ({ status: 409, body: { error: "conflict", message: "the newest published preview is not of the issue as it is" } }) });
+    const refused = await at({ "GET /api/bmoretgif/2026-10-23/preview": preview(true), "GET /api/bmoretgif/publishes": publishes(3), "POST /api/bmoretgif/2026-10-23/web": () => ({ status: 409, body: { error: "conflict", message: "the newest published preview is not of the edition as it is" } }) });
     (refused.document.getElementById("publish-web") as HTMLButtonElement).click();
     await settle(refused);
-    expect(refused.document.getElementById("note")!.textContent).toBe("Publishing to the web did not go: the newest published preview is not of the issue as it is");
+    expect(refused.document.getElementById("note")!.textContent).toBe("Publishing to the web did not go: the newest published preview is not of the edition as it is");
   });
 
   it("says nothing of where cards are edited on the mini's own page, where they open on a tap (plan 1a65511)", async () => {
@@ -1155,7 +1155,7 @@ describe("the shell", () => {
     );
     const doc = window.document;
     expect(asked.map((a) => `${a.method} ${a.path}`)).toEqual(expect.arrayContaining(["GET /api/bmoretgif/2026-10-23/preview", "GET /api/bmoretgif/publishes?friday=2026-10-23"]));
-    expect(doc.getElementById("preview-state")!.textContent).toMatch(/^Preview 3, made .+: 2 pages\. It is of the issue as it is now\.$/);
+    expect(doc.getElementById("preview-state")!.textContent).toMatch(/^Preview 3, made .+: 2 pages\. It is of the edition as it is now\.$/);
     expect([...doc.querySelectorAll("#pages img")].map((i) => [i.getAttribute("src"), i.getAttribute("alt")])).toEqual([
       ["/api/bmoretgif/2026-10-23/preview/pages/1.jpg?n=3", "Page 1"],
       ["/api/bmoretgif/2026-10-23/preview/pages/2.jpg?n=3", "Page 2"],
@@ -1175,7 +1175,7 @@ describe("the shell", () => {
     window.location.hash = "#publish";
     window.dispatchEvent(new window.HashChangeEvent("hashchange"));
     await settle(window);
-    expect(doc.getElementById("preview-state")!.textContent).toMatch(/The issue has changed since: make another to see it as it is\.$/);
+    expect(doc.getElementById("preview-state")!.textContent).toMatch(/The edition has changed since: make another to see it as it is\.$/);
     const none = await open(operator({ "GET /api/bmoretgif/2026-10-23/preview": () => ({ status: 404, body: { error: "no_preview" } }) }), "#publish");
     expect(none.document.getElementById("preview-state")!.textContent).toBe("No preview of this weekend yet: make one to see its pages as they will print.");
     expect(none.document.querySelectorAll("#pages img")).toHaveLength(0);
@@ -1191,7 +1191,7 @@ describe("the shell", () => {
     );
     // A failure newer than an older preview: both said, the failure first, its pages still shown.
     const older = await open(preview({ status: 200, body: { friday: "2026-10-23", preview: { n: 2, at: "2026-10-25T17:05:00.000Z", pages: 1, issueHash: "h", published: null, current: false }, failed: { ...FAILED, msg: "Drive answered 403." } } }), "#publish");
-    expect(older.document.getElementById("preview-state")!.textContent).toMatch(/^The last preview, .+, failed: Drive answered 403\. Preview 2, made .+: 1 page\. The issue has changed since/);
+    expect(older.document.getElementById("preview-state")!.textContent).toMatch(/^The last preview, .+, failed: Drive answered 403\. Preview 2, made .+: 1 page\. The edition has changed since/);
     expect(older.document.querySelectorAll("#pages img")).toHaveLength(1);
     // null, a failure without a message, or another 404's body: nothing said of a failure.
     expect(await stateOf({ status: 200, body: { friday: "2026-10-23", preview: { n: 3, at: "2026-10-25T17:05:00.000Z", pages: 0, issueHash: "h", published: null, current: true }, failed: null } })).toMatch(/^Preview 3, made /);
@@ -1210,7 +1210,7 @@ describe("the shell", () => {
       "#settings",
     );
     const rows = [...window.document.querySelectorAll("#source-health li")].map((li) => li.textContent);
-    expect(rows).toEqual(["Indivisible — could not be read", "Baltimore Beat — not in this issue", "BmoreArt — read", "Code Cards — read; nothing for this weekend, not curated per item"]);
+    expect(rows).toEqual(["Indivisible — could not be read", "Baltimore Beat — not in this edition", "BmoreArt — read", "Code Cards — read; nothing for this weekend, not curated per item"]);
   });
 });
 
@@ -1230,7 +1230,7 @@ describe("how this issue was made", () => {
         step: "collate and dedup",
         lines: [
           "duplicates: 2 listings joined by a shared page and 57 blocks judged",
-          "87 happenings in the issue",
+          "87 happenings in the edition",
           "in it: 4 multi-weekend and 6 sold out",
           "left out: 30 with no curated source, 4 standing, 4 exhibitions opened before the weekend, 5 over before Friday evening, 4 with no start time, 17 outside the city and 3 with no place",
         ],
@@ -1322,7 +1322,7 @@ describe("how this issue was made", () => {
     const made = shown.document.getElementById("made") as HTMLDetailsElement;
     expect(made.hidden).toBe(false);
     expect(made.open).toBe(false);
-    expect(made.querySelector("summary")!.textContent).toBe("how this issue was made");
+    expect(made.querySelector("summary")!.textContent).toBe("how this edition was made");
     expect([...made.querySelectorAll(".made-steps > li > h3")].map((h) => h.textContent)).toEqual(["gather", "collate and dedup", "enrich", "pictures", "check", "model usage"]);
     expect(made.querySelector(".made-steps li li")!.textContent).toBe("13 sources: 13 read");
     // Without the run's counts, no section.
@@ -1338,7 +1338,7 @@ describe("how this issue was made", () => {
     );
     const draft = drafts.document.querySelector('#drafts li[data-draft="37"] details.made')!;
     expect(draft.querySelector("summary")!.textContent).toBe("how this draft was made");
-    expect([...draft.querySelectorAll(".made-steps li li")].map((li) => li.textContent)).toEqual(["1 source: 1 read", "14 listings for the weekend", "13 happenings in the issue"]);
+    expect([...draft.querySelectorAll(".made-steps li li")].map((li) => li.textContent)).toEqual(["1 source: 1 read", "14 listings for the weekend", "13 happenings in the edition"]);
   });
 });
 
@@ -1512,7 +1512,7 @@ describe("the curator order", () => {
     expect(SOURCES.map((s) => star(s.id).getAttribute("aria-pressed"))).toEqual(["true", "false", "false", "false"]);
     expect(star("beat").textContent).toBe("\u2605");
     expect(star("fishbowl").getAttribute("aria-label")).toBe("Star Baltimore Fishbowl");
-    expect(doc.getElementById("run-order-hint")!.textContent).toBe("Ticks say what a make reads: the ticked set is a full make; fewer named is a draft. The order says whose words win a conflict. A star means only that source's mention of a weekly or monthly happening puts it in the issue.");
+    expect(doc.getElementById("run-order-hint")!.textContent).toBe("Ticks say what a make reads: the ticked set is a full make; fewer named is a draft. The order says whose words win a conflict. A star means only that source's mention of a weekly or monthly happening puts it in the edition.");
     // A tick saved with the order and the stars.
     box("brew").click();
     await settle(window);

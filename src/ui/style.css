@@ -181,6 +181,94 @@ section {
   margin: 0;
 }
 
+/* The overview: a line for each part, which opens under its line. */
+#overview {
+  list-style: none;
+  margin: 0.8rem 1rem 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.part + .part {
+  border-top: 1px solid var(--line);
+}
+
+.part:has(> .part-line[hidden]) {
+  display: none;
+}
+
+.part-line {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) auto;
+  gap: 0.1rem 0.8rem;
+  align-items: baseline;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.75rem 0.85rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+}
+
+.part-name {
+  font-weight: 600;
+}
+
+.part-state {
+  color: var(--ink-dim);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.part-state[data-tone="warn"] {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+:is(button, a).part-line {
+  cursor: pointer;
+}
+
+:is(button, a).part-line::after {
+  content: "\203A";
+  color: var(--ink-dim);
+}
+
+button.part-line[aria-expanded="true"]::after {
+  transform: rotate(90deg);
+}
+
+.part[data-closed] > section {
+  display: none;
+}
+
+.part > section > .card {
+  margin: 0 0.85rem;
+  background: var(--bg);
+}
+
+.part:not([data-closed]) > section:last-of-type {
+  padding-bottom: 0.85rem;
+}
+
+@media (max-width: 34rem) {
+  .part-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .part-state {
+    grid-row: 2;
+  }
+}
+
 /* The page's second part: everything a first visit doesn't need. */
 #details > summary {
   min-height: 44px;

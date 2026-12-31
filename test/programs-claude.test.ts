@@ -345,6 +345,19 @@ describe("a claude turn", () => {
     expect(bad).toMatchObject({ error: "invalid", kind: "file" });
   });
 
+  it("gives a turn without tools its picture in the message, and doesn't send it to a file", async () => {
+    const data = Buffer.from("a poster");
+    const { createHash } = await import("node:crypto");
+    const claim = { n: 1, name: "p.png", mime: "image/png", bytes: data.length, sha256: createHash("sha256").update(data).digest("hex"), path: "" };
+    const r = rig({ fetchFile: async () => data });
+    r.fake.scenario({ lines: [{ ...init, tools: [] }, resultOk(ANSWER)] });
+    ok(await runProgramTurn(r.deps, request({ files: [claim], tools: ["none"], sealed: true }))).cleanup();
+    const [picture, words] = JSON.parse(r.fake.seen().prompt).message.content;
+    expect(picture).toEqual({ type: "image", source: { type: "base64", media_type: "image/png", data: data.toString("base64") } });
+    expect(words.text).toContain("One picture comes with this message");
+    expect(words.text).not.toMatch(/inbox|file tools/);
+  });
+
   // Contract program-seats §20 (a2fde4d): the file is streamed to its inbox path, checked as written, and a partial one is removed.
   it("takes a streamed file into the inbox by its length and sum as written, and removes the partial file of a mismatch or a failure", async () => {
     const { createHash } = await import("node:crypto");
